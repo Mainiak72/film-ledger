@@ -453,16 +453,18 @@ function renderSearchTab() {
   if (document.getElementById('searchQuery')) return;
   const apiKey = localStorage.getItem('tmdbKey') || '';
   el.innerHTML = `
-    <div class="search-bar" style="margin-bottom:12px;">
+    <div class="search-bar" style="margin-bottom:8px;">
       <div class="search-row">
         <input id="searchQuery" type="text" placeholder="Search title, actor, director, year..." oninput="onSearchInput()" onkeydown="if(event.key==='Enter') searchMovies()" style="flex:1;">
         <button type="button" onclick="searchMovies()">Search</button>
       </div>
     </div>
+    <div id="genreChips" class="genre-row"></div>
     <div id="suggestions" class="suggestions"></div>
     <div id="searchResults"></div>
     ${apiKey ? '<div class="empty" style="margin-top:8px;">Key saved. Type a title and hit Search.</div>' : '<div class="empty">Add your TMDB API key in Settings to search.</div>'}
   `;
+  renderGenreChips();
 }
 
 function render() {
@@ -744,6 +746,7 @@ function showDetails(id) {
         <div style="border-top:1px solid #2e2820; padding-top:10px;">
           <div class="item-actions" style="margin-bottom:8px;">
             <button onclick="editRating('${m.id}')">${m.rating != null ? 'Re-rate' : 'Rate'}</button>
+            <button onclick="remindMovie('${m.id}')">Remind me</button>
             <button onclick="toggleFavorite('${m.id}')">${m.favorite ? 'Unfav' : 'Fav'}</button>
             ${m.status === 'watched' && m.rating != null ? topActions(m) : ''}
             <button onclick="deleteMovie('${m.id}')" class="del">Delete</button>
@@ -1328,7 +1331,7 @@ function searchMovies(page = 1) {
   const queryEl = document.getElementById('searchQuery');
   const query = queryEl ? queryEl.value.trim() : '';
   const apiKey = localStorage.getItem('tmdbKey') || '';
-  if (!query) {
+  if (!query && !searchGenres.length) {
     showRecentSearches();
     return;
   }
@@ -1338,7 +1341,7 @@ function searchMovies(page = 1) {
   }
   localStorage.setItem('tmdbKey', apiKey);
 
-  if (page === 1) {
+  if (page === 1 && query) {
     let recent = JSON.parse(localStorage.getItem('recentSearches') || '[]');
     recent = recent.filter(r => r !== query);
     recent.unshift(query);
@@ -1348,6 +1351,11 @@ function searchMovies(page = 1) {
 
   const resultsEl = document.getElementById('searchResults');
   if (!resultsEl) { alert('Search results area missing.'); return; }
+  if (searchGenres.length && !query) {
+    resultsEl.innerHTML = '<div class="empty">Searching ' + escapeHtml(searchGenres.join(' + ')) + '...</div>';
+    searchByGenres(page, apiKey, resultsEl);
+    return;
+  }
   resultsEl.innerHTML = '<div class="empty">Searching for "' + escapeHtml(query) + '"...</div>';
   doTitleSearch(query, page, apiKey, resultsEl);
 }
@@ -1519,6 +1527,34 @@ function clearSearch() {
   document.getElementById('searchResults').innerHTML = '';
 }
 
+const GENRE_LIST = [
+  ['Action', 28], ['Adventure', 12], ['Animation', 16], ['Comedy', 35], ['Crime', 80],
+  ['Documentary', 99], ['Drama', 18], ['Family', 10751], ['Fantasy', 14], ['History', 36],
+  ['Horror', 27], ['Music', 10402], ['Mystery', 9648], ['Romance', 10749], ['Sci-Fi', 878],
+  ['Thriller', 53], ['War', 10752], ['Western', 37]
+];
+let searchGenres = [];
+
+function renderGenreChips() {
+  const el = document.getElementById('genreChips');
+  if (!el) return;
+  el.innerHTML = GENRE_LIST.map(([name]) =>
+    `<button type="button" class="genre-chip${searchGenres.includes(name) ? ' on' : ''}" onclick="toggleSearchGenre('${name}')">${name}</button>`
+  ).join('') + (searchGenres.length ? `<button type="button" class="genre-chip clear" onclick="clearSearchGenres()">Clear</button>` : '');
+}
+
+function toggleSearchGenre(name) {
+  searchGenres = searchGenres.includes(name) ? searchGenres.filter(g => g !== name) : [...searchGenres, name];
+  renderGenreChips();
+  searchMovies(1);
+}
+
+function clearSearchGenres() {
+  searchGenres = [];
+  renderGenreChips();
+  searchMovies(1);
+}
+
 const GENRE_IDS = {
   action: 28, adventure: 12, animation: 16, comedy: 35, crime: 80,
   documentary: 99, drama: 18, family: 10751, fantasy: 14, history: 36,
@@ -1539,6 +1575,16 @@ function matchGenre(query) {
   return null;
 }
 
+function searchByGenres(page, apiKey, resultsEl) {
+  const endpoint = currentMode === 'tv' ? 'tv' : 'movie';
+  const ids = searchGenres.map(name => GENRE_LIST.find(([n]) => n === name)?.[1]).filter(Boolean).join(',');
+  window._discover = { type: 'genres', name: searchGenres.join(' + '), page, endpoint };
+  fetch(`https://api.themoviedb.org/3/discover/${endpoint}?api_key=${apiKey}&with_genres=${ids}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false`)
+    .then(r => r.json())
+    .then(data => { window._discoverData = data; paintDiscover(resultsEl, data, endpoint, searchGenres.join(' + '), page); })
+    .catch(() => resultsEl.innerHTML = '<div class="empty">Genre search failed.</div>');
+}
+
 function doTitleSearch(query, page, apiKey, resultsEl, tried = []) {
   const endpoint = currentMode === 'tv' ? 'tv' : 'movie';
   window._lastSearch = { query, page };
@@ -1551,7 +1597,11 @@ function doTitleSearch(query, page, apiKey, resultsEl, tried = []) {
       resultsEl.innerHTML = '<div class="empty">Search failed: ' + escapeHtml(titleRes.data.status_message || 'TMDB rejected the key') + '. Check the API key in Settings.</div>';
       return;
     }
-    const hits = (titleRes.data.results || []).slice(0, 7);
+    const hits = (titleRes.data.results || []).slice(0, 7).filter(m => {
+      if (!searchGenres.length) return true;
+      const ids = new Set(searchGenres.map(name => GENRE_LIST.find(([n]) => n === name)?.[1]).filter(Boolean));
+      return [...ids].every(id => (m.genre_ids || []).includes(id));
+    });
     window.lastSearchResults = hits;
     window._lastSearchData = titleRes.data;
     window._searchBoxes = { person, company, genre };
@@ -1628,7 +1678,8 @@ function showCompanyResults(companyId, name, page = 1) {
 
 function discoverPage(n) {
   const d = window._discover || {};
-  if (d.type === 'company') showCompanyResults(d.companyId, d.name, n);
+  if (d.type === 'genres') searchByGenres(n, localStorage.getItem('tmdbKey') || '', document.getElementById('searchResults'));
+  else if (d.type === 'company') showCompanyResults(d.companyId, d.name, n);
   else showGenreResults(d.genreId, d.name, n);
 }
 
@@ -2247,6 +2298,96 @@ function toggleTabVisibility(tab) {
   if (btn) btn.classList.toggle('on', on.has(tab));
 }
 
+function getReminders() {
+  return JSON.parse(localStorage.getItem('reminders') || '[]');
+}
+
+function saveReminders(list) {
+  localStorage.setItem('reminders', JSON.stringify(list));
+}
+
+function reminderHour() {
+  return Number(localStorage.getItem('remindHour') || 20);
+}
+
+function setReminderHour(value) {
+  localStorage.setItem('remindHour', String(value));
+}
+
+function randomRemindOn() {
+  return localStorage.getItem('remindRandom') === '1';
+}
+
+function toggleRandomRemind() {
+  const on = !randomRemindOn();
+  localStorage.setItem('remindRandom', on ? '1' : '0');
+  if (on) askNotify();
+  renderSettings();
+}
+
+function askNotify() {
+  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+}
+
+function remindMovie(id) {
+  const m = movies.find(x => x.id === id);
+  if (!m) return;
+  const time = prompt('Time to remind you (HH:MM), or leave blank for ' + String(reminderHour()).padStart(2, '0') + ':00');
+  if (time === null) return;
+  const at = nextRemindTime(time.trim());
+  const list = getReminders().filter(r => r.movieId !== id);
+  list.push({ id: Date.now().toString(), movieId: id, title: m.title, at });
+  saveReminders(list);
+  askNotify();
+  showToast('Reminder set for ' + m.title);
+  document.querySelectorAll('.sheet').forEach(el => el.remove());
+}
+
+function nextRemindTime(hhmm) {
+  const now = new Date();
+  const [h, min] = (hhmm && /^\d{1,2}:\d{2}$/.test(hhmm) ? hhmm : String(reminderHour()).padStart(2, '0') + ':00').split(':').map(Number);
+  const when = new Date(now);
+  when.setHours(h, min || 0, 0, 0);
+  if (when <= now) when.setDate(when.getDate() + 1);
+  return when.getTime();
+}
+
+function removeReminder(id) {
+  saveReminders(getReminders().filter(r => r.id !== id));
+  renderSettings();
+}
+
+function checkReminders() {
+  const now = Date.now();
+  const list = getReminders();
+  const due = list.filter(r => r.at <= now);
+  if (randomRemindOn()) {
+    const last = Number(localStorage.getItem('lastRandomRemind') || 0);
+    const today = new Date(); today.setHours(reminderHour(), 0, 0, 0);
+    if (now >= today.getTime() && last < today.getTime()) {
+      const pool = movies.filter(m => m.status === 'watchlist');
+      if (pool.length) {
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        due.push({ id: 'random', title: pick.title, movieId: pick.id });
+      }
+      localStorage.setItem('lastRandomRemind', String(now));
+    }
+  }
+  due.forEach(r => fireReminder(r));
+  if (due.some(r => r.id !== 'random')) saveReminders(list.filter(r => r.at > now));
+}
+
+function fireReminder(r) {
+  const text = 'Time to watch ' + r.title;
+  showToast(text);
+  if ('Notification' in window && Notification.permission === 'granted') {
+    new Notification('Film Ledger', { body: text });
+  }
+}
+
+setInterval(checkReminders, 60000);
+checkReminders();
+
 function renderSettings() {
   const el = document.getElementById('settings');
   if (!el) return;
@@ -2268,6 +2409,15 @@ function renderSettings() {
       </div>
     </div>
     <div class="backup-box">
+      <div class="stat-label" style="margin-bottom:6px;">Reminders</div>
+      <p class="backup-note">Optional. A daily nudge to watch something, after dinner by default. Fires when the app is open, and as a notification if you allow it. Full background reminders come with the App Store version.</p>
+      <button type="button" class="tab-toggle${randomRemindOn() ? ' on' : ''}" onclick="toggleRandomRemind()">${randomRemindOn() ? 'Daily reminder on' : 'Daily reminder off'}</button>
+      <label class="meta" style="display:block; margin:10px 0;">Default time
+        <input type="time" value="${String(reminderHour()).padStart(2,'0')}:00" onchange="setReminderHour(this.value.slice(0,2)); renderSettings();" style="margin-left:8px; background:#141210; color:#a89880; border:1px solid #2e2820; padding:6px; border-radius:8px;">
+      </label>
+      ${getReminders().length ? getReminders().map(r => `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #2a2a2a;"><span>${escapeHtml(r.title)} · ${new Date(r.at).toLocaleString()}</span><button type="button" onclick="removeReminder('${r.id}')">Remove</button></div>`).join('') : '<p class="backup-note">No movie reminders yet. Open a movie and tap Remind me.</p>'}
+    </div>
+    <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Search History</div>
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
@@ -2279,7 +2429,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.22</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.23</p>
   `;
 }
 
