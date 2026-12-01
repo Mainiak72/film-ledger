@@ -1571,7 +1571,8 @@ const GENRE_LIST = [
   ['Thriller', 53], ['War', 10752], ['Western', 37]
 ];
 const MAIN_GENRES = [
-  ['Action', 28], ['Comedy', 35], ['Drama', 18], ['Horror', 27], ['Sci-Fi', 878]
+  ['Action', 28], ['Comedy', 35], ['Drama', 18], ['Horror', 27], ['Sci-Fi', 878],
+  ['Adventure', 12], ['Crime', 80], ['Western', 37], ['Thriller', 53], ['Romance', 10749]
 ];
 let searchGenres = [];
 
@@ -1723,8 +1724,13 @@ function discoverPage(n) {
   else showGenreResults(d.genreId, d.name, n);
 }
 
+function alreadyAdded(id, endpoint) {
+  return movies.some(x => String(x.tmdbId) === String(id) && (x.mediaType || 'movie') === (endpoint || 'movie'));
+}
+
 function paintDiscover(resultsEl, data, endpoint, label, page) {
-  const hits = data.results || [];
+  const hideAdded = window._discover && window._discover.type === 'genres';
+  const hits = (data.results || []).filter(m => !hideAdded || !alreadyAdded(m.id, endpoint));
   window.lastSearchResults = hits;
   const view = getViewMode('search');
   const items = hits.map((m, idx) => renderSearchItem(m, idx, endpoint, view)).join('');
@@ -1735,7 +1741,7 @@ function paintDiscover(resultsEl, data, endpoint, label, page) {
     <div class="search-tools-sticky tab-tools-row" style="justify-content:space-between;">${viewToggle('search')}<button type="button" onclick="clearSearch()">Done</button></div>
     <div class="meta" style="margin-bottom:8px;">${escapeHtml(label)}</div>
     ${bar}
-    <div class="list-container ${view}">${items || '<div class="empty">Nothing here.</div>'}</div>
+    <div class="list-container ${view}">${items || '<div class="empty">Nothing new here. Try the next page.</div>'}</div>
     ${bar}
   `;
 }
@@ -2467,7 +2473,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.26</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.27</p>
   `;
 }
 

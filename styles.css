@@ -373,18 +373,18 @@ button:hover {
 }
 
 .genre-row {
-  display: flex;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
   margin-bottom: 10px;
 }
 
 .genre-chip {
-  flex: 1;
   background: none;
   border: none;
   color: var(--text);
-  padding: 10px 4px;
-  font-size: 0.95rem;
+  padding: 8px 2px;
+  font-size: 0.85rem;
   text-align: center;
   cursor: pointer;
 }
