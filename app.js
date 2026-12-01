@@ -450,21 +450,8 @@ function removeFromFolder(id) {
 function renderSearchTab() {
   const el = document.getElementById('search');
   if (!el) return;
-  if (document.getElementById('searchQuery')) return;
-  const apiKey = localStorage.getItem('tmdbKey') || '';
-  el.innerHTML = `
-    <div class="search-bar" style="margin-bottom:8px;">
-      <div class="search-row">
-        <input id="searchQuery" type="text" placeholder="Search title, actor, director, year..." oninput="onSearchInput()" onkeydown="if(event.key==='Enter') searchMovies()" style="flex:1;">
-        <button type="button" onclick="searchMovies()">Search</button>
-      </div>
-    </div>
-    <div id="genreChips" class="genre-row"></div>
-    <div id="suggestions" class="suggestions"></div>
-    <div id="searchResults"></div>
-    ${apiKey ? '<div class="empty" style="margin-top:8px;">Key saved. Type a title and hit Search.</div>' : '<div class="empty">Add your TMDB API key in Settings to search.</div>'}
-  `;
   renderGenreChips();
+  renderRecommendations(recsPage);
 }
 
 function render() {
@@ -1117,7 +1104,8 @@ function setRecSeed(id) {
 }
 function renderRecommendations(page = 1) {
   recsPage = page;
-  const el = document.getElementById('recs');
+  const el = document.getElementById('searchRecs');
+  if (!el) return;
   const seeds = buildTop(filtered(), 'pinAllTime').filter(m => m.tmdbId);
   const watched = filtered().filter(m => m.status === 'watched' && m.tmdbId && !seeds.some(s => s.id === m.id)).sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 20);
   const allSeeds = [...seeds, ...watched];
@@ -1571,12 +1559,15 @@ const GENRE_LIST = [
   ['Horror', 27], ['Music', 10402], ['Mystery', 9648], ['Romance', 10749], ['Sci-Fi', 878],
   ['Thriller', 53], ['War', 10752], ['Western', 37]
 ];
+const MAIN_GENRES = [
+  ['Action', 28], ['Comedy', 35], ['Drama', 18], ['Horror', 27], ['Sci-Fi', 878]
+];
 let searchGenres = [];
 
 function renderGenreChips() {
   const el = document.getElementById('genreChips');
   if (!el) return;
-  el.innerHTML = GENRE_LIST.map(([name]) =>
+  el.innerHTML = MAIN_GENRES.map(([name]) =>
     `<button type="button" class="genre-chip${searchGenres.includes(name) ? ' on' : ''}" onclick="toggleSearchGenre('${name}')">${name}</button>`
   ).join('') + (searchGenres.length ? `<button type="button" class="genre-chip clear" onclick="clearSearchGenres()">Clear</button>` : '');
 }
@@ -1615,7 +1606,7 @@ function matchGenre(query) {
 
 function searchByGenres(page, apiKey, resultsEl) {
   const endpoint = currentMode === 'tv' ? 'tv' : 'movie';
-  const ids = searchGenres.map(name => GENRE_LIST.find(([n]) => n === name)?.[1]).filter(Boolean).join(',');
+  const ids = searchGenres.map(name => MAIN_GENRES.find(([n]) => n === name)?.[1]).filter(Boolean).join(',');
   window._discover = { type: 'genres', name: searchGenres.join(' + '), page, endpoint };
   fetch(`https://api.themoviedb.org/3/discover/${endpoint}?api_key=${apiKey}&with_genres=${ids}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false`)
     .then(r => r.json())
@@ -1637,7 +1628,7 @@ function doTitleSearch(query, page, apiKey, resultsEl, tried = []) {
     }
     const hits = (titleRes.data.results || []).slice(0, 7).filter(m => {
       if (!searchGenres.length) return true;
-      const ids = new Set(searchGenres.map(name => GENRE_LIST.find(([n]) => n === name)?.[1]).filter(Boolean));
+      const ids = new Set(searchGenres.map(name => MAIN_GENRES.find(([n]) => n === name)?.[1]).filter(Boolean));
       return [...ids].every(id => (m.genre_ids || []).includes(id));
     });
     window.lastSearchResults = hits;
@@ -2302,7 +2293,6 @@ const ALL_TABS = [
   ['watching', 'Watching'],
   ['alltime', 'Watched'],
   ['search', 'Search'],
-  ['recs', 'Recommended'],
   ['seasonal', 'Seasonal'],
   ['top10', 'Top 10'],
   ['decades', 'Decades'],
@@ -2467,7 +2457,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.24</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.25</p>
   `;
 }
 
@@ -2494,9 +2484,8 @@ function showTab(tab) {
   const btn = document.querySelector(`#subnav button[data-tab="${tab}"]`);
   if (panel) panel.classList.add('active');
   if (btn) btn.classList.add('active');
-  if (tab === 'recs') renderRecommendations(recsPage);
+  if (tab === 'search') { renderSearchTab(); }
   else if (tab === 'seasonal') renderSeasonal(seasonalPage);
-  else if (tab === 'search') renderSearchTab();
   else if (tab === 'watchlist') renderList('watchlist', m => m.status === 'watchlist');
 }
 
