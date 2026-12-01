@@ -374,17 +374,18 @@ button:hover {
 
 .genre-row {
   display: flex;
-  flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 10px;
 }
 
 .genre-chip {
+  flex: 1;
   background: none;
   border: none;
   color: var(--text);
-  padding: 4px 2px;
-  font-size: 0.8rem;
+  padding: 10px 4px;
+  font-size: 0.95rem;
+  text-align: center;
   cursor: pointer;
 }
 
@@ -394,7 +395,31 @@ button:hover {
 }
 
 .genre-chip.clear {
+  flex: 0;
   color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.search-sub {
+  display: flex;
+  gap: 16px;
+  margin: 16px 0 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.sub-tab {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 1rem;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.sub-tab.on {
+  color: var(--accent);
+  font-weight: 700;
 }
 
 .search-box-row {

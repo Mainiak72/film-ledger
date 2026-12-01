@@ -15,7 +15,7 @@
   <div class="sticky-top">
     <div class="brand">
       <img class="brand-mark" src="film-ledger-title.png?v=614" alt="Film Ledger">
-      <span class="brand-ver">v6.25</span>
+      <span class="brand-ver">v6.26</span>
     </div>
 
     <input type="file" id="importFile" accept=".json" style="display:none;" onchange="importData(event)">
@@ -30,7 +30,6 @@
       <button type="button" data-tab="watching">Watching</button>
       <button type="button" data-tab="alltime">Watched</button>
       <button type="button" data-tab="search">Search</button>
-      <button type="button" data-tab="seasonal">Seasonal</button>
       <button type="button" data-tab="top10">Top 10</button>
       <button type="button" data-tab="decades">Decades</button>
       <button type="button" data-tab="stats">Stats</button>
@@ -39,7 +38,7 @@
   </div>
 
   <div class="container">
-    <div id="seasonal" class="tabs active"></div>
+    <div id="watchlist" class="tabs active"></div>
     <div id="search" class="tabs">
       <div class="search-bar" style="margin-bottom:8px;">
         <div class="search-row">
@@ -50,7 +49,12 @@
       <div id="genreChips" class="genre-row"></div>
       <div id="suggestions" class="suggestions"></div>
       <div id="searchResults"></div>
+      <div class="search-sub">
+        <button type="button" class="sub-tab on" data-sub="recs" onclick="setSearchSub('recs')">Recommended</button>
+        <button type="button" class="sub-tab" data-sub="seasonal" onclick="setSearchSub('seasonal')">Seasonal</button>
+      </div>
       <div id="searchRecs"></div>
+      <div id="searchSeasonal" hidden></div>
     </div>
     <div id="watchlist" class="tabs"></div>
     <div id="watching" class="tabs"></div>
@@ -62,6 +66,6 @@
     <div id="least" class="tabs"></div>
   </div>
 
-  <script src="app.js?v=6025"></script>
+  <script src="app.js?v=6026"></script>
 </body>
 </html>

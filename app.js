@@ -447,11 +447,22 @@ function removeFromFolder(id) {
   render();
 }
 
+function setSearchSub(which) {
+  localStorage.setItem('searchSub', which);
+  document.querySelectorAll('.sub-tab').forEach(b => b.classList.toggle('on', b.dataset.sub === which));
+  const recs = document.getElementById('searchRecs');
+  const seasonal = document.getElementById('searchSeasonal');
+  if (recs) recs.hidden = which !== 'recs';
+  if (seasonal) seasonal.hidden = which !== 'seasonal';
+  if (which === 'seasonal') renderSeasonal(seasonalPage);
+  else renderRecommendations(recsPage);
+}
+
 function renderSearchTab() {
   const el = document.getElementById('search');
   if (!el) return;
   renderGenreChips();
-  renderRecommendations(recsPage);
+  setSearchSub(localStorage.getItem('searchSub') || 'recs');
 }
 
 function render() {
@@ -1041,7 +1052,7 @@ function setSeasonalTheme(id) {
 }
 function renderSeasonal(page = 1) {
   seasonalPage = page;
-  const el = document.getElementById('seasonal');
+  const el = document.getElementById('searchSeasonal');
   const apiKey = localStorage.getItem('tmdbKey');
   if (!apiKey) { el.innerHTML = '<div class="empty">Add your TMDB API key in Settings to load seasonal titles.</div>'; return; }
   el.innerHTML = '<div class="empty">Loading seasonal...</div>';
@@ -2293,7 +2304,6 @@ const ALL_TABS = [
   ['watching', 'Watching'],
   ['alltime', 'Watched'],
   ['search', 'Search'],
-  ['seasonal', 'Seasonal'],
   ['top10', 'Top 10'],
   ['decades', 'Decades'],
   ['stats', 'Stats'],
@@ -2457,7 +2467,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.25</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.26</p>
   `;
 }
 
@@ -2485,7 +2495,6 @@ function showTab(tab) {
   if (panel) panel.classList.add('active');
   if (btn) btn.classList.add('active');
   if (tab === 'search') { renderSearchTab(); }
-  else if (tab === 'seasonal') renderSeasonal(seasonalPage);
   else if (tab === 'watchlist') renderList('watchlist', m => m.status === 'watchlist');
 }
 
