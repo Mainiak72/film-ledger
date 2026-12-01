@@ -799,6 +799,8 @@ function renderAllTime() {
 
   let html = tabHead(`<span class="tab-count">${list.length} watched${avg != null ? ' · avg ' + avg + '%' : ''}${favs ? ' · ' + favs + ' favorites' : ''}</span>`, 'alltime');
   html += `<div class="tab-tools-row">
+    <input id="seriesQuery" type="text" placeholder="Series or title, like Star Wars" value="${escapeHtml(window._seriesQuery || '')}" onkeydown="if(event.key==='Enter') lookupSeries()" style="flex:1; background:#141210; color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">
+    <button type="button" onclick="lookupSeries()">Rank</button>
     <select id="alltimeSort" onchange="renderAllTime()" style="background:#141210; color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">
       <option value="rating" ${sortBy==='rating'?'selected':''}>Best Rated</option>
       <option value="worst" ${sortBy==='worst'?'selected':''}>Least Rated</option>
@@ -815,6 +817,42 @@ function renderAllTime() {
   }
   html += '</div>';
   el.innerHTML = html;
+}
+
+function lookupSeries() {
+  const q = (document.getElementById('seriesQuery')?.value || '').trim();
+  window._seriesQuery = q;
+  const el = document.getElementById('alltimeList');
+  if (!el) return;
+  if (!q) { renderAllTime(); return; }
+  const watched = filtered().filter(m => m.status === 'watched');
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const local = watched.filter(m => words.every(w => (m.title || '').toLowerCase().includes(w)));
+  const apiKey = localStorage.getItem('tmdbKey');
+  const finish = ids => {
+    const extra = ids ? watched.filter(m => ids.has(m.tmdbId) && !local.some(x => x.id === m.id)) : [];
+    const found = [...local, ...extra].sort((a, b) => (b.rating || 0) - (a.rating || 0) || (a.title || '').localeCompare(b.title || ''));
+    const view = getViewMode('alltime');
+    el.className = `list-container ${view}`;
+    el.innerHTML = found.length
+      ? `<div class="section-divider">${found.length} ranked for “${escapeHtml(q)}”</div>` + found.map((m, i) => renderItem(m, view, i + 1)).join('')
+      : `<div class="empty">None of your watched movies match “${escapeHtml(q)}”.</div>`;
+  };
+  if (!apiKey) { finish(null); return; }
+  fetch(`https://api.themoviedb.org/3/search/movie?api_key=${apiKey}&query=${encodeURIComponent(q)}&language=en-US`)
+    .then(r => r.json())
+    .then(data => {
+      const hit = (data.results || [])[0];
+      if (!hit) { finish(null); return; }
+      return fetch(`https://api.themoviedb.org/3/movie/${hit.id}?api_key=${apiKey}`).then(r => r.json());
+    })
+    .then(details => {
+      const cid = details && details.belongs_to_collection && details.belongs_to_collection.id;
+      if (!cid) { finish(null); return; }
+      return fetch(`https://api.themoviedb.org/3/collection/${cid}?api_key=${apiKey}`).then(r => r.json());
+    })
+    .then(col => finish(col && col.parts ? new Set(col.parts.map(p => p.id)) : null))
+    .catch(() => finish(null));
 }
 
 function toggleFavorite(id) {
@@ -2398,7 +2436,7 @@ function renderSettings() {
       <div class="stat-label" style="margin-bottom:6px;">TMDB API Key</div>
       <p class="backup-note">Search, details, seasonal, and recommendations need a free key from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org/settings/api</a>.</p>
       <input id="settingsKey" type="text" value="${escapeHtml(key)}" placeholder="Paste your TMDB key" autocomplete="off" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:10px;">
-      <button type="button" onclick="saveApiKey()" style="background:#d4af37; color:#1a1408; border-color:#d4af37; font-weight:700;">Save Key</button>
+      <button type="button" onclick="saveApiKey()">Save Key</button>
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Library Backup</div>
@@ -2429,7 +2467,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.23</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.24</p>
   `;
 }
 

@@ -273,16 +273,25 @@ button:hover {
   gap: 8px;
 }
 
-.backup-actions button,
-.import-label {
-  border: 1px solid var(--accent);
+#settings button,
+#settings .import-label,
+#settings .tab-toggle {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+#settings button:hover,
+#settings .import-label:hover,
+#settings .tab-toggle:hover,
+#settings .tab-toggle.on {
+  border-color: var(--accent);
   color: var(--accent);
   background: var(--surface);
-  padding: 10px 14px;
-  border-radius: 10px;
-  font-weight: 500;
-  font-size: 0.85rem;
-  cursor: pointer;
 }
 
 .import-label input {
