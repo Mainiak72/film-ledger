@@ -867,6 +867,17 @@ function toggleFavoriteFilter() {
   renderAllTime();
 }
 
+function setRankSub(which) {
+  localStorage.setItem('rankSub', which);
+  document.querySelectorAll('#ranking .sub-tab').forEach(b => b.classList.toggle('on', b.dataset.sub === which));
+  const top = document.getElementById('top10');
+  const decades = document.getElementById('decades');
+  if (top) top.hidden = which !== 'top10';
+  if (decades) decades.hidden = which !== 'decades';
+  if (which === 'decades') renderDecades();
+  else renderTop10();
+}
+
 function renderTop10() {
   const el = document.getElementById('top10');
   const allTime = buildTop(filtered(), 'pinAllTime');
@@ -2310,8 +2321,7 @@ const ALL_TABS = [
   ['watching', 'Watching'],
   ['alltime', 'Watched'],
   ['search', 'Search'],
-  ['top10', 'Top 10'],
-  ['decades', 'Decades'],
+  ['ranking', 'Ranking'],
   ['stats', 'Stats'],
   ['settings', 'Settings']
 ];
@@ -2473,7 +2483,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.27</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.28</p>
   `;
 }
 
@@ -2501,6 +2511,7 @@ function showTab(tab) {
   if (panel) panel.classList.add('active');
   if (btn) btn.classList.add('active');
   if (tab === 'search') { renderSearchTab(); }
+  else if (tab === 'ranking') setRankSub(localStorage.getItem('rankSub') || 'top10');
   else if (tab === 'watchlist') renderList('watchlist', m => m.status === 'watchlist');
 }
 
