@@ -30,11 +30,18 @@ function backfillLanguages() {
   });
 }
 
+let accountReady = false;
+let syncTimer = null;
+
 function save() {
   try {
     localStorage.setItem('movies', JSON.stringify(movies));
   } catch (err) {
     showToast('Could not save. Storage may be full.');
+  }
+  if (accountReady) {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncMovies, 600);
   }
 }
 
@@ -2422,9 +2429,9 @@ function applyTheme() {
   const bg = themeMode() === 'light' ? '#f4efe6' : (themeMode() === 'custom' && custom ? custom : '#0c0b0a');
   document.documentElement.style.setProperty('--bg', bg);
   document.body.style.background = bg;
-  document.documentElement.style.setProperty('--surface', 'color-mix(in srgb, ' + bg + ' 78%, #888)');
-  document.documentElement.style.setProperty('--card', 'color-mix(in srgb, ' + bg + ' 88%, #888)');
-  document.documentElement.style.setProperty('--border', 'color-mix(in srgb, ' + bg + ' 60%, #888)');
+  document.documentElement.style.setProperty('--surface', 'color-mix(in srgb, ' + bg + ' 94%, #000)');
+  document.documentElement.style.setProperty('--card', 'color-mix(in srgb, ' + bg + ' 97%, #000)');
+  document.documentElement.style.setProperty('--border', 'color-mix(in srgb, ' + bg + ' 80%, #000)');
 }
 
 function setCustomBg(hex, rerender) {
@@ -2783,6 +2790,7 @@ async function logInAccount() {
     }
     await loadProfile();
     await pullMovies();
+    accountReady = true;
     syncMovies();
     authNote('Logged in');
     renderProfile();
@@ -3069,7 +3077,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.23</p>
+    <p class="backup-note app-foot">Film Ledger v7.24</p>
   `;
 }
 
@@ -3166,8 +3174,9 @@ async function pullMovies() {
   const session = await ensureSession();
   if (!session?.user?.id) return;
   const res = await fetch(SUPABASE_URL + '/rest/v1/movies?user_id=eq.' + session.user.id + '&select=tmdb_id,title,year,status,rating,notes,media_type', { headers: sbHeaders(true) });
-  if (!res.ok) return;
+  if (!res.ok) { showToast('Could not read the account'); return; }
   const rows = await res.json();
+  accountReady = true;
   const rank = { watched: 3, watching: 2, watchlist: 1 };
   let added = 0;
   let merged = 0;
@@ -3198,11 +3207,12 @@ async function pullMovies() {
     if (row.favorite) local.favorite = true;
   });
   if (added || merged) {
-    save();
+    localStorage.setItem('movies', JSON.stringify(movies));
     render();
-    showToast('Combined. ' + added + ' new, ' + merged + ' kept the higher score.');
+    showToast('Account loaded. ' + added + ' new.');
+  } else if (rows.length) {
+    showToast('Account is up to date');
   }
-  syncMovies();
 }
 
 async function syncMovies() {
