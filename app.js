@@ -1675,6 +1675,8 @@ function searchByGenres(page, apiKey, resultsEl) {
   const to = searchDecade ? String(Number(searchDecade.slice(0, 4)) + 9) + '-12-31' : '';
   const date = from ? (endpoint === 'tv' ? `&first_air_date.gte=${from}&first_air_date.lte=${to}` : `&primary_release_date.gte=${from}&primary_release_date.lte=${to}`) : '';
   const anime = searchGenres.includes('Anime') ? '&with_original_language=ja' : '';
+  const keywords = searchGenres.map(name => MAIN_GENRES.find(([n]) => n === name)?.[2]).filter(Boolean).join(',');
+  const keyQ = keywords ? `&with_keywords=${keywords}` : '';
   window._discover = { type: 'genres', name: label, page, endpoint };
   fetch(`https://api.themoviedb.org/3/discover/${endpoint}?api_key=${apiKey}&with_genres=${ids}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false${date}${anime}${keyQ}`)
     .then(r => r.json())
@@ -2784,7 +2786,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.61</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.62</p>
   `;
 }
 
