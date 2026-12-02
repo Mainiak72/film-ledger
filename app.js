@@ -3113,7 +3113,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.44</p>
+    <p class="backup-note app-foot">Film Ledger v7.45</p>
   `;
 }
 
@@ -3349,7 +3349,7 @@ let justAdded = null;
 
 function confirmAdd(key, fn) {
   const now = Date.now();
-  if (justAdded && justAdded.key === key && now - justAdded.at < 10000 && addArm.key === key && now - addArm.at < 500) {
+  if (justAdded && justAdded.key === key && now - justAdded.at < 10000 && addArm.key === key && now - addArm.at < 3000) {
     const item = movies.find(m => String(m.tmdbId) === String(justAdded.tmdbId) && (m.mediaType || 'movie') === (justAdded.mediaType || 'movie'));
     if (item) {
       movies = movies.filter(m => m.id !== item.id);
@@ -3361,7 +3361,7 @@ function confirmAdd(key, fn) {
     addArm = { key: '', at: 0 };
     return;
   }
-  if (addArm.key === key && now - addArm.at < 500) {
+  if (addArm.key === key && now - addArm.at < 3000) {
     addArm = { key: '', at: 0 };
     const before = movies.length;
     fn();
