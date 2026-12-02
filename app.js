@@ -2517,7 +2517,15 @@ function rememberLogin(email, password, username) {
   }));
 }
 
+function randomUsername() {
+  const chars = 'abcdefghijkmnopqrstuvwxyz23456789';
+  let out = '';
+  for (let i = 0; i < 10; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
 function displayName() {
+  if (localStorage.getItem('ledgerHidden') === '1') return 'You';
   return localStorage.getItem('ledgerName') || 'You';
 }
 
@@ -2581,6 +2589,7 @@ async function signUpAccount() {
     rememberLogin(email, password);
     if (data.access_token) {
       saveSession(data);
+      await ensureHiddenName();
       authNote('Account created');
       renderProfile();
     } else {
@@ -2622,6 +2631,7 @@ async function logInAccount() {
     rememberLogin(email, password);
     saveSession(data);
     await loadProfile();
+    await ensureHiddenName();
     await pullMovies();
     syncMovies();
     authNote('Logged in');
@@ -2672,6 +2682,20 @@ async function ensureSession() {
 setInterval(() => { ensureSession(); }, 10 * 60 * 1000);
 ensureSession();
 
+async function ensureHiddenName() {
+  const session = await ensureSession();
+  if (!session?.user?.id) return;
+  if (localStorage.getItem('ledgerName') && localStorage.getItem('ledgerHidden') !== '1') return;
+  const name = randomUsername();
+  localStorage.setItem('ledgerName', name);
+  localStorage.setItem('ledgerHidden', '1');
+  await fetch(SUPABASE_URL + '/rest/v1/profiles?on_conflict=id', {
+    method: 'POST',
+    headers: { ...sbHeaders(true), Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({ id: session.user.id, username: name, email: session.user.email || '' })
+  });
+}
+
 async function loadProfile() {
   const session = await ensureSession();
   if (!session?.user?.id) return;
@@ -2681,11 +2705,14 @@ async function loadProfile() {
   const row = rows[0] || {};
   const name = document.getElementById('profileName');
   const phone = document.getElementById('profilePhone');
-  if (name) name.value = row.username || '';
+  if (name) name.value = (row.username && localStorage.getItem('ledgerHidden') !== '1') ? row.username : '';
   if (phone) phone.value = row.phone || '';
-  if (row.username) {
+  if (row.username && localStorage.getItem('ledgerHidden') !== '1') {
     localStorage.setItem('ledgerName', row.username);
+    localStorage.removeItem('ledgerHidden');
     rememberLogin(savedLogin().email || session.user.email || '', savedLogin().password || '', row.username);
+  } else if (!row.username) {
+    await ensureHiddenName();
   }
   applyDisplayName();
   renderSettings();
@@ -2696,15 +2723,17 @@ async function saveProfile() {
   if (!session?.user?.id) { showToast('Log in first'); return; }
   const username = document.getElementById('profileName')?.value.trim();
   const phone = document.getElementById('profilePhone')?.value.trim();
-  if (!username) { showToast('Pick a username'); return; }
-  localStorage.setItem('ledgerName', username);
-  rememberLogin(savedLogin().email || '', savedLogin().password || '', username);
-  applyDisplayName();
-  renderSettings();
+  const nameToSave = username || localStorage.getItem('ledgerName') || randomUsername();
+  if (username) {
+    localStorage.setItem('ledgerName', username);
+    localStorage.removeItem('ledgerHidden');
+    rememberLogin(savedLogin().email || '', savedLogin().password || '', username);
+    applyDisplayName();
+  }
   const res = await fetch(SUPABASE_URL + '/rest/v1/profiles?on_conflict=id', {
     method: 'POST',
     headers: { ...sbHeaders(true), Prefer: 'resolution=merge-duplicates,return=representation' },
-    body: JSON.stringify({ id: session.user.id, username, email: session.user.email || '', phone: phone || null })
+    body: JSON.stringify({ id: session.user.id, username: nameToSave, email: session.user.email || '', phone: phone || null })
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -2741,12 +2770,12 @@ function profileBox() {
   return `
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Profile</div>
-      <p class="backup-note">${localStorage.getItem('ledgerName') ? 'Change your username any time.' : 'Pick a username. This is how a friend adds you.'}</p>
+      <p class="backup-note">${localStorage.getItem('ledgerName') && localStorage.getItem('ledgerHidden') !== '1' ? 'Change your username any time.' : 'Pick a username. This is how a friend adds you.'}</p>
       <div class="backup-actions" style="margin-bottom:10px;">
         <button type="button" onclick="logOutAccount()">Log out</button>
       </div>
-      <input id="profileName" type="text" placeholder="Username" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
-      <input id="profilePhone" type="tel" placeholder="Phone, optional" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <input id="profileName" type="text" placeholder="Username" value="${localStorage.getItem('ledgerHidden') === '1' ? '' : escapeHtml(localStorage.getItem('ledgerName') || '')}" onblur="saveProfile()" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <input id="profilePhone" type="tel" placeholder="Phone, optional" onblur="saveProfile()" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <input id="savedEmail" type="email" value="${escapeHtml(login.email || session.user.email || '')}" readonly style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <div style="display:flex; gap:6px; margin-bottom:10px;">
         <input id="savedPassword" type="password" value="${escapeHtml(login.password || '')}" readonly style="flex:1; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
@@ -2824,7 +2853,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.02</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.03</p>
   `;
 }
 
