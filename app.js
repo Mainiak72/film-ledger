@@ -2387,16 +2387,34 @@ const ALL_TABS = [
   ['settings', 'Settings']
 ];
 
-function themeName() {
-  return localStorage.getItem('appTheme') || 'gold';
+const THEME_COLORS = {
+  gold: '#d4af37', silver: '#c0c0c0', platinum: '#e5e4e2', copper: '#b87333', bronze: '#cd7f32',
+  red: '#e74c3c', yellow: '#f1c40f', blue: '#3498db', green: '#27ae60',
+  cyan: '#00e5ff', magenta: '#ff2bd6', lime: '#b6ff00', orange: '#ff6a00', white: '#f2f2f2'
+};
+
+function themeColor() {
+  return localStorage.getItem('appColor') || '#d4af37';
+}
+
+function themeMode() {
+  return localStorage.getItem('appMode') || 'dark';
 }
 
 function applyTheme() {
-  document.body.dataset.theme = themeName();
+  document.body.dataset.mode = themeMode();
+  document.documentElement.style.setProperty('--accent', themeColor());
+  document.documentElement.style.setProperty('--gold', themeColor());
 }
 
-function setTheme(name) {
-  localStorage.setItem('appTheme', name);
+function setThemeColor(hex) {
+  localStorage.setItem('appColor', hex);
+  applyTheme();
+  renderSettings();
+}
+
+function setThemeMode(mode) {
+  localStorage.setItem('appMode', mode);
   applyTheme();
   renderSettings();
 }
@@ -2861,11 +2879,21 @@ function renderSettings() {
       ${getReminders().length ? getReminders().map(r => `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #2a2a2a;"><span>${escapeHtml(r.title)} · ${new Date(r.at).toLocaleString()}</span><button type="button" onclick="removeReminder('${r.id}')">Remove</button></div>`).join('') : '<p class="backup-note">No movie reminders yet. Open a movie and tap Remind me.</p>'}
     </div>
     <div class="backup-box">
-      <div class="stat-label" style="margin-bottom:6px;">Theme</div>
-      <p class="backup-note">Color of the titles and the header.</p>
+      <div class="stat-label" style="margin-bottom:6px;">Mode</div>
       <div class="backup-actions">
-        ${['gold','silver','red','white','light','dark'].map(t => `<button type="button" class="${themeName() === t ? 'on' : ''}" onclick="setTheme('${t}')">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}
+        <button type="button" class="${themeMode() === 'dark' ? 'on' : ''}" onclick="setThemeMode('dark')">Dark</button>
+        <button type="button" class="${themeMode() === 'light' ? 'on' : ''}" onclick="setThemeMode('light')">Light</button>
       </div>
+    </div>
+    <div class="backup-box">
+      <div class="stat-label" style="margin-bottom:6px;">Color</div>
+      <p class="backup-note">Titles and the header use this. Mode is separate.</p>
+      <div class="backup-actions">
+        ${Object.entries(THEME_COLORS).map(([name, hex]) => `<button type="button" class="${themeColor() === hex ? 'on' : ''}" onclick="setThemeColor('${hex}')" style="color:${hex}">${name[0].toUpperCase() + name.slice(1)}</button>`).join('')}
+      </div>
+      <label class="backup-note" style="display:flex; gap:8px; align-items:center; margin-top:8px;">Custom
+        <input type="color" value="${themeColor()}" onchange="setThemeColor(this.value)">
+      </label>
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Font</div>
@@ -2881,7 +2909,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.10</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.11</p>
   `;
 }
 
