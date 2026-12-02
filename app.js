@@ -1958,7 +1958,13 @@ function showRecentSearches() {
 }
 
 function exportData() {
+  const session = sbSession();
   const data = {
+    profile: {
+      email: session?.user?.email || savedLogin().email || '',
+      username: localStorage.getItem('ledgerHidden') === '1' ? '' : (localStorage.getItem('ledgerName') || ''),
+      phone: localStorage.getItem('ledgerPhone') || ''
+    },
     movies,
     tmdbKey: localStorage.getItem('tmdbKey') || '',
     exportedAt: new Date().toISOString()
@@ -2705,9 +2711,10 @@ async function loadProfile() {
   const row = rows[0] || {};
   const name = document.getElementById('profileName');
   const phone = document.getElementById('profilePhone');
-  if (name) name.value = (row.username && localStorage.getItem('ledgerHidden') !== '1') ? row.username : '';
-  if (phone) phone.value = row.phone || '';
-  if (row.username && localStorage.getItem('ledgerHidden') !== '1') {
+  if (name) name.value = (row.username && localStorage.getItem('ledgerHidden') === '1' && row.username === localStorage.getItem('ledgerName')) ? '' : (row.username || '');
+  if (phone) phone.value = row.phone || localStorage.getItem('ledgerPhone') || '';
+  if (row.phone) localStorage.setItem('ledgerPhone', row.phone);
+  if (row.username && !(localStorage.getItem('ledgerHidden') === '1' && row.username === localStorage.getItem('ledgerName'))) {
     localStorage.setItem('ledgerName', row.username);
     localStorage.removeItem('ledgerHidden');
     rememberLogin(savedLogin().email || session.user.email || '', savedLogin().password || '', row.username);
@@ -2730,6 +2737,7 @@ async function saveProfile() {
     rememberLogin(savedLogin().email || '', savedLogin().password || '', username);
     applyDisplayName();
   }
+  if (phone) localStorage.setItem('ledgerPhone', phone);
   const res = await fetch(SUPABASE_URL + '/rest/v1/profiles?on_conflict=id', {
     method: 'POST',
     headers: { ...sbHeaders(true), Prefer: 'resolution=merge-duplicates,return=representation' },
@@ -2741,7 +2749,7 @@ async function saveProfile() {
     showToast(msg.includes('duplicate') ? 'That username is taken' : (err.message || 'Could not save profile'));
     return;
   }
-  showToast('Username saved');
+  showToast(username ? 'Profile saved' : 'Phone saved');
   renderSettings();
 }
 
@@ -2774,7 +2782,7 @@ function profileBox() {
         <button type="button" onclick="logOutAccount()">Log out</button>
       </div>
       <input id="profileName" type="text" placeholder="Username" value="${localStorage.getItem('ledgerHidden') === '1' ? '' : escapeHtml(localStorage.getItem('ledgerName') || '')}" onblur="saveProfile()" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
-      <input id="profilePhone" type="tel" placeholder="Phone, optional" onblur="saveProfile()" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <input id="profilePhone" type="tel" placeholder="Phone, optional" value="${escapeHtml(localStorage.getItem('ledgerPhone') || '')}" onblur="saveProfile()" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <input id="savedEmail" type="email" value="${escapeHtml(login.email || session.user.email || '')}" readonly style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <div style="display:flex; gap:6px; margin-bottom:10px;">
         <input id="savedPassword" type="password" value="${escapeHtml(login.password || '')}" readonly style="flex:1; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
@@ -2852,7 +2860,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.06</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.07</p>
   `;
 }
 
