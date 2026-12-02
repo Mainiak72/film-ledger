@@ -531,7 +531,6 @@ function sortWatchlist(list) {
   const mode = watchSort();
   const stamp = m => Date.parse(m.added || '') || m.addedAt || 0;
   if (mode === 'title') return list.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
-  if (mode === 'rating') return list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
   return list.sort((a, b) => stamp(b) - stamp(a));
 }
 
@@ -557,7 +556,6 @@ function renderList(tabId, filter) {
         <div class="backup-actions" style="margin-bottom:8px;">
           <button type="button" class="${watchSort() === 'recent' ? 'on' : ''}" onclick="setWatchSort('recent')">Recent</button>
           <button type="button" class="${watchSort() === 'title' ? 'on' : ''}" onclick="setWatchSort('title')">Title</button>
-          <button type="button" class="${watchSort() === 'rating' ? 'on' : ''}" onclick="setWatchSort('rating')">Rating</button>
         </div>
         <div id="${tabId}List" class="list-container ${view}">`;
     html += list.length ? list.map(m => renderItem(m, view)).join('') : '<div class="empty">Nothing here yet.</div>';
@@ -3125,7 +3123,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.29</p>
+    <p class="backup-note app-foot">Film Ledger v7.30</p>
   `;
 }
 
