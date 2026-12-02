@@ -2625,6 +2625,7 @@ async function saveProfile() {
   if (!username) { showToast('Pick a username'); return; }
   localStorage.setItem('ledgerName', username);
   applyDisplayName();
+  renderSettings();
   const res = await fetch(SUPABASE_URL + '/rest/v1/profiles?on_conflict=id', {
     method: 'POST',
     headers: { ...sbHeaders(true), Prefer: 'resolution=merge-duplicates,return=representation' },
@@ -2744,7 +2745,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.43</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.44</p>
   `;
 }
 
@@ -2793,6 +2794,7 @@ function showTab(tab) {
   else if (tab === 'you') setYouSub(localStorage.getItem('youSub') || 'top10');
   else if (tab === 'profile') renderProfile();
   else if (tab === 'friends') renderFriends();
+  else if (tab === 'settings') renderSettings();
   else if (tab === 'watchlist') renderList('watchlist', m => m.status === 'watchlist');
 }
 
