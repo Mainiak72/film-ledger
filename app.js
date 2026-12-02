@@ -2754,7 +2754,6 @@ function profileBox() {
         <div class="stat-label" style="margin-bottom:6px;">Profile</div>
         <p class="backup-note">Make an account to add friends and keep your lists on more than one device.</p>
         <input id="acctEmail" type="email" placeholder="Email" value="${escapeHtml(login.email || '')}" autocomplete="username" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
-        <input id="acctPhone" type="tel" placeholder="Phone, optional, for recovery" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
         <div style="display:flex; gap:6px; margin-bottom:10px;">
           <input id="acctPassword" type="password" placeholder="Password" value="${escapeHtml(login.password || '')}" autocomplete="current-password" style="flex:1; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
           <button type="button" onclick="toggleSecret('acctPassword', this)">Show</button>
@@ -2853,7 +2852,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.05</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.06</p>
   `;
 }
 
