@@ -2390,6 +2390,21 @@ function applyFontPreset() {
   document.body.classList.add('font-' + fontPreset());
 }
 
+async function shareProfile() {
+  const name = displayName();
+  if (!name || name === 'You') { showToast('Set a username first'); return; }
+  const text = 'Add me on Film Ledger: ' + name;
+  if (navigator.share) {
+    try { await navigator.share({ title: 'Film Ledger', text }); return; } catch {}
+  }
+  try {
+    await navigator.clipboard.writeText(name);
+    showToast('Username copied');
+  } catch {
+    showToast(text);
+  }
+}
+
 function setFontPreset(size) {
   localStorage.setItem('fontPreset', size);
   applyFontPreset();
@@ -2770,6 +2785,7 @@ function renderSettings() {
       <p class="backup-note">${escapeHtml(displayName() === 'You' ? 'No username yet. Open profile to set one.' : displayName())}</p>
       <div class="backup-actions">
         <button type="button" onclick="showTab('profile')">Open profile</button>
+        <button type="button" onclick="shareProfile()">Share profile</button>
         ${sbSession()?.user ? `<button type="button" onclick="logOutAccount()">Log out</button>` : ''}
       </div>
     </div>
@@ -2810,7 +2826,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.68</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7</p>
   `;
 }
 
