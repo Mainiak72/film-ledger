@@ -518,9 +518,28 @@ function render() {
   renderSettings();
 }
 
+function watchSort() {
+  return localStorage.getItem('watchSort') || 'recent';
+}
+
+function setWatchSort(mode) {
+  localStorage.setItem('watchSort', mode);
+  renderList('watchlist', m => m.status === 'watchlist');
+}
+
+function sortWatchlist(list) {
+  const mode = watchSort();
+  const stamp = m => Date.parse(m.added || '') || m.addedAt || 0;
+  if (mode === 'title') return list.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+  if (mode === 'rating') return list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+  return list.sort((a, b) => stamp(b) - stamp(a));
+}
+
 function renderList(tabId, filter) {
   const el = document.getElementById(tabId);
-  let list = filtered().filter(filter).sort((a, b) => (b.rating || 0) - (a.rating || 0));
+  let list = filtered().filter(filter);
+  if (tabId === 'watchlist') list = sortWatchlist(list);
+  else list = list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
   if (tabId === 'watchlist') {
     if (watchlistFilters.genres.length) list = list.filter(m => watchlistFilters.genres.every(g => (m.genre || '').split(',').map(x => x.trim()).includes(g)));
     if (watchlistFilters.folder) list = list.filter(m => (m.folder || '') === watchlistFilters.folder);
@@ -535,6 +554,11 @@ function renderList(tabId, filter) {
       ${leanOn() ? '' : folderSidebarHtml('watchlist')}
       <div class="watch-main">
         ${leanOn() ? '' : `<input id="watchQuery" type="text" placeholder="Search watchlist" value="${escapeHtml(window._watchQuery || '')}" oninput="window._watchQuery=this.value; renderList('watchlist', m => m.status === 'watchlist')" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
+        <div class="backup-actions" style="margin-bottom:8px;">
+          <button type="button" class="${watchSort() === 'recent' ? 'on' : ''}" onclick="setWatchSort('recent')">Recent</button>
+          <button type="button" class="${watchSort() === 'title' ? 'on' : ''}" onclick="setWatchSort('title')">Title</button>
+          <button type="button" class="${watchSort() === 'rating' ? 'on' : ''}" onclick="setWatchSort('rating')">Rating</button>
+        </div>
         <div id="${tabId}List" class="list-container ${view}">`;
     html += list.length ? list.map(m => renderItem(m, view)).join('') : '<div class="empty">Nothing here yet.</div>';
     html += `</div></div></div>`;
@@ -3101,7 +3125,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.28</p>
+    <p class="backup-note app-foot">Film Ledger v7.29</p>
   `;
 }
 
