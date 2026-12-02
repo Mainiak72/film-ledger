@@ -2475,6 +2475,7 @@ async function signUpAccount() {
     const data = await sbAuth('/auth/v1/signup', { email, password, options: { emailRedirectTo: 'https://mainiak72.github.io/film-ledger/confirm.html' } });
     if (data.access_token) {
       localStorage.setItem('sbSession', JSON.stringify(data));
+      saveSession(data);
       showToast('Account created');
     } else {
       showToast('Check your email to confirm, then log in');
@@ -2489,7 +2490,7 @@ async function logInAccount() {
   if (!email || !password) { showToast('Email and password'); return; }
   try {
     const data = await sbAuth('/auth/v1/token?grant_type=password', { email, password });
-    localStorage.setItem('sbSession', JSON.stringify(data));
+    saveSession(data);
     showToast('Logged in');
     renderProfile();
   } catch (err) { showToast(err.message); }
@@ -2501,21 +2502,33 @@ function logOutAccount() {
   renderProfile();
 }
 
+function saveSession(data, previous) {
+  const expiresIn = Number(data.expires_in || 3600);
+  const next = {
+    ...(previous || {}),
+    ...data,
+    user: data.user || previous?.user,
+    expires_at: data.expires_at || Math.floor(Date.now() / 1000) + expiresIn
+  };
+  localStorage.setItem('sbSession', JSON.stringify(next));
+  return next;
+}
+
 async function ensureSession() {
   const session = sbSession();
   if (!session?.refresh_token) return session;
   const exp = session.expires_at ? session.expires_at * 1000 : 0;
-  if (exp && Date.now() < exp - 60000) return session;
+  if (exp && Date.now() < exp - 120000) return session;
   try {
     const data = await sbAuth('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh_token });
-    const next = { ...session, ...data, user: data.user || session.user };
-    localStorage.setItem('sbSession', JSON.stringify(next));
-    return next;
+    return saveSession(data, session);
   } catch {
-    localStorage.removeItem('sbSession');
-    return null;
+    return session;
   }
 }
+
+setInterval(() => { ensureSession(); }, 10 * 60 * 1000);
+ensureSession();
 
 async function loadProfile() {
   const session = await ensureSession();
@@ -2627,7 +2640,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.36</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.37</p>
   `;
 }
 
