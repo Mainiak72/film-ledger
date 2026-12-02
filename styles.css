@@ -1486,3 +1486,95 @@ nav button.active {
   height: 36px;
   padding: 0;
 }
+
+/* Tabs: underline, no box, fit a phone. Buttons: no outline, gold word when on. */
+html, body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.container, .sticky-top, nav, .search-bar, .backup-box {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+nav {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 0;
+  padding: 8px 6px 10px;
+  width: 100%;
+}
+
+nav button,
+nav button:hover,
+nav button.active {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--text);
+  padding: 6px 2px;
+  font-size: 0.68rem;
+  font-weight: 500;
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+nav button.active,
+nav button.active:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  background: transparent;
+  font-weight: 700;
+}
+
+button,
+.import-label,
+.tab-toggle,
+.genre-chip,
+.sub-tab,
+.filter-chip,
+.view-toggle button,
+.util-row button,
+#settings button,
+#settings .import-label,
+#settings .tab-toggle,
+button:hover,
+.tab-toggle.on,
+.genre-chip.on,
+.sub-tab.on,
+.filter-chip.on,
+.folder-item.on,
+.view-toggle button.active,
+.page-num.on,
+button.on,
+.added-btn,
+#settings .tab-toggle.on {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--text);
+}
+
+.tab-toggle.on,
+.genre-chip.on,
+.sub-tab.on,
+.filter-chip.on,
+.folder-item.on,
+.view-toggle button.active,
+.page-num.on,
+button.on,
+.added-btn,
+#settings .tab-toggle.on,
+button:hover,
+.genre-chip:hover,
+.sub-tab:hover,
+.view-toggle button:hover {
+  color: var(--accent);
+  background: transparent;
+  border: none;
+}
