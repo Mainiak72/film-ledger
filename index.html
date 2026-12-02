@@ -15,7 +15,7 @@
   <div class="sticky-top">
     <div class="brand">
       <img class="brand-mark" src="film-ledger-title.png?v=614" alt="Film Ledger">
-      <span class="brand-ver">v6.54</span>
+      <span class="brand-ver">v6.55</span>
     </div>
 
     <input type="file" id="importFile" accept=".json" style="display:none;" onchange="importData(event)">
@@ -46,15 +46,16 @@
           <button type="button" onclick="searchMovies()">Search</button>
         </div>
       </div>
-      <div id="genreChips" class="genre-row"></div>
       <div id="suggestions" class="suggestions"></div>
       <div id="searchResults"></div>
       <div class="search-sub">
         <button type="button" class="sub-tab on" data-sub="recs" onclick="setSearchSub('recs')">Recommended</button>
         <button type="button" class="sub-tab" data-sub="seasonal" onclick="setSearchSub('seasonal')">Seasonal</button>
+        <button type="button" class="sub-tab" data-sub="genre" onclick="setSearchSub('genre')">Genre</button>
       </div>
       <div id="searchRecs"></div>
       <div id="searchSeasonal" hidden></div>
+      <div id="searchGenre" hidden></div>
     </div>
     <div id="watchlist" class="tabs"></div>
     <div id="watching" class="tabs"></div>
@@ -75,6 +76,6 @@
     <div id="least" class="tabs"></div>
   </div>
 
-  <script src="app.js?v=6054"></script>
+  <script src="app.js?v=6055"></script>
 </body>
 </html>
