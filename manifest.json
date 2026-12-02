@@ -9,14 +9,20 @@
   "orientation": "portrait",
   "icons": [
     {
-      "src": "icon-192-v732.png",
+      "src": "icon-fl.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icon-512-v732.png",
-      "sizes": "512x512",
+      "src": "apple-touch-icon.png",
+      "sizes": "180x180",
       "type": "image/png",
       "purpose": "any"
     }
