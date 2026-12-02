@@ -2513,7 +2513,13 @@ async function signUpAccount() {
   const email = document.getElementById('acctEmail')?.value.trim();
   const password = document.getElementById('acctPassword')?.value || '';
   if (!email || password.length < 6) { authNote('Email and a 6+ character password'); return; }
-  if (!document.getElementById('acctAgree')?.checked) { authNote('Check the agreement first'); return; }
+  if (!localStorage.getItem('ledgerAgreed')) {
+    askConfirm('By creating an account you agree your username is visible to people you add, and you can change it any time. Parody names are fine. Just don\'t impersonate someone to scam them, threaten anyone, or post anything illegal.', () => {
+      localStorage.setItem('ledgerAgreed', '1');
+      signUpAccount();
+    });
+    return;
+  }
   authNote('Signing up...');
   try {
     const data = await sbAuth('/auth/v1/signup?redirect_to=' + encodeURIComponent('https://mainiak72.github.io/film-ledger/confirm.html'), { email, password });
@@ -2670,10 +2676,6 @@ function profileBox() {
           <input id="acctPassword" type="password" placeholder="Password" value="${escapeHtml(login.password || '')}" autocomplete="current-password" style="flex:1; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
           <button type="button" onclick="toggleSecret('acctPassword', this)">Show</button>
         </div>
-        <label class="backup-note" style="display:flex; gap:8px; align-items:flex-start; margin-bottom:10px;">
-          <input id="acctAgree" type="checkbox" style="margin-top:3px;">
-          <span>By creating an account you agree your username is visible to people you add, and you can change it any time. Parody names are fine. Just don't impersonate someone to scam them, threaten anyone, or post anything illegal.</span>
-        </label>
         <div class="backup-actions">
           <button type="button" data-auth="signup" onclick="signUpAccount()">Sign up</button>
           <button type="button" data-auth="login" onclick="logInAccount()">Log in</button>
@@ -2765,7 +2767,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.50</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.51</p>
   `;
 }
 
