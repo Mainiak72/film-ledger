@@ -1174,7 +1174,7 @@ function renderSeasonal(page = 1) {
         const posterPath = m.poster_path || '';
         const existing = movies.find(x => x.tmdbId === m.id && (x.mediaType || 'movie') === endpoint);
         const statusLabel = existing ? `<span style="color:#d4af37; font-size:0.7rem;"> · ${existing.status}</span>` : '';
-        const addBtn = existing ? '' : `<button onclick="addFromSearch(${m.id}, '${jsArg(title)}', '${year}', '', '', '${endpoint}', '${posterPath}', 'streaming')">Add</button>`;
+        const addBtn = existing ? '' : `<button type="button" onclick="confirmAdd('season-${m.id}-${endpoint}', () => addFromSearch(${m.id}, '${jsArg(title)}', '${year}', '', '', '${endpoint}', '${posterPath}', 'streaming'))">Add</button>`;
         const poster = posterPath ? `<img src="https://image.tmdb.org/t/p/w342${posterPath}" class="poster">` : '<div class="poster poster-placeholder"></div>';
         const small = posterPath ? `<img src="https://image.tmdb.org/t/p/w92${posterPath}" style="width:36px; height:54px; border-radius:4px; object-fit:cover; margin-right:8px;">` : '<div style="width:36px; height:54px; background:#222; border-radius:4px; margin-right:8px;"></div>';
         if (view === 'bullet') return `<div class="bullet-item" onclick="showSearchDetails(${m.id}, '${endpoint}')"><span class="bullet-title">${escapeHtml(title)}${statusLabel}</span><span class="bullet-actions" onclick="event.stopPropagation()">${addBtn}</span></div>`;
@@ -1256,7 +1256,7 @@ function paintRecommendations(el, items, page, seed, seeds, watched, pick, decad
     const small = posterPath ? `<img src="https://image.tmdb.org/t/p/w92${posterPath}" style="width:36px; height:54px; border-radius:4px; object-fit:cover; margin-right:8px;">` : '<div style="width:36px; height:54px; background:#222; border-radius:4px; margin-right:8px;"></div>';
     const addBtn = already
       ? `<button type="button" class="added-btn" disabled>Added</button>`
-      : `<button onclick="addFromSearch(${m.id}, '${jsArg(title)}', '${year}', '', '', '${m.endpoint}', '${posterPath}', 'streaming')">Add</button>`;
+      : `<button type="button" onclick="confirmAdd('rec-${m.id}-${m.endpoint}', () => addFromSearch(${m.id}, '${jsArg(title)}', '${year}', '', '', '${m.endpoint}', '${posterPath}', 'streaming'))">Add</button>`;
     if (view === 'bullet') return `<div class="bullet-item${halo}" onclick="showSearchDetails(${m.id}, '${m.endpoint}')"><span class="bullet-title">${escapeHtml(title)}</span><span class="bullet-actions" onclick="event.stopPropagation()">${addBtn}</span></div>`;
     if (view === 'large') return `<div class="poster-card${halo}"><div onclick="showSearchDetails(${m.id}, '${m.endpoint}')" style="cursor:pointer;">${poster}<div class="poster-title">${escapeHtml(title)}</div><div class="poster-meta">${year}</div></div><div class="poster-actions">${addBtn}</div></div>`;
     return `<div class="card${halo}" style="display:flex; align-items:center; padding:8px;"><div style="display:flex; align-items:center; cursor:pointer; flex:1;" onclick="showSearchDetails(${m.id}, '${m.endpoint}')">${small}<div style="flex:1;"><div class="title">${escapeHtml(title)}</div><div class="meta">${year}</div></div></div><div onclick="event.stopPropagation()">${addBtn}</div></div>`;
@@ -1937,7 +1937,7 @@ function renderDiscoverResults(data, resultsEl, page, endpoint, apiKey) {
         </div>
         <div style="display:flex; gap:4px;">
           <button onclick="event.stopPropagation(); showSearchDetails(${m.id}, '${endpoint}')" style="font-size:0.7rem; padding:4px 8px;">Details</button>
-          <button type="button" onclick="addFromSearchIndex(${idx})" style="font-size:0.7rem; padding:4px 8px; background:#e50914;">Add</button>
+          <button type="button" onclick="confirmAdd('box-${idx}', () => addFromSearchIndex(${idx}))" style="font-size:0.7rem; padding:4px 8px; background:#e50914;">Add</button>
         </div>
       </div>
     `;
@@ -1966,7 +1966,7 @@ function renderPersonResults(items, resultsEl, apiKey) {
         </div>
         <div style="display:flex; gap:4px;">
           <button onclick="event.stopPropagation(); showSearchDetails(${m.id}, '${m.media_type}')" style="font-size:0.7rem; padding:4px 8px;">Details</button>
-          <button type="button" onclick="addFromSearchIndex(${idx})" style="font-size:0.7rem; padding:4px 8px; background:#e50914;">Add</button>
+          <button type="button" onclick="confirmAdd('box-${idx}', () => addFromSearchIndex(${idx}))" style="font-size:0.7rem; padding:4px 8px; background:#e50914;">Add</button>
         </div>
       </div>
     `;
@@ -3121,7 +3121,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.38</p>
+    <p class="backup-note app-foot">Film Ledger v7.39</p>
   `;
 }
 
@@ -3352,7 +3352,38 @@ async function backfillPosters() {
   if (missing.length) { save(); render(); }
 }
 
-let lastAddTap = { idx: -1, at: 0 };
+let addArm = { key: '', at: 0 };
+let justAdded = null;
+
+function confirmAdd(key, fn) {
+  const now = Date.now();
+  if (justAdded && justAdded.key === key && now - justAdded.at < 10000 && addArm.key === key && now - addArm.at < 500) {
+    const item = movies.find(m => String(m.tmdbId) === String(justAdded.tmdbId) && (m.mediaType || 'movie') === (justAdded.mediaType || 'movie'));
+    if (item) {
+      movies = movies.filter(m => m.id !== item.id);
+      save();
+      render();
+      showToast('Removed');
+    }
+    justAdded = null;
+    addArm = { key: '', at: 0 };
+    return;
+  }
+  if (addArm.key === key && now - addArm.at < 500) {
+    addArm = { key: '', at: 0 };
+    const before = movies.length;
+    fn();
+    if (movies.length > before) {
+      const added = movies[movies.length - 1];
+      justAdded = { key, tmdbId: added.tmdbId, mediaType: added.mediaType, at: Date.now() };
+      showToast('Added. Double-tap to undo');
+    }
+    return;
+  }
+  addArm = { key, at: now };
+  showToast('Tap again to add');
+}
+
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-add]');
   if (!btn) return;
@@ -3360,7 +3391,9 @@ document.addEventListener('click', (e) => {
   e.stopPropagation();
   const idx = Number(btn.dataset.add);
   if (Number.isNaN(idx)) return;
-  addFromSearchIndex(idx);
+  const m = window.lastSearchResults?.[idx];
+  const key = 'search-' + (m?.id || idx);
+  confirmAdd(key, () => addFromSearchIndex(idx));
 });
 
 function startLedger() {
