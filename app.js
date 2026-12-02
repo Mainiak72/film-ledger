@@ -2387,6 +2387,20 @@ const ALL_TABS = [
   ['settings', 'Settings']
 ];
 
+function themeName() {
+  return localStorage.getItem('appTheme') || 'gold';
+}
+
+function applyTheme() {
+  document.body.dataset.theme = themeName();
+}
+
+function setTheme(name) {
+  localStorage.setItem('appTheme', name);
+  applyTheme();
+  renderSettings();
+}
+
 function fontPreset() {
   return localStorage.getItem('fontPreset') || 'small';
 }
@@ -2847,7 +2861,12 @@ function renderSettings() {
       ${getReminders().length ? getReminders().map(r => `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #2a2a2a;"><span>${escapeHtml(r.title)} · ${new Date(r.at).toLocaleString()}</span><button type="button" onclick="removeReminder('${r.id}')">Remove</button></div>`).join('') : '<p class="backup-note">No movie reminders yet. Open a movie and tap Remind me.</p>'}
     </div>
     <div class="backup-box">
-      <div class="stat-label" style="margin-bottom:6px;">Font</div>
+      <div class="stat-label" style="margin-bottom:6px;">Theme</div>
+      <p class="backup-note">Color of the titles and the header.</p>
+      <div class="backup-actions">
+        ${['gold','silver','red','white','light','dark'].map(t => `<button type="button" class="${themeName() === t ? 'on' : ''}" onclick="setTheme('${t}')">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}
+      </div>
+    </div>
       <p class="backup-note">Small shows everything. Large hides the genre row so the words fit.</p>
       <div class="backup-actions">
         <button type="button" class="${fontPreset() === 'small' ? 'on' : ''}" onclick="setFontPreset('small')">Small</button>
@@ -2860,7 +2879,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.08</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.09</p>
   `;
 }
 
@@ -3063,6 +3082,7 @@ async function backfillPosters() {
 }
 
 function startLedger() {
+  applyTheme();
   applyFontPreset();
   applyDisplayName();
   sizeTop();

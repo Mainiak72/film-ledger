@@ -53,7 +53,33 @@ a, .title, .bullet-title, .poster-title { color: var(--accent); }
   line-height: 0;
 }
 
-.brand-mark {
+.brand-title {
+  font-family: 'Oswald', 'Arial Narrow', sans-serif;
+  font-weight: 600;
+  font-size: 2.4rem;
+  letter-spacing: 0.22em;
+  color: var(--accent);
+  text-align: center;
+  line-height: 1;
+  padding: 10px 0 4px;
+}
+
+body[data-theme="silver"] { --accent: #c0c0c0; --accent-dim: #a0a0a0; --gold: #c0c0c0; }
+body[data-theme="red"] { --accent: #c0392b; --accent-dim: #922b21; --gold: #c0392b; }
+body[data-theme="white"] { --accent: #f2f2f2; --accent-dim: #d0d0d0; --gold: #f2f2f2; }
+body[data-theme="light"] {
+  --bg: #f4efe6;
+  --surface: #fffdf8;
+  --card: #fffdf8;
+  --text: #2a241c;
+  --muted: #6b5e4e;
+  --border: #e0d6c8;
+  --accent: #8a6a1f;
+  --accent-dim: #6e5418;
+  --gold: #8a6a1f;
+  background: #f4efe6;
+}
+body[data-theme="dark"] { --accent: #d4af37; --accent-dim: #b8962e; --gold: #d4af37; }
   width: 100%;
   max-width: 760px;
   max-height: 150px;
