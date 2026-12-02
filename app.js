@@ -3122,7 +3122,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.40</p>
+    <p class="backup-note app-foot">Film Ledger v7.41</p>
   `;
 }
 
@@ -3398,15 +3398,15 @@ document.addEventListener('click', (e) => {
 });
 
 const TOUR = [
-  ['Movies and TV', 'Two libraries. Movies and TV Shows at the top choose which one you are in. A poster view on Movies does not change TV.'],
-  ['Three views', 'Bullet, list, and posters. The choice is saved on that tab alone. Watchlist can be posters while Watched stays on the list. Search, Recommended, and Seasonal each keep their own. Movies and TV remember theirs separately.'],
-  ['Search', 'Type a title. Two taps add it. The first tap says tap again. The second adds it, and the button turns to Added.'],
-  ['Undo', 'Within 10 seconds, double-tap that same button to take it back.'],
-  ['Your lists', 'Watchlist, Watching, and Watched are where a title lives. Move it as you go.'],
-  ['Rate', 'Open a watched title and give it a score. That is what builds your rankings.'],
-  ['Rankings', 'Top 10, by decade, and the worst one. These come from the scores.'],
+  ['Movies and TV', 'Two libraries. Movies and TV Shows at the top choose which one you are in.'],
+  ['Three views', 'Bullet(S), list(M), and posters(L). The choice is saved on that tab alone. Watchlist can be posters while Watched stays on the list. Search, Recommended, and Seasonal each keep their own. Movies and TV remember theirs separately.'],
+  ['Search', 'Type a title, actor, director, studio etc. Tap twice to add it.'],
+  ['Undo', 'Within 10 seconds, double-tap that same Movie/Show to take it back.'],
+  ['Your lists', 'Watchlist, Watching, and Watched are where a title lives. Movies/Shows Movie as you go.'],
+  ['Rate', 'Tap Rate on any watchlist/watching title and give it a score. That is what builds your rankings.'],
+  ['Rankings', 'Top 10, by decade, and the Worst 10. These come from the scores.'],
   ['Ideas', 'Recommended and Seasonal use the same two-tap add and the same three views, saved on those tabs.'],
-  ['Account', 'Optional. Log in so the list follows you to another device. Friends come after that. More, like folders, themes, and Lean, is in Settings.']
+  ['Account', 'Optional. Log in so the list follows you to another device. Friends can be added and their lists made visible.']
 ];
 
 function startTour(force) {
