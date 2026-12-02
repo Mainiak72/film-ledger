@@ -31,7 +31,11 @@ function backfillLanguages() {
 }
 
 function save() {
-  localStorage.setItem('movies', JSON.stringify(movies));
+  try {
+    localStorage.setItem('movies', JSON.stringify(movies));
+  } catch (err) {
+    showToast('Could not save. Storage may be full.');
+  }
 }
 
 const undoStack = [];
@@ -1830,7 +1834,7 @@ function renderSearchItem(m, idx, endpoint, view) {
     : '<div style="width:42px; height:63px; background:#222; border-radius:4px; margin-right:8px;"></div>';
   const add = existing
     ? `<button type="button" class="added-btn" disabled>Added</button>`
-    : `<button type="button" onclick="addFromSearchIndex(${idx})">Add</button>`;
+    : `<button type="button" class="add-btn" data-add="${idx}">Add</button>`;
   const details = `<button onclick="showSearchDetails(${m.id}, '${endpoint}')">Details</button>`;
 
   if (view === 'bullet') {
@@ -2082,8 +2086,9 @@ function addFromSearchIndex(idx) {
 }
 
 function addFromSearch(tmdbId, title, year, genreIds, overview, mediaType, posterPath, origin, isFree) {
-  if (movies.some(m => m.tmdbId === tmdbId && m.mediaType === mediaType)) {
-    alert('Already in your library.');
+  try {
+  if (movies.some(m => String(m.tmdbId) === String(tmdbId) && (m.mediaType || 'movie') === (mediaType || 'movie'))) {
+    showToast('Already in your library');
     return;
   }
   const genreMap = {
@@ -2135,6 +2140,10 @@ function addFromSearch(tmdbId, title, year, genreIds, overview, mediaType, poste
   markSearchResultAdded(tmdbId, mediaType, title);
   refreshSearchView();
   if (window._recsCache) renderRecommendations(recsPage);
+  showToast('Added to watchlist');
+  } catch (err) {
+    showToast('Could not add: ' + (err.message || 'error'));
+  }
 }
 
 function markSearchResultAdded(tmdbId, mediaType, title) {
@@ -2481,7 +2490,9 @@ function setAppFont(name) {
 
 function applyFont() {
   const pick = APP_FONTS.find(([n]) => n === appFont());
-  document.body.style.fontFamily = pick ? pick[1] : appFont();
+  const family = pick ? pick[1] : appFont();
+  document.documentElement.style.fontFamily = family;
+  document.body.style.fontFamily = family;
 }
 
 function setFontPreset(size) {
@@ -2967,7 +2978,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.13</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.14</p>
   `;
 }
 
@@ -3168,6 +3179,15 @@ async function backfillPosters() {
   }
   if (missing.length) { save(); render(); }
 }
+
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-add]');
+  if (!btn) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const idx = Number(btn.dataset.add);
+  if (!Number.isNaN(idx)) addFromSearchIndex(idx);
+});
 
 function startLedger() {
   applyTheme();

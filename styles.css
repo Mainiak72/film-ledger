@@ -20,8 +20,8 @@ html, body {
   overflow: hidden;
 }
 
-body, button, input, select, textarea {
-  font-family: 'Oswald', 'Arial Narrow', sans-serif;
+body, button, input, select, textarea, .brand-title {
+  font-family: inherit;
   color: var(--text);
 }
 
@@ -55,7 +55,6 @@ a, .title, .bullet-title, .poster-title { color: var(--accent); }
 }
 
 .brand-title {
-  font-family: 'Oswald', 'Arial Narrow', sans-serif;
   font-weight: 600;
   font-size: 2.4rem;
   letter-spacing: 0.22em;
@@ -1709,3 +1708,10 @@ body.font-large .genre-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 body.font-large .genre-chip { font-size: 0.95rem; }
 body.font-large .list-container.large { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 body.font-large .container { padding-left: 8px; padding-right: 8px; }
+
+.add-btn, .poster-actions button, .bullet-actions button {
+  min-height: 44px;
+  min-width: 72px;
+  padding: 10px 16px;
+  touch-action: manipulation;
+}
