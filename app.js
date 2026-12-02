@@ -2467,7 +2467,7 @@ async function signUpAccount() {
   const password = document.getElementById('acctPassword')?.value || '';
   if (!email || password.length < 6) { showToast('Email and a 6+ character password'); return; }
   try {
-    const data = await sbAuth('/auth/v1/signup', { email, password, options: { emailRedirectTo: window.location.href } });
+    const data = await sbAuth('/auth/v1/signup', { email, password, options: { emailRedirectTo: 'https://mainiak72.github.io/film-ledger/confirm.html' } });
     if (data.access_token) {
       localStorage.setItem('sbSession', JSON.stringify(data));
       showToast('Account created');
