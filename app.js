@@ -867,14 +867,15 @@ function toggleFavoriteFilter() {
   renderAllTime();
 }
 
-function setRankSub(which) {
-  localStorage.setItem('rankSub', which);
-  document.querySelectorAll('#ranking .sub-tab').forEach(b => b.classList.toggle('on', b.dataset.sub === which));
-  const top = document.getElementById('top10');
-  const decades = document.getElementById('decades');
-  if (top) top.hidden = which !== 'top10';
-  if (decades) decades.hidden = which !== 'decades';
+function setYouSub(which) {
+  localStorage.setItem('youSub', which);
+  document.querySelectorAll('#you .sub-tab').forEach(b => b.classList.toggle('on', b.dataset.sub === which));
+  ['top10', 'decades', 'stats'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.hidden = id !== which;
+  });
   if (which === 'decades') renderDecades();
+  else if (which === 'stats') renderStats();
   else renderTop10();
 }
 
@@ -2321,8 +2322,7 @@ const ALL_TABS = [
   ['watching', 'Watching'],
   ['alltime', 'Watched'],
   ['search', 'Search'],
-  ['ranking', 'Ranking'],
-  ['stats', 'Stats'],
+  ['you', 'You'],
   ['settings', 'Settings']
 ];
 
@@ -2466,6 +2466,7 @@ async function signUpAccount() {
   const email = document.getElementById('acctEmail')?.value.trim();
   const password = document.getElementById('acctPassword')?.value || '';
   if (!email || password.length < 6) { showToast('Email and a 6+ character password'); return; }
+  if (!document.getElementById('acctAgree')?.checked) { showToast('Check the agreement first'); return; }
   try {
     const data = await sbAuth('/auth/v1/signup', { email, password, options: { emailRedirectTo: 'https://mainiak72.github.io/film-ledger/confirm.html' } });
     if (data.access_token) {
@@ -2536,7 +2537,11 @@ async function saveProfile() {
     headers: { ...sbHeaders(true), Prefer: 'resolution=merge-duplicates' },
     body: JSON.stringify({ id: session.user.id, username, email: session.user.email, phone })
   });
-  if (!res.ok) { showToast('Could not save profile. Tables may not be created yet.'); return; }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    showToast((err.message || '').includes('duplicate') ? 'That username is taken' : 'Could not save profile');
+    return;
+  }
   showToast('Profile saved');
 }
 
@@ -2549,6 +2554,10 @@ function profileBox() {
         <p class="backup-note">Make an account to add friends and keep your lists on more than one device.</p>
         <input id="acctEmail" type="email" placeholder="Email" autocomplete="username" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
         <input id="acctPassword" type="password" placeholder="Password" autocomplete="current-password" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:10px;">
+        <label class="backup-note" style="display:flex; gap:8px; align-items:flex-start; margin-bottom:10px;">
+          <input id="acctAgree" type="checkbox" style="margin-top:3px;">
+          <span>By creating an account you agree your username is visible to people you add, and you can change it any time. Parody names are fine. Just don't impersonate someone to scam them, threaten anyone, or post anything illegal.</span>
+        </label>
         <div class="backup-actions">
           <button type="button" onclick="signUpAccount()">Sign up</button>
           <button type="button" onclick="logInAccount()">Log in</button>
@@ -2614,7 +2623,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.34</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.35</p>
   `;
 }
 
@@ -2649,7 +2658,7 @@ function showTab(tab) {
   if (panel) panel.classList.add('active');
   if (btn) btn.classList.add('active');
   if (tab === 'search') { renderSearchTab(); }
-  else if (tab === 'ranking') setRankSub(localStorage.getItem('rankSub') || 'top10');
+  else if (tab === 'you') setYouSub(localStorage.getItem('youSub') || 'top10');
   else if (tab === 'profile') renderProfile();
   else if (tab === 'watchlist') renderList('watchlist', m => m.status === 'watchlist');
 }

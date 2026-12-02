@@ -15,7 +15,7 @@
   <div class="sticky-top">
     <div class="brand">
       <img class="brand-mark" src="film-ledger-title.png?v=614" alt="Film Ledger">
-      <span class="brand-ver">v6.34</span>
+      <span class="brand-ver">v6.35</span>
     </div>
 
     <input type="file" id="importFile" accept=".json" style="display:none;" onchange="importData(event)">
@@ -30,8 +30,7 @@
       <button type="button" data-tab="watching">Watching</button>
       <button type="button" data-tab="alltime">Watched</button>
       <button type="button" data-tab="search">Search</button>
-      <button type="button" data-tab="ranking">Ranking</button>
-      <button type="button" data-tab="stats">Stats</button>
+      <button type="button" data-tab="you">You</button>
       <button type="button" data-tab="settings">Settings</button>
       <button type="button" data-tab="profile" hidden>Profile</button>
     </nav>
@@ -59,20 +58,21 @@
     <div id="watchlist" class="tabs"></div>
     <div id="watching" class="tabs"></div>
     <div id="alltime" class="tabs"></div>
-    <div id="ranking" class="tabs">
+    <div id="you" class="tabs">
       <div class="search-sub">
-        <button type="button" class="sub-tab on" data-sub="top10" onclick="setRankSub('top10')">Top 10</button>
-        <button type="button" class="sub-tab" data-sub="decades" onclick="setRankSub('decades')">Decades</button>
+        <button type="button" class="sub-tab on" data-sub="top10" onclick="setYouSub('top10')">Top 10</button>
+        <button type="button" class="sub-tab" data-sub="decades" onclick="setYouSub('decades')">Decades</button>
+        <button type="button" class="sub-tab" data-sub="stats" onclick="setYouSub('stats')">Stats</button>
       </div>
       <div id="top10"></div>
       <div id="decades" hidden></div>
+      <div id="stats" hidden></div>
     </div>
-    <div id="stats" class="tabs"></div>
     <div id="settings" class="tabs"></div>
     <div id="profile" class="tabs"></div>
     <div id="least" class="tabs"></div>
   </div>
 
-  <script src="app.js?v=6034"></script>
+  <script src="app.js?v=6035"></script>
 </body>
 </html>
