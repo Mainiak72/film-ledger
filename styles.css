@@ -79,7 +79,17 @@ body[data-theme="light"] {
   --gold: #8a6a1f;
   background: #f4efe6;
 }
-body[data-theme="dark"] { --accent: #d4af37; --accent-dim: #b8962e; --gold: #d4af37; }
+body[data-theme="light"],
+body[data-theme="light"] .sticky-top,
+body[data-theme="light"] .container,
+body[data-theme="light"] .tab-head,
+body[data-theme="light"] .tab-tools,
+body[data-theme="light"] .tab-tools-row,
+body[data-theme="light"] .search-tools-sticky,
+body[data-theme="light"] .page-bar,
+body[data-theme="light"] .view-toggle {
+  background: #f4efe6;
+}
   width: 100%;
   max-width: 760px;
   max-height: 150px;

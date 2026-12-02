@@ -2867,6 +2867,8 @@ function renderSettings() {
         ${['gold','silver','red','white','light','dark'].map(t => `<button type="button" class="${themeName() === t ? 'on' : ''}" onclick="setTheme('${t}')">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}
       </div>
     </div>
+    <div class="backup-box">
+      <div class="stat-label" style="margin-bottom:6px;">Font</div>
       <p class="backup-note">Small shows everything. Large hides the genre row so the words fit.</p>
       <div class="backup-actions">
         <button type="button" class="${fontPreset() === 'small' ? 'on' : ''}" onclick="setFontPreset('small')">Small</button>
@@ -2879,7 +2881,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.09</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.10</p>
   `;
 }
 
