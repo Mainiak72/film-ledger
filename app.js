@@ -62,7 +62,9 @@ function setMode(mode) {
   currentMode = mode;
   document.getElementById('btnMovies').classList.toggle('active', mode === 'movie');
   document.getElementById('btnTV').classList.toggle('active', mode === 'tv');
-  render();
+  renderList('watchlist', m => m.status === 'watchlist');
+  renderList('watching', m => m.status === 'watching');
+  renderAllTime();
 }
 
 function filtered() {
@@ -2126,7 +2128,6 @@ function addFromSearchIndex(idx, forcedType) {
   addFromSearch(m.id, title, year, (m.genre_ids || []).join(','), m.overview || '', mediaType, m.poster_path || '', 'streaming');
   const added = movies[movies.length - 1];
   if (added && added.tmdbId === m.id) added.language = languageCode(m.details || m);
-  if (mediaType === 'tv') setMode('tv');
 }
 
 function addFromSearch(tmdbId, title, year, genreIds, overview, mediaType, posterPath, origin, isFree) {
@@ -2171,19 +2172,8 @@ function addFromSearch(tmdbId, title, year, genreIds, overview, mediaType, poste
     added: new Date().toISOString()
   });
   save();
-  backfillLanguages();
-  // Update library tabs only — don't re-fetch recommendations or seasonal
   renderList('watchlist', m => m.status === 'watchlist');
-  renderList('watching', m => m.status === 'watching');
-  renderAllTime();
-  renderTop10();
-  renderDecades();
-  renderStats();
-  renderSettings();
-  // Keep search results so user can add sequels / more from the same search
   markSearchResultAdded(tmdbId, mediaType, title);
-  refreshSearchView();
-  if (window._recsCache) renderRecommendations(recsPage);
   showToast('Added to watchlist');
   } catch (err) {
     showToast('Could not add: ' + (err.message || 'error'));
@@ -3113,7 +3103,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.46</p>
+    <p class="backup-note app-foot">Film Ledger v7.47</p>
   `;
 }
 
@@ -3385,8 +3375,10 @@ function toggleSearchResult(idx, media) {
   if (existing) {
     movies = movies.filter(x => x.id !== existing.id);
     save();
-    render();
-    refreshSearchView();
+    renderList('watchlist', m => m.status === 'watchlist');
+    markSearchResultAdded(m.id, type, '');
+    const btn = document.querySelector(`[data-result="${idx}"] .added-btn, [data-result="${idx}"] .add-btn`);
+    if (btn) { btn.textContent = 'Add'; btn.disabled = false; btn.className = 'add-btn'; btn.onclick = () => addFromSearchIndex(idx, type); }
     showToast('Removed');
     return;
   }
