@@ -1170,7 +1170,7 @@ function renderSeasonal(page = 1) {
         const posterPath = m.poster_path || '';
         const existing = movies.find(x => x.tmdbId === m.id && (x.mediaType || 'movie') === endpoint);
         const statusLabel = existing ? `<span style="color:#d4af37; font-size:0.7rem;"> · ${existing.status}</span>` : '';
-        const addBtn = existing ? '' : `<button type="button" onclick="confirmAdd('season-${m.id}-${endpoint}', () => addFromSearch(${m.id}, '${jsArg(title)}', '${year}', '', '', '${endpoint}', '${posterPath}', 'streaming'))">Add</button>`;
+        const addBtn = existing ? `<button type="button" class="added-btn" disabled>Added</button>` : `<button type="button" onclick="addFromSearch(${m.id}, '${jsArg(title)}', '${year}', '', '', '${endpoint}', '${posterPath}', 'streaming')">Add</button>`;
         const poster = posterPath ? `<img src="https://image.tmdb.org/t/p/w342${posterPath}" class="poster">` : '<div class="poster poster-placeholder"></div>';
         const small = posterPath ? `<img src="https://image.tmdb.org/t/p/w92${posterPath}" style="width:36px; height:54px; border-radius:4px; object-fit:cover; margin-right:8px;">` : '<div style="width:36px; height:54px; background:#222; border-radius:4px; margin-right:8px;"></div>';
         if (view === 'bullet') return `<div class="bullet-item" onclick="showSearchDetails(${m.id}, '${endpoint}')"><span class="bullet-title">${escapeHtml(title)}${statusLabel}</span><span class="bullet-actions" onclick="event.stopPropagation()">${addBtn}</span></div>`;
@@ -1252,7 +1252,7 @@ function paintRecommendations(el, items, page, seed, seeds, watched, pick, decad
     const small = posterPath ? `<img src="https://image.tmdb.org/t/p/w92${posterPath}" style="width:36px; height:54px; border-radius:4px; object-fit:cover; margin-right:8px;">` : '<div style="width:36px; height:54px; background:#222; border-radius:4px; margin-right:8px;"></div>';
     const addBtn = already
       ? `<button type="button" class="added-btn" disabled>Added</button>`
-      : `<button type="button" onclick="confirmAdd('rec-${m.id}-${m.endpoint}', () => addFromSearch(${m.id}, '${jsArg(title)}', '${year}', '', '', '${m.endpoint}', '${posterPath}', 'streaming'))">Add</button>`;
+      : `<button type="button" onclick="addFromSearch(${m.id}, '${jsArg(title)}', '${year}', '', '', '${m.endpoint}', '${posterPath}', 'streaming')">Add</button>`;
     if (view === 'bullet') return `<div class="bullet-item${halo}" onclick="showSearchDetails(${m.id}, '${m.endpoint}')"><span class="bullet-title">${escapeHtml(title)}</span><span class="bullet-actions" onclick="event.stopPropagation()">${addBtn}</span></div>`;
     if (view === 'large') return `<div class="poster-card${halo}"><div onclick="showSearchDetails(${m.id}, '${m.endpoint}')" style="cursor:pointer;">${poster}<div class="poster-title">${escapeHtml(title)}</div><div class="poster-meta">${year}</div></div><div class="poster-actions">${addBtn}</div></div>`;
     return `<div class="card${halo}" style="display:flex; align-items:center; padding:8px;"><div style="display:flex; align-items:center; cursor:pointer; flex:1;" onclick="showSearchDetails(${m.id}, '${m.endpoint}')">${small}<div style="flex:1;"><div class="title">${escapeHtml(title)}</div><div class="meta">${year}</div></div></div><div onclick="event.stopPropagation()">${addBtn}</div></div>`;
@@ -1860,17 +1860,17 @@ function renderSearchItem(m, idx, endpoint, view) {
     : '<div style="width:42px; height:63px; background:#222; border-radius:4px; margin-right:8px;"></div>';
   const add = existing
     ? `<button type="button" class="added-btn" disabled>Added</button>`
-    : `<button type="button" class="add-btn" data-add="${idx}" data-media="${endpoint}">Add</button>`;
+    : `<button type="button" class="add-btn" onclick="event.stopPropagation(); addFromSearchIndex(${idx}, '${endpoint}')">Add</button>`;
   const details = `<button onclick="showSearchDetails(${m.id}, '${endpoint}')">Details</button>`;
 
   if (view === 'bullet') {
-    return `<div class="bullet-item${halo}">
+    return `<div class="bullet-item${halo}" data-result="${idx}" data-media="${endpoint}">
       <span class="bullet-title">${escapeHtml(title)}${statusLabel}</span>
       <span class="bullet-actions" onclick="event.stopPropagation()">${details}${add}</span>
     </div>`;
   }
   if (view === 'large') {
-    return `<div class="poster-card${halo}">
+    return `<div class="poster-card${halo}" data-result="${idx}" data-media="${endpoint}">
       <div onclick="showSearchDetails(${m.id}, '${endpoint}')" style="cursor:pointer;">
         ${poster}
         <div class="poster-title">${escapeHtml(title)}</div>
@@ -1879,7 +1879,7 @@ function renderSearchItem(m, idx, endpoint, view) {
       <div class="poster-actions" onclick="event.stopPropagation()">${details}${add}</div>
     </div>`;
   }
-  return `<div class="card${halo}" style="display:flex; align-items:center; padding:8px;">
+  return `<div class="card${halo}" data-result="${idx}" data-media="${endpoint}" style="display:flex; align-items:center; padding:8px;">
     ${small}
     <div style="flex:1;">
       <div class="title">${escapeHtml(title)}${statusLabel}</div>
@@ -3113,7 +3113,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.45</p>
+    <p class="backup-note app-foot">Film Ledger v7.46</p>
   `;
 }
 
@@ -3376,17 +3376,38 @@ function confirmAdd(key, fn) {
   showToast('Tap again to add');
 }
 
-document.addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-add]');
-  if (!btn) return;
-  e.preventDefault();
-  e.stopPropagation();
-  const idx = Number(btn.dataset.add);
-  if (Number.isNaN(idx)) return;
-  const media = btn.dataset.media || '';
+function toggleSearchResult(idx, media) {
   const m = window.lastSearchResults?.[idx];
-  const key = 'search-' + (m?.id || idx) + '-' + media;
-  confirmAdd(key, () => addFromSearchIndex(idx, media));
+  if (!m) return;
+  const isTV = media === 'tv' || m.media_type === 'tv';
+  const type = isTV ? 'tv' : 'movie';
+  const existing = movies.find(x => String(x.tmdbId) === String(m.id) && (x.mediaType || 'movie') === type);
+  if (existing) {
+    movies = movies.filter(x => x.id !== existing.id);
+    save();
+    render();
+    refreshSearchView();
+    showToast('Removed');
+    return;
+  }
+  addFromSearchIndex(idx, type);
+}
+
+let resultTap = { key: '', at: 0 };
+document.addEventListener('click', (e) => {
+  if (e.target.closest('button')) return;
+  const item = e.target.closest('[data-result]');
+  if (!item) return;
+  const idx = Number(item.dataset.result);
+  const media = item.dataset.media || '';
+  const key = idx + ':' + media;
+  const now = Date.now();
+  if (resultTap.key === key && now - resultTap.at < 400) {
+    resultTap = { key: '', at: 0 };
+    toggleSearchResult(idx, media);
+    return;
+  }
+  resultTap = { key, at: now };
 });
 
 const TOUR = [
