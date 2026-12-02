@@ -2499,6 +2499,19 @@ function setAppFont(name) {
   renderSettings();
 }
 
+async function importFont(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const buf = await file.arrayBuffer();
+  const face = new FontFace('ImportedFont', buf);
+  await face.load();
+  document.fonts.add(face);
+  localStorage.setItem('appFont', 'ImportedFont');
+  applyFont();
+  showToast('Font imported');
+  renderSettings();
+}
+
 function applyFont() {
   const pick = APP_FONTS.find(([n]) => n === appFont());
   const family = pick ? pick[1] : appFont();
@@ -2801,21 +2814,18 @@ async function ensureHiddenName() {
 async function loadProfile() {
   const session = await ensureSession();
   if (!session?.user?.id) return;
+  const metaName = session.user.user_metadata?.username || '';
   const res = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=eq.' + session.user.id + '&select=username,phone', { headers: sbHeaders(true) });
-  if (!res.ok) { showToast('Could not load profile'); return; }
-  const rows = await res.json();
+  const rows = res.ok ? await res.json() : [];
   const row = rows[0] || {};
-  if (row.username) {
-    localStorage.setItem('ledgerName', row.username);
+  const found = row.username || metaName;
+  if (found) {
+    localStorage.setItem('ledgerName', found);
     localStorage.removeItem('ledgerHidden');
-    rememberLogin(savedLogin().email || session.user.email || '', savedLogin().password || '', row.username);
+    rememberLogin(savedLogin().email || session.user.email || '', savedLogin().password || '', found);
+    showToast('Signed in as ' + found);
   } else {
-    const local = localStorage.getItem('ledgerName');
-    if (local && localStorage.getItem('ledgerHidden') !== '1') {
-      await saveNameToAccount(local, row.phone || '');
-    } else {
-      await ensureHiddenName();
-    }
+    showToast('No username on this account yet');
   }
   if (row.phone) localStorage.setItem('ledgerPhone', row.phone);
   const name = document.getElementById('profileName');
@@ -2847,6 +2857,11 @@ async function saveProfile() {
     localStorage.removeItem('ledgerHidden');
     rememberLogin(savedLogin().email || '', savedLogin().password || '', username);
     applyDisplayName();
+    await fetch(SUPABASE_URL + '/auth/v1/user', {
+      method: 'PUT',
+      headers: sbHeaders(true),
+      body: JSON.stringify({ data: { username } })
+    });
   }
   if (phone) localStorage.setItem('ledgerPhone', phone);
   const res = await fetch(SUPABASE_URL + '/rest/v1/profiles?on_conflict=id', {
@@ -2998,15 +3013,16 @@ function renderSettings() {
       <div class="stat-label" style="margin-bottom:6px;">Font</div>
       <div class="set-grid">
         ${APP_FONTS.map(([name]) => `<button type="button" class="${appFont() === name ? 'on' : ''}" onclick="setAppFont('${name}')">${name}</button>`).join('')}
+        <button type="button" onclick="document.getElementById('fontFile').click()">Import font</button>
       </div>
-      <input id="customFont" type="text" placeholder="Or type a font name" value="${APP_FONTS.some(([n]) => n === appFont()) ? '' : escapeHtml(appFont())}" onchange="setAppFont(this.value.trim() || 'Oswald')" style="width:100%; margin-top:6px; background:var(--bg); color:var(--text); border:1px solid var(--border); padding:8px; border-radius:8px;">
+      <input id="fontFile" type="file" accept=".ttf,.otf,.woff,.woff2" hidden onchange="importFont(event)">
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Search History</div>
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.18</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.19</p>
   `;
 }
 
