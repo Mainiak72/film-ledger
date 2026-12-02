@@ -2343,36 +2343,6 @@ const ALL_TABS = [
   ['settings', 'Settings']
 ];
 
-function visibleTabs() {
-  const saved = JSON.parse(localStorage.getItem('visibleTabs') || 'null');
-  const on = new Set(saved || ALL_TABS.map(t => t[0]));
-  if (!saved || on.has('ranking') || on.has('stats') || !on.has('you')) on.add('you');
-  on.delete('ranking');
-  on.delete('stats');
-  return on;
-}
-
-function applyTabVisibility() {
-  const on = visibleTabs();
-  on.add('search');
-  document.querySelectorAll('#subnav button').forEach(btn => {
-    const tab = btn.dataset.tab;
-    if (tab === 'settings' || tab === 'search' || tab === 'profile' || tab === 'friends') return;
-    btn.classList.toggle('tab-hidden', !on.has(tab));
-  });
-  const active = document.querySelector('#subnav button.active');
-  if (active && active.classList.contains('tab-hidden')) showTab('search');
-}
-
-function toggleTabVisibility(tab) {
-  const on = visibleTabs();
-  if (on.has(tab)) on.delete(tab); else on.add(tab);
-  localStorage.setItem('visibleTabs', JSON.stringify([...on]));
-  applyTabVisibility();
-  const btn = document.querySelector(`.tab-toggle[data-tab="${tab}"]`);
-  if (btn) btn.classList.toggle('on', on.has(tab));
-}
-
 function getReminders() {
   return JSON.parse(localStorage.getItem('reminders') || '[]');
 }
@@ -2777,14 +2747,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <div class="backup-box">
-      <div class="stat-label" style="margin-bottom:6px;">Visible Tabs</div>
-      <p class="backup-note">Choose which tabs show in the bar. Settings always stays.</p>
-      <div class="tab-toggles">
-        ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
-      </div>
-    </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.52</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.53</p>
   `;
 }
 
@@ -2881,7 +2844,6 @@ function startLedger() {
   }
   render();
   renderSearchTab();
-  applyTabVisibility();
 }
 
 if (document.readyState === "loading") {
