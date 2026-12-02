@@ -1678,20 +1678,33 @@ img, .poster {
   max-width: 100%;
 }
 
+.backup-box {
+  margin-bottom: 8px;
+  padding: 10px;
+}
+
 .set-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  gap: 4px;
 }
 
-.set-grid button {
-  aspect-ratio: 1;
+.set-grid button, .set-swatch {
+  aspect-ratio: 1.4;
   min-height: 0;
-  padding: 6px;
+  padding: 4px;
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
 }
+
+.set-swatch input { margin-left: 4px; width: 28px; height: 28px; border: none; background: none; }
 
 .set-grid button.on {
   color: var(--accent);

@@ -2419,8 +2419,15 @@ function applyTheme() {
   const color = themeColor();
   document.documentElement.style.setProperty('--accent', color);
   document.documentElement.style.setProperty('--gold', color);
-  const base = themeMode() === 'light' ? '#f4efe6' : '#0c0b0a';
-  document.documentElement.style.setProperty('--bg', 'color-mix(in srgb, ' + color + ' 16%, ' + base + ')');
+  const custom = localStorage.getItem('appBg');
+  const bg = themeMode() === 'light' ? '#f4efe6' : (themeMode() === 'custom' && custom ? custom : '#0c0b0a');
+  document.documentElement.style.setProperty('--bg', bg);
+  document.body.style.background = bg;
+}
+
+function setCustomBg(hex) {
+  localStorage.setItem('appBg', hex);
+  setThemeMode('custom');
 }
 
 function setThemeColor(hex) {
@@ -2951,10 +2958,13 @@ function renderSettings() {
       ${getReminders().length ? getReminders().map(r => `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #2a2a2a;"><span>${escapeHtml(r.title)} · ${new Date(r.at).toLocaleString()}</span><button type="button" onclick="removeReminder('${r.id}')">Remove</button></div>`).join('') : '<p class="backup-note">No movie reminders yet. Open a movie and tap Remind me.</p>'}
     </div>
     <div class="backup-box">
-      <div class="stat-label" style="margin-bottom:6px;">Mode</div>
+      <div class="stat-label" style="margin-bottom:6px;">Background</div>
       <div class="set-grid">
         <button type="button" class="${themeMode() === 'dark' ? 'on' : ''}" onclick="setThemeMode('dark')">Dark</button>
         <button type="button" class="${themeMode() === 'light' ? 'on' : ''}" onclick="setThemeMode('light')">Light</button>
+        <label class="set-swatch">Custom
+          <input type="color" value="${localStorage.getItem('appBg') || '#1a1714'}" onchange="setCustomBg(this.value)">
+        </label>
       </div>
     </div>
     <div class="backup-box">
@@ -2989,13 +2999,14 @@ function renderSettings() {
       <div class="set-grid">
         ${APP_FONTS.map(([name]) => `<button type="button" class="${appFont() === name ? 'on' : ''}" onclick="setAppFont('${name}')">${name}</button>`).join('')}
       </div>
+      <input id="customFont" type="text" placeholder="Or type a font name" value="${APP_FONTS.some(([n]) => n === appFont()) ? '' : escapeHtml(appFont())}" onchange="setAppFont(this.value.trim() || 'Oswald')" style="width:100%; margin-top:6px; background:var(--bg); color:var(--text); border:1px solid var(--border); padding:8px; border-radius:8px;">
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Search History</div>
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.17</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.18</p>
   `;
 }
 
