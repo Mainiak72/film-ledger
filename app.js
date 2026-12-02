@@ -2429,9 +2429,9 @@ function applyTheme() {
   const bg = themeMode() === 'light' ? '#f4efe6' : (themeMode() === 'custom' && custom ? custom : '#0c0b0a');
   document.documentElement.style.setProperty('--bg', bg);
   document.body.style.background = bg;
-  document.documentElement.style.setProperty('--surface', 'color-mix(in srgb, ' + bg + ' 94%, #000)');
-  document.documentElement.style.setProperty('--card', 'color-mix(in srgb, ' + bg + ' 97%, #000)');
-  document.documentElement.style.setProperty('--border', 'color-mix(in srgb, ' + bg + ' 80%, #000)');
+  document.documentElement.style.setProperty('--surface', 'color-mix(in srgb, ' + bg + ' 72%, #000)');
+  document.documentElement.style.setProperty('--card', 'color-mix(in srgb, ' + bg + ' 82%, #000)');
+  document.documentElement.style.setProperty('--border', 'color-mix(in srgb, ' + bg + ' 55%, #000)');
 }
 
 function setCustomBg(hex, rerender) {
@@ -3077,7 +3077,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.24</p>
+    <p class="backup-note app-foot">Film Ledger v7.25</p>
   `;
 }
 
