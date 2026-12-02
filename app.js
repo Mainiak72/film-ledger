@@ -452,37 +452,32 @@ function setSearchSub(which) {
   document.querySelectorAll('#search .sub-tab').forEach(b => b.classList.toggle('on', b.dataset.sub === which));
   const recs = document.getElementById('searchRecs');
   const seasonal = document.getElementById('searchSeasonal');
-  const genre = document.getElementById('searchGenre');
   if (recs) recs.hidden = which !== 'recs';
   if (seasonal) seasonal.hidden = which !== 'seasonal';
-  if (genre) genre.hidden = which !== 'genre';
   if (which === 'seasonal') renderSeasonal(seasonalPage);
-  else if (which === 'genre') renderGenrePanel();
   else renderRecommendations(recsPage);
 }
 
-function renderGenrePanel() {
-  const el = document.getElementById('searchGenre');
+function renderSearchPicks() {
+  const el = document.getElementById('searchPicks');
   if (!el) return;
   el.innerHTML = `
-    <div class="pick-row">
-      <label>Genre
-        <select multiple size="6" onchange="setGenreSelect(this)">
-          ${MAIN_GENRES.map(([name]) => `<option value="${name}" ${searchGenres.includes(name) ? 'selected' : ''}>${name}</option>`).join('')}
-        </select>
-      </label>
-      <label>Decade
-        <select onchange="setGenreDecade(this.value)">
-          <option value="" ${searchDecade ? '' : 'selected'}>Any</option>
-          ${DECADES.map(d => `<option value="${d}" ${searchDecade === d ? 'selected' : ''}>${d}</option>`).join('')}
-        </select>
-      </label>
-    </div>
-    <p class="backup-note">Hold to pick more than one genre.</p>`;
+    <label>Genre
+      <select onchange="setGenreSelect(this)">
+        <option value="">Any</option>
+        ${MAIN_GENRES.map(([name]) => `<option value="${name}" ${searchGenres[0] === name ? 'selected' : ''}>${name}</option>`).join('')}
+      </select>
+    </label>
+    <label>Decade
+      <select onchange="setGenreDecade(this.value)">
+        <option value="" ${searchDecade ? '' : 'selected'}>Any</option>
+        ${DECADES.map(d => `<option value="${d}" ${searchDecade === d ? 'selected' : ''}>${d}</option>`).join('')}
+      </select>
+    </label>`;
 }
 
 function setGenreSelect(select) {
-  searchGenres = [...select.selectedOptions].map(o => o.value);
+  searchGenres = select.value ? [select.value] : [];
   searchMovies(1);
 }
 
@@ -494,6 +489,7 @@ function setGenreDecade(decade) {
 function renderSearchTab() {
   const el = document.getElementById('search');
   if (!el) return;
+  renderSearchPicks();
   setSearchSub(localStorage.getItem('searchSub') || 'recs');
 }
 
@@ -2779,7 +2775,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.55</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.56</p>
   `;
 }
 
