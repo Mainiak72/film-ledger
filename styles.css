@@ -1730,6 +1730,9 @@ body, .sticky-top, .container, .tab-head, .tab-tools, .tab-tools-row,
   padding-bottom: calc(20px + env(safe-area-inset-bottom));
 }
 
+body.lean #genreChips,
+body.lean .lean-extra { display: none; }
+
 body.font-medium { font-size: 18px; }
 body.font-medium nav button,
 body.font-medium nav button.active { font-size: 0.78rem; }

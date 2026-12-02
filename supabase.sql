@@ -5,6 +5,7 @@ create table if not exists public.profiles (
   username text unique,
   email text,
   phone text,
+  library text,
   created_at timestamptz default now()
 );
 

@@ -41,7 +41,7 @@ function save() {
   }
   if (accountReady) {
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(syncMovies, 600);
+    syncTimer = setTimeout(() => { syncMovies(); saveLibrary(); }, 600);
   }
 }
 
@@ -1972,24 +1972,42 @@ function showRecentSearches() {
   `).join('');
 }
 
-function exportData() {
+function libraryPayload() {
   const session = sbSession();
-  const data = {
+  return {
     profile: {
       email: session?.user?.email || savedLogin().email || '',
-      username: localStorage.getItem('ledgerHidden') === '1' ? '' : (localStorage.getItem('ledgerName') || ''),
+      username: localStorage.getItem('ledgerName') || '',
       phone: localStorage.getItem('ledgerPhone') || ''
     },
     movies,
+    folders: customFolders,
     tmdbKey: localStorage.getItem('tmdbKey') || '',
     exportedAt: new Date().toISOString()
   };
+}
+
+async function saveLibrary() {
+  const session = await ensureSession();
+  if (!session?.user?.id) return;
+  const data = libraryPayload();
+  await fetch(SUPABASE_URL + '/rest/v1/profiles?on_conflict=id', {
+    method: 'POST',
+    headers: { ...sbHeaders(true), Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({ id: session.user.id, library: JSON.stringify(data), email: session.user.email || '' })
+  });
+  showToast('Saved to the account');
+}
+
+function exportData() {
+  const data = libraryPayload();
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'film-ledger-backup.json';
   a.click();
   URL.revokeObjectURL(a.href);
+  saveLibrary();
 }
 
 function askConfirm(message, onYes) {
@@ -3027,7 +3045,7 @@ function renderSettings() {
       </label>
       ${getReminders().length ? getReminders().map(r => `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #2a2a2a;"><span>${escapeHtml(r.title)} · ${new Date(r.at).toLocaleString()}</span><button type="button" onclick="removeReminder('${r.id}')">Remove</button></div>`).join('') : '<p class="backup-note">No movie reminders yet. Open a movie and tap Remind me.</p>'}
     </div>
-    <div class="backup-box">
+    <div class="backup-box lean-extra">
       <div class="stat-label" style="margin-bottom:6px;">Background</div>
       <div class="set-grid">
         <button type="button" class="${themeMode() === 'dark' ? 'on' : ''}" onclick="setThemeMode('dark')">Dark</button>
@@ -3037,7 +3055,7 @@ function renderSettings() {
         </label>
       </div>
     </div>
-    <div class="backup-box">
+    <div class="backup-box lean-extra">
       <div class="stat-label" style="margin-bottom:6px;">Color</div>
       <p class="backup-note">Titles and the header use this. Mode is separate.</p>
       <div class="set-grid">
@@ -3049,13 +3067,13 @@ function renderSettings() {
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Lean</div>
-      <p class="backup-note">Hides genre chips, folders, watched search, and the watchlist search.</p>
+      <p class="backup-note">Hides genres, folders, extra search, and the look settings.</p>
       <div class="backup-actions">
         <button type="button" class="${leanOn() ? 'on' : ''}" onclick="setLean(true)">Lean</button>
         <button type="button" class="${leanOn() ? '' : 'on'}" onclick="setLean(false)">Full</button>
       </div>
     </div>
-    <div class="backup-box">
+    <div class="backup-box lean-extra">
       <div class="stat-label" style="margin-bottom:6px;">Font size</div>
       <p class="backup-note">Large keeps 7 genres. The header stays the same size.</p>
       <div class="set-grid">
@@ -3064,7 +3082,7 @@ function renderSettings() {
         <button type="button" class="${fontPreset() === 'large' ? 'on' : ''}" onclick="setFontPreset('large')">Large</button>
       </div>
     </div>
-    <div class="backup-box">
+    <div class="backup-box lean-extra">
       <div class="stat-label" style="margin-bottom:6px;">Font</div>
       <div class="set-grid">
         ${APP_FONTS.map(([name]) => `<button type="button" class="${appFont() === name ? 'on' : ''}" onclick="setAppFont('${name}')">${name}</button>`).join('')}
@@ -3077,7 +3095,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.25</p>
+    <p class="backup-note app-foot">Film Ledger v7.26</p>
   `;
 }
 
