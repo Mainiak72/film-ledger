@@ -2336,7 +2336,7 @@ function applyTabVisibility() {
   on.add('search');
   document.querySelectorAll('#subnav button').forEach(btn => {
     const tab = btn.dataset.tab;
-    if (tab === 'settings' || tab === 'search') return;
+    if (tab === 'settings' || tab === 'search' || tab === 'profile') return;
     btn.classList.toggle('tab-hidden', !on.has(tab));
   });
   const active = document.querySelector('#subnav button.active');
@@ -2496,8 +2496,37 @@ function logOutAccount() {
   renderProfile();
 }
 
-async function saveProfile() {
+async function ensureSession() {
   const session = sbSession();
+  if (!session?.refresh_token) return session;
+  const exp = session.expires_at ? session.expires_at * 1000 : 0;
+  if (exp && Date.now() < exp - 60000) return session;
+  try {
+    const data = await sbAuth('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh_token });
+    const next = { ...session, ...data, user: data.user || session.user };
+    localStorage.setItem('sbSession', JSON.stringify(next));
+    return next;
+  } catch {
+    localStorage.removeItem('sbSession');
+    return null;
+  }
+}
+
+async function loadProfile() {
+  const session = await ensureSession();
+  if (!session?.user?.id) return;
+  const res = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=eq.' + session.user.id + '&select=username,phone', { headers: sbHeaders(true) });
+  if (!res.ok) return;
+  const rows = await res.json();
+  const row = rows[0] || {};
+  const name = document.getElementById('profileName');
+  const phone = document.getElementById('profilePhone');
+  if (name) name.value = row.username || '';
+  if (phone) phone.value = row.phone || '';
+}
+
+async function saveProfile() {
+  const session = await ensureSession();
   if (!session?.user?.id) { showToast('Log in first'); return; }
   const username = document.getElementById('profileName')?.value.trim();
   const phone = document.getElementById('profilePhone')?.value.trim();
@@ -2585,7 +2614,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.33</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.34</p>
   `;
 }
 
@@ -2608,6 +2637,7 @@ function renderProfile() {
   const el = document.getElementById('profile');
   if (!el) return;
   el.innerHTML = profileBox();
+  loadProfile();
 }
 
 function showTab(tab) {
