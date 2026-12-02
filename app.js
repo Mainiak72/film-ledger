@@ -2442,12 +2442,110 @@ function fireReminder(r) {
 setInterval(checkReminders, 60000);
 checkReminders();
 
+const SUPABASE_URL = 'https://dmwxmyoowfdljjbupgni.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_hXjrysPU7Me8JbCWwasTYw_b7QfOQ8Z';
+
+function sbSession() {
+  try { return JSON.parse(localStorage.getItem('sbSession') || 'null'); } catch { return null; }
+}
+
+function sbHeaders(auth) {
+  const headers = { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' };
+  if (auth && sbSession()?.access_token) headers.Authorization = 'Bearer ' + sbSession().access_token;
+  return headers;
+}
+
+async function sbAuth(path, body) {
+  const res = await fetch(SUPABASE_URL + path, { method: 'POST', headers: sbHeaders(false), body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.msg || data.error_description || data.message || 'Request failed');
+  return data;
+}
+
+async function signUpAccount() {
+  const email = document.getElementById('acctEmail')?.value.trim();
+  const password = document.getElementById('acctPassword')?.value || '';
+  if (!email || password.length < 6) { showToast('Email and a 6+ character password'); return; }
+  try {
+    const data = await sbAuth('/auth/v1/signup', { email, password });
+    if (data.access_token) {
+      localStorage.setItem('sbSession', JSON.stringify(data));
+      showToast('Account created');
+    } else {
+      showToast('Check your email to confirm, then log in');
+    }
+    renderSettings();
+  } catch (err) { showToast(err.message); }
+}
+
+async function logInAccount() {
+  const email = document.getElementById('acctEmail')?.value.trim();
+  const password = document.getElementById('acctPassword')?.value || '';
+  if (!email || !password) { showToast('Email and password'); return; }
+  try {
+    const data = await sbAuth('/auth/v1/token?grant_type=password', { email, password });
+    localStorage.setItem('sbSession', JSON.stringify(data));
+    showToast('Logged in');
+    renderSettings();
+  } catch (err) { showToast(err.message); }
+}
+
+function logOutAccount() {
+  localStorage.removeItem('sbSession');
+  showToast('Logged out');
+  renderSettings();
+}
+
+async function saveProfile() {
+  const session = sbSession();
+  if (!session?.user?.id) { showToast('Log in first'); return; }
+  const username = document.getElementById('profileName')?.value.trim();
+  const phone = document.getElementById('profilePhone')?.value.trim();
+  if (!username) { showToast('Pick a username'); return; }
+  const res = await fetch(SUPABASE_URL + '/rest/v1/profiles', {
+    method: 'POST',
+    headers: { ...sbHeaders(true), Prefer: 'resolution=merge-duplicates' },
+    body: JSON.stringify({ id: session.user.id, username, email: session.user.email, phone })
+  });
+  if (!res.ok) { showToast('Could not save profile. Tables may not be created yet.'); return; }
+  showToast('Profile saved');
+}
+
+function profileBox() {
+  const session = sbSession();
+  if (!session?.user) {
+    return `
+      <div class="backup-box">
+        <div class="stat-label" style="margin-bottom:6px;">Profile</div>
+        <p class="backup-note">Make an account so this library can follow you, and so friends can find you later.</p>
+        <input id="acctEmail" type="email" placeholder="Email" autocomplete="username" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+        <input id="acctPassword" type="password" placeholder="Password" autocomplete="current-password" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:10px;">
+        <div class="backup-actions">
+          <button type="button" onclick="signUpAccount()">Sign up</button>
+          <button type="button" onclick="logInAccount()">Log in</button>
+        </div>
+      </div>`;
+  }
+  return `
+    <div class="backup-box">
+      <div class="stat-label" style="margin-bottom:6px;">Profile</div>
+      <p class="backup-note">Logged in as ${escapeHtml(session.user.email || '')}. Username is how friends add you.</p>
+      <input id="profileName" type="text" placeholder="Username" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <input id="profilePhone" type="tel" placeholder="Phone, optional" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:10px;">
+      <div class="backup-actions">
+        <button type="button" onclick="saveProfile()">Save profile</button>
+        <button type="button" onclick="logOutAccount()">Log out</button>
+      </div>
+    </div>`;
+}
+
 function renderSettings() {
   const el = document.getElementById('settings');
   if (!el) return;
   const key = localStorage.getItem('tmdbKey') || '';
   const recent = JSON.parse(localStorage.getItem('recentSearches') || '[]');
   el.innerHTML = `
+    ${profileBox()}
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">TMDB API Key</div>
       <p class="backup-note">Search, details, seasonal, and recommendations need a free key from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org/settings/api</a>.</p>
@@ -2483,7 +2581,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.29</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.30</p>
   `;
 }
 
