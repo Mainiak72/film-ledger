@@ -289,7 +289,7 @@ function openMenu(title, items) {
   modal.className = 'sheet';
   modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; display:flex; align-items:center; justify-content:center; padding:20px;';
   modal.innerHTML = `
-    <div style="background:#1a1714; border:1px solid #2e2820; border-radius:10px; max-width:240px; width:100%; padding:10px;">
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:10px; max-width:240px; width:100%; padding:10px;">
       <div class="folder-pick">
         ${items.map((it, i) => `<button type="button" class="folder-item" onclick="runMenu(${i})">${escapeHtml(it.label)}</button>`).join('')}
       </div>
@@ -325,7 +325,7 @@ function reorderFolders() {
       </span>
     </div>`).join('');
   modal.innerHTML = `
-    <div style="background:#1a1714; border:1px solid #2e2820; border-radius:10px; max-width:260px; width:100%; padding:12px;">
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:10px; max-width:260px; width:100%; padding:12px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
         <h3 style="font-size:1rem; color:#d4af37;">Order</h3>
         <button type="button" onclick="this.closest('.sheet').remove()" style="background:none; border:none; color:#a89880; font-size:1.3rem;">×</button>
@@ -408,7 +408,7 @@ function assignFolder(id) {
   modal.className = 'sheet';
   modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; display:flex; align-items:center; justify-content:center; padding:20px;';
   modal.innerHTML = `
-    <div style="background:#1a1714; border:1px solid #2e2820; border-radius:12px; max-width:360px; width:100%; padding:18px; max-height:80vh; overflow-y:auto;">
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:12px; max-width:360px; width:100%; padding:18px; max-height:80vh; overflow-y:auto;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <h3 style="font-size:1.05rem; color:#d4af37;">Folder</h3>
         <button type="button" onclick="this.closest('.sheet').remove()" style="background:none; border:none; color:#a89880; font-size:1.4rem; cursor:pointer;">×</button>
@@ -527,7 +527,7 @@ function renderList(tabId, filter) {
     html += `<div class="watch-layout">
       ${leanOn() ? '' : folderSidebarHtml('watchlist')}
       <div class="watch-main">
-        ${leanOn() ? '' : `<input id="watchQuery" type="text" placeholder="Search watchlist" value="${escapeHtml(window._watchQuery || '')}" oninput="window._watchQuery=this.value; renderList('watchlist', m => m.status === 'watchlist')" style="width:100%; margin-bottom:8px; background:#141210; color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
+        ${leanOn() ? '' : `<input id="watchQuery" type="text" placeholder="Search watchlist" value="${escapeHtml(window._watchQuery || '')}" oninput="window._watchQuery=this.value; renderList('watchlist', m => m.status === 'watchlist')" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
         <div id="${tabId}List" class="list-container ${view}">`;
     html += list.length ? list.map(m => renderItem(m, view)).join('') : '<div class="empty">Nothing here yet.</div>';
     html += `</div></div></div>`;
@@ -760,7 +760,7 @@ function showDetails(id) {
       : '<div style="width:92px; height:138px; background:#222; border-radius:6px; flex-shrink:0;"></div>';
 
     modal.innerHTML = `
-      <div style="background:#1a1714; border:1px solid #2e2820; border-radius:12px; max-width:380px; width:100%; padding:14px; max-height:85vh; overflow-y:auto;">
+      <div style="background:var(--card); border:1px solid #2e2820; border-radius:12px; max-width:380px; width:100%; padding:14px; max-height:85vh; overflow-y:auto;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
           <h3 style="font-size:1rem;">${escapeHtml(m.title)}</h3>
           <button type="button" onclick="this.closest('.sheet').remove()" style="background:none; border:none; color:#a89880; font-size:1.4rem; cursor:pointer;">×</button>
@@ -784,7 +784,7 @@ function showDetails(id) {
             ${m.status === 'watched' && m.rating != null ? topActions(m) : ''}
             <button onclick="deleteMovie('${m.id}')" class="del">Delete</button>
           </div>
-          <textarea id="commentInput" placeholder="Note..." style="width:100%; min-height:40px; background:#141210; color:#a89880; border:1px solid #2e2820; border-radius:6px; padding:6px; font-size:0.8rem;">${escapeHtml(m.notes || '')}</textarea>
+          <textarea id="commentInput" placeholder="Note..." style="width:100%; min-height:40px; background:var(--surface); color:#a89880; border:1px solid #2e2820; border-radius:6px; padding:6px; font-size:0.8rem;">${escapeHtml(m.notes || '')}</textarea>
           <button onclick="saveComment('${m.id}')" style="margin-top:4px; font-size:0.75rem;">Save</button>
         </div>
       </div>
@@ -832,9 +832,9 @@ function renderAllTime() {
 
   let html = tabHead(`<span class="tab-count">${list.length} watched${avg != null ? ' · avg ' + avg + '%' : ''}${favs ? ' · ' + favs + ' favorites' : ''}</span>`, 'alltime');
   html += `<div class="tab-tools-row">
-    ${leanOn() ? '' : `<input id="seriesQuery" type="text" placeholder="Series or title, like Star Wars" value="${escapeHtml(window._seriesQuery || '')}" onkeydown="if(event.key==='Enter') lookupSeries()" style="flex:1; background:#141210; color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">
+    ${leanOn() ? '' : `<input id="seriesQuery" type="text" placeholder="Series or title, like Star Wars" value="${escapeHtml(window._seriesQuery || '')}" onkeydown="if(event.key==='Enter') lookupSeries()" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">
     <button type="button" onclick="lookupSeries()">Rank</button>`}
-    ${leanOn() ? '' : `<select id="alltimeSort" onchange="renderAllTime()" style="background:#141210; color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">
+    ${leanOn() ? '' : `<select id="alltimeSort" onchange="renderAllTime()" style="background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">
       <option value="rating" ${sortBy==='rating'?'selected':''}>Best Rated</option>
       <option value="worst" ${sortBy==='worst'?'selected':''}>Least Rated</option>
       <option value="title" ${sortBy==='title'?'selected':''}>Title</option>
@@ -1991,7 +1991,7 @@ function askConfirm(message, onYes) {
   modal.className = 'sheet';
   modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; display:flex; align-items:center; justify-content:center; padding:20px;';
   modal.innerHTML = `
-    <div style="background:#1a1714; border:1px solid #2e2820; border-radius:12px; max-width:360px; width:100%; padding:18px;">
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:12px; max-width:360px; width:100%; padding:18px;">
       <p style="margin-bottom:14px; line-height:1.4;">${escapeHtml(message)}</p>
       <div style="display:flex; gap:8px;">
         <button type="button" id="confirmYes" style="flex:1; background:#d4af37; color:#1a1408; border-color:#d4af37; font-weight:700;">Yes</button>
@@ -2204,7 +2204,7 @@ function editRating(id) {
   modal.className = 'sheet';
   modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; display:flex; align-items:center; justify-content:center; padding:20px;';
   modal.innerHTML = `
-    <div style="background:#1a1714; border:1px solid #2e2820; border-radius:12px; max-width:360px; width:100%; padding:18px;">
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:12px; max-width:360px; width:100%; padding:18px;">
       <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px;">
         <h3 style="font-size:1.05rem;">Rate ${escapeHtml(m.title)}</h3>
         <button type="button" onclick="this.closest('.sheet').remove()" style="background:none; border:none; color:#a89880; font-size:1.4rem; cursor:pointer;">×</button>
@@ -2422,6 +2422,9 @@ function applyTheme() {
   const bg = themeMode() === 'light' ? '#f4efe6' : (themeMode() === 'custom' && custom ? custom : '#0c0b0a');
   document.documentElement.style.setProperty('--bg', bg);
   document.body.style.background = bg;
+  document.documentElement.style.setProperty('--surface', 'color-mix(in srgb, ' + bg + ' 78%, #888)');
+  document.documentElement.style.setProperty('--card', 'color-mix(in srgb, ' + bg + ' 88%, #888)');
+  document.documentElement.style.setProperty('--border', 'color-mix(in srgb, ' + bg + ' 60%, #888)');
 }
 
 function setCustomBg(hex, rerender) {
@@ -2624,6 +2627,30 @@ function savedLogin() {
   try { return JSON.parse(localStorage.getItem('ledgerLogin') || 'null') || {}; } catch { return {}; }
 }
 
+async function saveToKeychain(email, password) {
+  if (!email || !password || !window.PasswordCredential) return;
+  try {
+    const cred = new PasswordCredential({ id: email, password, name: email });
+    await navigator.credentials.store(cred);
+    showToast('Saved for Face ID');
+  } catch {}
+}
+
+async function fillFromKeychain() {
+  if (!navigator.credentials?.get) { showToast('This phone cannot fill a saved login'); return; }
+  try {
+    const cred = await navigator.credentials.get({ password: true, mediation: 'required' });
+    if (!cred) return;
+    const email = document.getElementById('acctEmail');
+    const password = document.getElementById('acctPassword');
+    if (email) email.value = cred.id || '';
+    if (password) password.value = cred.password || '';
+    logInAccount();
+  } catch {
+    showToast('No saved login');
+  }
+}
+
 function rememberLogin(email, password, username) {
   const prev = savedLogin();
   localStorage.setItem('ledgerLogin', JSON.stringify({
@@ -2746,6 +2773,7 @@ async function logInAccount() {
     const data = await sbAuth('/auth/v1/token?grant_type=password', { email, password });
     rememberLogin(email, password);
     saveSession(data);
+    saveToKeychain(email, password);
     localStorage.removeItem('ledgerHidden');
     const fresh = await fetch(SUPABASE_URL + '/auth/v1/user', { headers: sbHeaders(true) }).then(r => r.json()).catch(() => ({}));
     if (fresh?.id) {
@@ -2905,14 +2933,15 @@ function profileBox() {
       <div class="backup-box">
         <div class="stat-label" style="margin-bottom:6px;">Profile</div>
         <p class="backup-note">Make an account to add friends and keep your lists on more than one device.</p>
-        <input id="acctEmail" type="email" placeholder="Email" value="${escapeHtml(login.email || '')}" autocomplete="username" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+        <input id="acctEmail" type="email" placeholder="Email" value="${escapeHtml(login.email || '')}" autocomplete="username" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
         <div style="display:flex; gap:6px; margin-bottom:10px;">
-          <input id="acctPassword" type="password" placeholder="Password" value="${escapeHtml(login.password || '')}" autocomplete="current-password" style="flex:1; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
+          <input id="acctPassword" type="password" placeholder="Password" value="${escapeHtml(login.password || '')}" autocomplete="current-password" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
           <button type="button" onclick="toggleSecret('acctPassword', this)">Show</button>
         </div>
         <div class="backup-actions">
           <button type="button" data-auth="signup" onclick="signUpAccount()">Sign up</button>
           <button type="button" data-auth="login" onclick="logInAccount()">Log in</button>
+          <button type="button" onclick="fillFromKeychain()">Face ID</button>
           <button type="button" onclick="recoverAccount()">Forgot password</button>
         </div>
         <p id="authNote" class="backup-note" style="margin-top:10px;"></p>
@@ -2925,11 +2954,11 @@ function profileBox() {
       <div class="backup-actions" style="margin-bottom:10px;">
         <button type="button" onclick="logOutAccount()">Log out</button>
       </div>
-      <input id="profileName" type="text" placeholder="Username" value="${localStorage.getItem('ledgerHidden') === '1' ? '' : escapeHtml(localStorage.getItem('ledgerName') || '')}" onblur="saveProfile()" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
-      <input id="profilePhone" type="tel" placeholder="Phone, optional" value="${escapeHtml(localStorage.getItem('ledgerPhone') || '')}" onblur="saveProfile()" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
-      <input id="savedEmail" type="email" value="${escapeHtml(login.email || session.user.email || '')}" readonly style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <input id="profileName" type="text" placeholder="Username" value="${localStorage.getItem('ledgerHidden') === '1' ? '' : escapeHtml(localStorage.getItem('ledgerName') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <input id="profilePhone" type="tel" placeholder="Phone, optional" value="${escapeHtml(localStorage.getItem('ledgerPhone') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <input id="savedEmail" type="email" value="${escapeHtml(login.email || session.user.email || '')}" readonly style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <div style="display:flex; gap:6px; margin-bottom:10px;">
-        <input id="savedPassword" type="password" value="${escapeHtml(login.password || '')}" readonly style="flex:1; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
+        <input id="savedPassword" type="password" value="${escapeHtml(login.password || '')}" readonly style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
         <button type="button" onclick="toggleSecret('savedPassword', this)">Show</button>
       </div>
       <div class="backup-actions">
@@ -2970,7 +2999,7 @@ function renderSettings() {
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">TMDB API Key</div>
       <p class="backup-note">Search, details, seasonal, and recommendations need a free key from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org/settings/api</a>.</p>
-      <input id="settingsKey" type="text" value="${escapeHtml(key)}" placeholder="Paste your TMDB key" autocomplete="off" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:10px;">
+      <input id="settingsKey" type="text" value="${escapeHtml(key)}" placeholder="Paste your TMDB key" autocomplete="off" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:10px;">
       <button type="button" onclick="saveApiKey()">Save Key</button>
     </div>
     <div class="backup-box">
@@ -2986,7 +3015,7 @@ function renderSettings() {
       <p class="backup-note">Optional. A daily nudge to watch something, after dinner by default. Fires when the app is open, and as a notification if you allow it. Full background reminders come with the App Store version.</p>
       <button type="button" class="tab-toggle${randomRemindOn() ? ' on' : ''}" onclick="toggleRandomRemind()">${randomRemindOn() ? 'Daily reminder on' : 'Daily reminder off'}</button>
       <label class="meta" style="display:block; margin:10px 0;">Default time
-        <input type="time" value="${String(reminderHour()).padStart(2,'0')}:00" onchange="setReminderHour(this.value.slice(0,2)); renderSettings();" style="margin-left:8px; background:#141210; color:#a89880; border:1px solid #2e2820; padding:6px; border-radius:8px;">
+        <input type="time" value="${String(reminderHour()).padStart(2,'0')}:00" onchange="setReminderHour(this.value.slice(0,2)); renderSettings();" style="margin-left:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:6px; border-radius:8px;">
       </label>
       ${getReminders().length ? getReminders().map(r => `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #2a2a2a;"><span>${escapeHtml(r.title)} · ${new Date(r.at).toLocaleString()}</span><button type="button" onclick="removeReminder('${r.id}')">Remove</button></div>`).join('') : '<p class="backup-note">No movie reminders yet. Open a movie and tap Remind me.</p>'}
     </div>
@@ -3040,7 +3069,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.22</p>
+    <p class="backup-note app-foot">Film Ledger v7.23</p>
   `;
 }
 
