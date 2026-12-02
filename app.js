@@ -1612,7 +1612,7 @@ const GENRE_LIST = [
 ];
 const MAIN_GENRES = [
   ['Action', 28], ['Comedy', 35], ['Drama', 18], ['Horror', 27], ['Sci-Fi', 878],
-  ['Adventure', 12], ['Crime', 80], ['Anime', 16], ['Thriller', 53], ['Romance', 10749]
+  ['Adventure', 12], ['Crime', 80], ['Western', 37], ['Thriller', 53], ['Anime', 16]
 ];
 let searchGenres = [];
 let searchDecade = '';
@@ -2781,7 +2781,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.58</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.59</p>
   `;
 }
 
