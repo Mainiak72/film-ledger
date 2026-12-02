@@ -2485,36 +2485,49 @@ async function sbAuth(path, body) {
   return data;
 }
 
+function authNote(message) {
+  const el = document.getElementById('authNote');
+  if (el) el.textContent = message;
+  showToast(message);
+}
+
 async function signUpAccount() {
   const email = document.getElementById('acctEmail')?.value.trim();
   const password = document.getElementById('acctPassword')?.value || '';
-  if (!email || password.length < 6) { showToast('Email and a 6+ character password'); return; }
-  if (!document.getElementById('acctAgree')?.checked) { showToast('Check the agreement first'); return; }
+  if (!email || password.length < 6) { authNote('Email and a 6+ character password'); return; }
+  if (!document.getElementById('acctAgree')?.checked) { authNote('Check the agreement first'); return; }
+  authNote('Signing up...');
   try {
-    const data = await sbAuth('/auth/v1/signup', { email, password, options: { emailRedirectTo: 'https://mainiak72.github.io/film-ledger/confirm.html' } });
+    const data = await sbAuth('/auth/v1/signup?redirect_to=' + encodeURIComponent('https://mainiak72.github.io/film-ledger/confirm.html'), { email, password });
     rememberLogin(email, password);
     if (data.access_token) {
-      localStorage.setItem('sbSession', JSON.stringify(data));
       saveSession(data);
-      showToast('Account created');
+      authNote('Account created');
+      renderProfile();
     } else {
-      showToast('Check your email to confirm, then log in');
+      authNote('Account exists or needs a confirm email. Press Log in after you confirm.');
     }
-    renderProfile();
-  } catch (err) { showToast(err.message); }
+  } catch (err) {
+    const msg = /already|registered/i.test(err.message) ? 'That email is already signed up. Press Log in.' : err.message;
+    authNote(msg);
+  }
 }
 
 async function logInAccount() {
   const email = document.getElementById('acctEmail')?.value.trim();
   const password = document.getElementById('acctPassword')?.value || '';
-  if (!email || !password) { showToast('Email and password'); return; }
+  if (!email || !password) { authNote('Email and password'); return; }
+  authNote('Logging in...');
   try {
     const data = await sbAuth('/auth/v1/token?grant_type=password', { email, password });
     rememberLogin(email, password);
     saveSession(data);
-    showToast('Logged in');
+    authNote('Logged in');
     renderProfile();
-  } catch (err) { showToast(err.message); }
+  } catch (err) {
+    const msg = /not confirmed/i.test(err.message) ? 'Confirm the email first, then log in.' : err.message;
+    authNote(msg);
+  }
 }
 
 function logOutAccount() {
@@ -2612,6 +2625,7 @@ function profileBox() {
           <button type="button" onclick="signUpAccount()">Sign up</button>
           <button type="button" onclick="logInAccount()">Log in</button>
         </div>
+        <p id="authNote" class="backup-note" style="margin-top:10px;"></p>
       </div>`;
   }
   return `
@@ -2692,7 +2706,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.39</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.40</p>
   `;
 }
 
