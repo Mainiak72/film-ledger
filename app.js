@@ -2416,8 +2416,11 @@ function themeMode() {
 
 function applyTheme() {
   document.body.dataset.mode = themeMode();
-  document.documentElement.style.setProperty('--accent', themeColor());
-  document.documentElement.style.setProperty('--gold', themeColor());
+  const color = themeColor();
+  document.documentElement.style.setProperty('--accent', color);
+  document.documentElement.style.setProperty('--gold', color);
+  const base = themeMode() === 'light' ? '#f4efe6' : '#0c0b0a';
+  document.documentElement.style.setProperty('--bg', 'color-mix(in srgb, ' + color + ' 16%, ' + base + ')');
 }
 
 function setThemeColor(hex) {
@@ -2722,8 +2725,8 @@ async function logInAccount() {
     const data = await sbAuth('/auth/v1/token?grant_type=password', { email, password });
     rememberLogin(email, password);
     saveSession(data);
+    localStorage.removeItem('ledgerHidden');
     await loadProfile();
-    await ensureHiddenName();
     await pullMovies();
     syncMovies();
     authNote('Logged in');
@@ -2792,23 +2795,38 @@ async function loadProfile() {
   const session = await ensureSession();
   if (!session?.user?.id) return;
   const res = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=eq.' + session.user.id + '&select=username,phone', { headers: sbHeaders(true) });
-  if (!res.ok) return;
+  if (!res.ok) { showToast('Could not load profile'); return; }
   const rows = await res.json();
   const row = rows[0] || {};
-  const name = document.getElementById('profileName');
-  const phone = document.getElementById('profilePhone');
-  if (name) name.value = (row.username && localStorage.getItem('ledgerHidden') === '1' && row.username === localStorage.getItem('ledgerName')) ? '' : (row.username || '');
-  if (phone) phone.value = row.phone || localStorage.getItem('ledgerPhone') || '';
-  if (row.phone) localStorage.setItem('ledgerPhone', row.phone);
-  if (row.username && !(localStorage.getItem('ledgerHidden') === '1' && row.username === localStorage.getItem('ledgerName'))) {
+  if (row.username) {
     localStorage.setItem('ledgerName', row.username);
     localStorage.removeItem('ledgerHidden');
     rememberLogin(savedLogin().email || session.user.email || '', savedLogin().password || '', row.username);
-  } else if (!row.username) {
-    await ensureHiddenName();
+  } else {
+    const local = localStorage.getItem('ledgerName');
+    if (local && localStorage.getItem('ledgerHidden') !== '1') {
+      await saveNameToAccount(local, row.phone || '');
+    } else {
+      await ensureHiddenName();
+    }
   }
+  if (row.phone) localStorage.setItem('ledgerPhone', row.phone);
+  const name = document.getElementById('profileName');
+  const phone = document.getElementById('profilePhone');
+  if (name) name.value = localStorage.getItem('ledgerHidden') === '1' ? '' : (localStorage.getItem('ledgerName') || '');
+  if (phone) phone.value = row.phone || localStorage.getItem('ledgerPhone') || '';
   applyDisplayName();
   renderSettings();
+}
+
+async function saveNameToAccount(username, phone) {
+  const session = await ensureSession();
+  if (!session?.user?.id || !username) return;
+  await fetch(SUPABASE_URL + '/rest/v1/profiles?on_conflict=id', {
+    method: 'POST',
+    headers: { ...sbHeaders(true), Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({ id: session.user.id, username, email: session.user.email || '', phone: phone || null })
+  });
 }
 
 async function saveProfile() {
@@ -2977,7 +2995,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.16</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.17</p>
   `;
 }
 
