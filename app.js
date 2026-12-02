@@ -2567,10 +2567,11 @@ async function logInAccount() {
 
 function logOutAccount() {
   localStorage.removeItem('sbSession');
-  localStorage.removeItem('ledgerName');
   applyDisplayName();
   showToast('Logged out');
   renderProfile();
+  renderSettings();
+  if (document.getElementById('friends')?.classList.contains('active')) showTab('settings');
 }
 
 function saveSession(data, previous) {
@@ -2671,6 +2672,9 @@ function profileBox() {
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Profile</div>
       <p class="backup-note">${localStorage.getItem('ledgerName') ? 'Change your username any time.' : 'Pick a username. This is how a friend adds you.'}</p>
+      <div class="backup-actions" style="margin-bottom:10px;">
+        <button type="button" onclick="logOutAccount()">Log out</button>
+      </div>
       <input id="profileName" type="text" placeholder="Username" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <input id="profilePhone" type="tel" placeholder="Phone, optional" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <input id="savedEmail" type="email" value="${escapeHtml(login.email || session.user.email || '')}" readonly style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
@@ -2680,7 +2684,6 @@ function profileBox() {
       </div>
       <div class="backup-actions">
         <button type="button" onclick="saveProfile()">Save username</button>
-        <button type="button" onclick="logOutAccount()">Log out</button>
       </div>
       <div class="stat-label" style="margin:14px 0 6px;">Library</div>
       <p class="backup-note">Export saves your lists to a file. Import brings a file back into this account.</p>
@@ -2708,7 +2711,10 @@ function renderSettings() {
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Profile</div>
       <p class="backup-note">${escapeHtml(displayName() === 'You' ? 'No username yet. Open profile to set one.' : displayName())}</p>
-      <button type="button" onclick="showTab('profile')">Open profile</button>
+      <div class="backup-actions">
+        <button type="button" onclick="showTab('profile')">Open profile</button>
+        ${sbSession()?.user ? `<button type="button" onclick="logOutAccount()">Log out</button>` : ''}
+      </div>
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">TMDB API Key</div>
@@ -2745,7 +2751,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.44</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.45</p>
   `;
 }
 
