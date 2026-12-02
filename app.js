@@ -2449,6 +2449,23 @@ checkReminders();
 const SUPABASE_URL = 'https://dmwxmyoowfdljjbupgni.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_hXjrysPU7Me8JbCWwasTYw_b7QfOQ8Z';
 
+function savedLogin() {
+  try { return JSON.parse(localStorage.getItem('ledgerLogin') || 'null') || {}; } catch { return {}; }
+}
+
+function rememberLogin(email, password) {
+  localStorage.setItem('ledgerLogin', JSON.stringify({ email, password }));
+}
+
+function displayName() {
+  return localStorage.getItem('ledgerName') || 'You';
+}
+
+function applyDisplayName() {
+  const btn = document.querySelector('#subnav button[data-tab="you"]');
+  if (btn) btn.textContent = displayName();
+}
+
 function sbSession() {
   try { return JSON.parse(localStorage.getItem('sbSession') || 'null'); } catch { return null; }
 }
@@ -2473,6 +2490,7 @@ async function signUpAccount() {
   if (!document.getElementById('acctAgree')?.checked) { showToast('Check the agreement first'); return; }
   try {
     const data = await sbAuth('/auth/v1/signup', { email, password, options: { emailRedirectTo: 'https://mainiak72.github.io/film-ledger/confirm.html' } });
+    rememberLogin(email, password);
     if (data.access_token) {
       localStorage.setItem('sbSession', JSON.stringify(data));
       saveSession(data);
@@ -2490,6 +2508,7 @@ async function logInAccount() {
   if (!email || !password) { showToast('Email and password'); return; }
   try {
     const data = await sbAuth('/auth/v1/token?grant_type=password', { email, password });
+    rememberLogin(email, password);
     saveSession(data);
     showToast('Logged in');
     renderProfile();
@@ -2498,6 +2517,8 @@ async function logInAccount() {
 
 function logOutAccount() {
   localStorage.removeItem('sbSession');
+  localStorage.removeItem('ledgerName');
+  applyDisplayName();
   showToast('Logged out');
   renderProfile();
 }
@@ -2541,6 +2562,9 @@ async function loadProfile() {
   const phone = document.getElementById('profilePhone');
   if (name) name.value = row.username || '';
   if (phone) phone.value = row.phone || '';
+  if (row.username) localStorage.setItem('ledgerName', row.username);
+  applyDisplayName();
+  renderSettings();
 }
 
 async function saveProfile() {
@@ -2560,17 +2584,24 @@ async function saveProfile() {
     return;
   }
   showToast('Profile saved');
+  localStorage.setItem('ledgerName', username);
+  applyDisplayName();
+  renderSettings();
 }
 
 function profileBox() {
   const session = sbSession();
+  const login = savedLogin();
   if (!session?.user) {
     return `
       <div class="backup-box">
         <div class="stat-label" style="margin-bottom:6px;">Profile</div>
         <p class="backup-note">Make an account to add friends and keep your lists on more than one device.</p>
-        <input id="acctEmail" type="email" placeholder="Email" autocomplete="username" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
-        <input id="acctPassword" type="password" placeholder="Password" autocomplete="current-password" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:10px;">
+        <input id="acctEmail" type="email" placeholder="Email" value="${escapeHtml(login.email || '')}" autocomplete="username" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+        <div style="display:flex; gap:6px; margin-bottom:10px;">
+          <input id="acctPassword" type="password" placeholder="Password" value="${escapeHtml(login.password || '')}" autocomplete="current-password" style="flex:1; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
+          <button type="button" onclick="toggleSecret('acctPassword', this)">Show</button>
+        </div>
         <label class="backup-note" style="display:flex; gap:8px; align-items:flex-start; margin-bottom:10px;">
           <input id="acctAgree" type="checkbox" style="margin-top:3px;">
           <span>By creating an account you agree your username is visible to people you add, and you can change it any time. Parody names are fine. Just don't impersonate someone to scam them, threaten anyone, or post anything illegal.</span>
@@ -2584,14 +2615,27 @@ function profileBox() {
   return `
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Profile</div>
-      <p class="backup-note">Logged in as ${escapeHtml(session.user.email || '')}. Username is how a friend adds you.</p>
+      <p class="backup-note">${localStorage.getItem('ledgerName') ? 'Change your username any time.' : 'Pick a username. This is how a friend adds you.'}</p>
       <input id="profileName" type="text" placeholder="Username" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
-      <input id="profilePhone" type="tel" placeholder="Phone, optional" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:10px;">
+      <input id="profilePhone" type="tel" placeholder="Phone, optional" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <input id="savedEmail" type="email" value="${escapeHtml(login.email || session.user.email || '')}" readonly style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <div style="display:flex; gap:6px; margin-bottom:10px;">
+        <input id="savedPassword" type="password" value="${escapeHtml(login.password || '')}" readonly style="flex:1; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
+        <button type="button" onclick="toggleSecret('savedPassword', this)">Show</button>
+      </div>
       <div class="backup-actions">
-        <button type="button" onclick="saveProfile()">Save profile</button>
+        <button type="button" onclick="saveProfile()">Save username</button>
         <button type="button" onclick="logOutAccount()">Log out</button>
       </div>
     </div>`;
+}
+
+function toggleSecret(id, btn) {
+  const input = document.getElementById(id);
+  if (!input) return;
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  btn.textContent = show ? 'Hide' : 'Show';
 }
 
 function renderSettings() {
@@ -2602,7 +2646,7 @@ function renderSettings() {
   el.innerHTML = `
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Profile</div>
-      <p class="backup-note">Account, username, and friends.</p>
+      <p class="backup-note">${escapeHtml(displayName() === 'You' ? 'No username yet. Open profile to set one.' : displayName())}</p>
       <button type="button" onclick="showTab('profile')">Open profile</button>
     </div>
     <div class="backup-box">
@@ -2640,7 +2684,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.37</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.38</p>
   `;
 }
 
@@ -2702,6 +2746,7 @@ async function backfillPosters() {
 }
 
 function startLedger() {
+  applyDisplayName();
   sizeTop();
   window.addEventListener('resize', sizeTop);
   const input = document.getElementById("searchQuery");
