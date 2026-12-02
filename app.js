@@ -2517,7 +2517,7 @@ function profileBox() {
     return `
       <div class="backup-box">
         <div class="stat-label" style="margin-bottom:6px;">Profile</div>
-        <p class="backup-note">Make an account so this library can follow you, and so friends can find you later.</p>
+        <p class="backup-note">Make an account to add friends and keep your lists on more than one device.</p>
         <input id="acctEmail" type="email" placeholder="Email" autocomplete="username" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
         <input id="acctPassword" type="password" placeholder="Password" autocomplete="current-password" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:10px;">
         <div class="backup-actions">
@@ -2529,7 +2529,7 @@ function profileBox() {
   return `
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Profile</div>
-      <p class="backup-note">Logged in as ${escapeHtml(session.user.email || '')}. Username is how friends add you.</p>
+      <p class="backup-note">Logged in as ${escapeHtml(session.user.email || '')}. Username is how a friend adds you.</p>
       <input id="profileName" type="text" placeholder="Username" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <input id="profilePhone" type="tel" placeholder="Phone, optional" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:10px;">
       <div class="backup-actions">
@@ -2581,7 +2581,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.30</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.31</p>
   `;
 }
 
