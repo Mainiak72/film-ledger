@@ -1650,3 +1650,14 @@ nav button.active {
 img, .poster {
   max-width: 100%;
 }
+
+body.font-medium { font-size: 17px; }
+body.font-medium nav button,
+body.font-medium nav button.active { font-size: 0.78rem; }
+body.font-medium .genre-chip { font-size: 0.72rem; }
+
+body.font-large { font-size: 19px; }
+body.font-large nav button,
+body.font-large nav button.active { font-size: 0.9rem; }
+body.font-large #genreChips { display: none; }
+body.font-large .genre-chip { font-size: 0.85rem; }
