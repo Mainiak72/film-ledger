@@ -1370,3 +1370,119 @@ select:focus, input:focus, textarea:focus {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
+
+/* One look. Buttons are off or on. */
+button,
+.import-label,
+.tab-toggle,
+.genre-chip,
+.sub-tab,
+.filter-chip,
+.view-toggle button,
+nav button,
+.util-row button,
+#settings button,
+#settings .import-label,
+#settings .tab-toggle {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+button:hover,
+.import-label:hover,
+.tab-toggle:hover,
+.genre-chip:hover,
+.sub-tab:hover,
+nav button:hover,
+.view-toggle button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--surface);
+}
+
+.tab-toggle.on,
+.genre-chip.on,
+.sub-tab.on,
+.filter-chip.on,
+.folder-item.on,
+nav button.active,
+.view-toggle button.active,
+.page-num.on,
+button.on,
+.added-btn,
+#settings .tab-toggle.on {
+  background: rgba(212, 175, 55, 0.14);
+  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+input,
+select,
+textarea,
+#settings input,
+#profile input {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 16px;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.backup-box,
+.sheet > div,
+.card,
+.movie-card,
+.list-item {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.backup-actions,
+.util-row,
+.item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+nav {
+  gap: 6px;
+}
+
+nav button {
+  border-bottom: 1px solid var(--border);
+  border-radius: 8px 8px 0 0;
+}
+
+nav button.active {
+  border-bottom-color: var(--accent);
+}
+
+.genre-chip,
+.sub-tab,
+.view-toggle button {
+  text-align: center;
+}
+
+.view-toggle button {
+  width: 40px;
+  height: 36px;
+  padding: 0;
+}
