@@ -3095,7 +3095,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.26</p>
+    <p class="backup-note app-foot">Film Ledger v7.27</p>
   `;
 }
 
@@ -3195,6 +3195,20 @@ async function pullMovies() {
   if (!res.ok) { showToast('Could not read the account'); return; }
   const rows = await res.json();
   accountReady = true;
+  const lib = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=eq.' + session.user.id + '&select=library', { headers: sbHeaders(true) }).then(r => r.ok ? r.json() : []).catch(() => []);
+  if (lib[0]?.library) {
+    try {
+      const data = JSON.parse(lib[0].library);
+      if (Array.isArray(data.movies) && data.movies.length) {
+        movies = data.movies;
+        localStorage.setItem('movies', JSON.stringify(movies));
+        if (Array.isArray(data.folders)) { customFolders = data.folders; localStorage.setItem('customFolders', JSON.stringify(customFolders)); }
+        render();
+        showToast('Loaded from the account');
+        return;
+      }
+    } catch {}
+  }
   const rank = { watched: 3, watching: 2, watchlist: 1 };
   let added = 0;
   let merged = 0;

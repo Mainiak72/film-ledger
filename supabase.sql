@@ -9,6 +9,8 @@ create table if not exists public.profiles (
   created_at timestamptz default now()
 );
 
+alter table public.profiles add column if not exists library text;
+
 create table if not exists public.friendships (
   id uuid primary key default gen_random_uuid(),
   requester uuid references public.profiles(id) on delete cascade,
