@@ -2474,7 +2474,7 @@ async function signUpAccount() {
     } else {
       showToast('Check your email to confirm, then log in');
     }
-    renderSettings();
+    renderProfile();
   } catch (err) { showToast(err.message); }
 }
 
@@ -2486,14 +2486,14 @@ async function logInAccount() {
     const data = await sbAuth('/auth/v1/token?grant_type=password', { email, password });
     localStorage.setItem('sbSession', JSON.stringify(data));
     showToast('Logged in');
-    renderSettings();
+    renderProfile();
   } catch (err) { showToast(err.message); }
 }
 
 function logOutAccount() {
   localStorage.removeItem('sbSession');
   showToast('Logged out');
-  renderSettings();
+  renderProfile();
 }
 
 async function saveProfile() {
@@ -2585,7 +2585,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.32</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.33</p>
   `;
 }
 
