@@ -1587,13 +1587,25 @@ const MAIN_GENRES = [
   ['Adventure', 12], ['Crime', 80], ['Western', 37], ['Thriller', 53], ['Romance', 10749]
 ];
 let searchGenres = [];
+let searchDecade = '';
+const DECADES = ['1920s','1930s','1940s','1950s','1960s','1970s','1980s','1990s','2000s','2010s','2020s'];
 
 function renderGenreChips() {
   const el = document.getElementById('genreChips');
   if (!el) return;
-  el.innerHTML = MAIN_GENRES.map(([name]) =>
+  const chips = MAIN_GENRES.map(([name]) =>
     `<button type="button" class="genre-chip${searchGenres.includes(name) ? ' on' : ''}" onclick="toggleSearchGenre('${name}')">${name}</button>`
   ).join('') + (searchGenres.length ? `<button type="button" class="genre-chip clear" onclick="clearSearchGenres()">Clear</button>` : '');
+  const decades = searchGenres.length ? `<div class="genre-row decade-row">${DECADES.map(d =>
+    `<button type="button" class="genre-chip${searchDecade === d ? ' on' : ''}" onclick="toggleSearchDecade('${d}')">${d}</button>`
+  ).join('')}</div>` : '';
+  el.innerHTML = chips + decades;
+}
+
+function toggleSearchDecade(decade) {
+  searchDecade = searchDecade === decade ? '' : decade;
+  renderGenreChips();
+  searchMovies(1);
 }
 
 function toggleSearchGenre(name) {
@@ -1604,6 +1616,7 @@ function toggleSearchGenre(name) {
 
 function clearSearchGenres() {
   searchGenres = [];
+  searchDecade = '';
   renderGenreChips();
   searchMovies(1);
 }
@@ -1631,10 +1644,14 @@ function matchGenre(query) {
 function searchByGenres(page, apiKey, resultsEl) {
   const endpoint = currentMode === 'tv' ? 'tv' : 'movie';
   const ids = searchGenres.map(name => MAIN_GENRES.find(([n]) => n === name)?.[1]).filter(Boolean).join(',');
-  window._discover = { type: 'genres', name: searchGenres.join(' + '), page, endpoint };
-  fetch(`https://api.themoviedb.org/3/discover/${endpoint}?api_key=${apiKey}&with_genres=${ids}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false`)
+  const label = searchGenres.join(' + ') + (searchDecade ? ' · ' + searchDecade : '');
+  const from = searchDecade ? searchDecade.slice(0, 4) + '-01-01' : '';
+  const to = searchDecade ? String(Number(searchDecade.slice(0, 4)) + 9) + '-12-31' : '';
+  const date = from ? (endpoint === 'tv' ? `&first_air_date.gte=${from}&first_air_date.lte=${to}` : `&primary_release_date.gte=${from}&primary_release_date.lte=${to}`) : '';
+  window._discover = { type: 'genres', name: label, page, endpoint };
+  fetch(`https://api.themoviedb.org/3/discover/${endpoint}?api_key=${apiKey}&with_genres=${ids}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false${date}`)
     .then(r => r.json())
-    .then(data => { window._discoverData = data; paintDiscover(resultsEl, data, endpoint, searchGenres.join(' + '), page); })
+    .then(data => { window._discoverData = data; paintDiscover(resultsEl, data, endpoint, label, page); })
     .catch(() => resultsEl.innerHTML = '<div class="empty">Genre search failed.</div>');
 }
 
@@ -2767,7 +2784,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.51</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.52</p>
   `;
 }
 

@@ -379,6 +379,8 @@ button:hover {
   margin-bottom: 10px;
 }
 
+.decade-row { margin-top: 6px; grid-template-columns: repeat(4, 1fr); }
+
 .genre-chip {
   background: none;
   border: none;
