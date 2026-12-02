@@ -2555,6 +2555,10 @@ async function logInAccount() {
     const data = await sbAuth('/auth/v1/token?grant_type=password', { email, password });
     rememberLogin(email, password);
     saveSession(data);
+    if (savedLogin().username) {
+      localStorage.setItem('ledgerName', savedLogin().username);
+      applyDisplayName();
+    }
     authNote('Logged in');
     renderProfile();
   } catch (err) {
@@ -2614,7 +2618,10 @@ async function loadProfile() {
   const phone = document.getElementById('profilePhone');
   if (name) name.value = row.username || '';
   if (phone) phone.value = row.phone || '';
-  if (row.username) localStorage.setItem('ledgerName', row.username);
+  if (row.username) {
+    localStorage.setItem('ledgerName', row.username);
+    rememberLogin(savedLogin().email || session.user.email || '', savedLogin().password || '', row.username);
+  }
   applyDisplayName();
   renderSettings();
 }
@@ -2626,6 +2633,7 @@ async function saveProfile() {
   const phone = document.getElementById('profilePhone')?.value.trim();
   if (!username) { showToast('Pick a username'); return; }
   localStorage.setItem('ledgerName', username);
+  rememberLogin(savedLogin().email || '', savedLogin().password || '', username);
   applyDisplayName();
   renderSettings();
   const res = await fetch(SUPABASE_URL + '/rest/v1/profiles?on_conflict=id', {
@@ -2752,7 +2760,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.48</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.49</p>
   `;
 }
 
