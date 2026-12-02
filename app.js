@@ -2853,7 +2853,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.04</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.05</p>
   `;
 }
 
@@ -2979,11 +2979,12 @@ async function pullMovies() {
     if ((rank[row.status] || 0) > (rank[local.status] || 0)) local.status = row.status;
     if (!local.notes && row.notes) local.notes = row.notes;
     if (!local.year && row.year) local.year = row.year;
+    if (row.favorite) local.favorite = true;
   });
   if (added || merged) {
     save();
     render();
-    showToast('Combined lists. ' + added + ' new, ' + merged + ' scores updated.');
+    showToast('Combined. ' + added + ' new, ' + merged + ' kept the higher score.');
   }
   syncMovies();
 }
