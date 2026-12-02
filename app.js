@@ -2978,7 +2978,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.14</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.15</p>
   `;
 }
 
@@ -3180,13 +3180,22 @@ async function backfillPosters() {
   if (missing.length) { save(); render(); }
 }
 
+let lastAddTap = { idx: -1, at: 0 };
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-add]');
   if (!btn) return;
   e.preventDefault();
   e.stopPropagation();
   const idx = Number(btn.dataset.add);
-  if (!Number.isNaN(idx)) addFromSearchIndex(idx);
+  if (Number.isNaN(idx)) return;
+  const now = Date.now();
+  if (lastAddTap.idx === idx && now - lastAddTap.at < 500) {
+    lastAddTap = { idx: -1, at: 0 };
+    addFromSearchIndex(idx);
+    return;
+  }
+  lastAddTap = { idx, at: now };
+  showToast('Tap again to add');
 });
 
 function startLedger() {

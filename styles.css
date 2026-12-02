@@ -1000,7 +1000,7 @@ button.top-add.on {
 }
 
 .decade-header {
-  font-family: 'Bebas Neue', Impact, sans-serif;
+  font-family: inherit;
   letter-spacing: 0.12em;
   color: var(--accent);
   margin: 16px 0 8px;
@@ -1281,7 +1281,7 @@ button.top-add.on {
 }
 
 h3 {
-  font-family: 'Bebas Neue', 'Impact', sans-serif;
+  font-family: inherit;
   font-size: 1.3rem;
   font-weight: 400;
   letter-spacing: 0.1em;
