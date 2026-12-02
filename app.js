@@ -2623,19 +2623,20 @@ async function saveProfile() {
   const username = document.getElementById('profileName')?.value.trim();
   const phone = document.getElementById('profilePhone')?.value.trim();
   if (!username) { showToast('Pick a username'); return; }
-  const res = await fetch(SUPABASE_URL + '/rest/v1/profiles', {
+  localStorage.setItem('ledgerName', username);
+  applyDisplayName();
+  const res = await fetch(SUPABASE_URL + '/rest/v1/profiles?on_conflict=id', {
     method: 'POST',
-    headers: { ...sbHeaders(true), Prefer: 'resolution=merge-duplicates' },
-    body: JSON.stringify({ id: session.user.id, username, email: session.user.email, phone })
+    headers: { ...sbHeaders(true), Prefer: 'resolution=merge-duplicates,return=representation' },
+    body: JSON.stringify({ id: session.user.id, username, email: session.user.email || '', phone: phone || null })
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    showToast((err.message || '').includes('duplicate') ? 'That username is taken' : 'Could not save profile');
+    const msg = (err.message || err.hint || err.details || '').toLowerCase();
+    showToast(msg.includes('duplicate') ? 'That username is taken' : (err.message || 'Could not save profile'));
     return;
   }
-  showToast('Profile saved');
-  localStorage.setItem('ledgerName', username);
-  applyDisplayName();
+  showToast('Username saved');
   renderSettings();
 }
 
@@ -2743,7 +2744,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.42</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.43</p>
   `;
 }
 
