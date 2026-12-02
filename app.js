@@ -2753,6 +2753,10 @@ async function logInAccount() {
     syncMovies();
     authNote('Logged in');
     renderProfile();
+    const nameEl = document.getElementById('profileName');
+    const phoneEl = document.getElementById('profilePhone');
+    if (nameEl && localStorage.getItem('ledgerName')) nameEl.value = localStorage.getItem('ledgerName');
+    if (phoneEl && localStorage.getItem('ledgerPhone')) phoneEl.value = localStorage.getItem('ledgerPhone');
   } catch (err) {
     const msg = /not confirmed/i.test(err.message) ? 'Confirm the email first, then log in.' : (err.message || 'Login failed');
     authNote(msg);
@@ -2817,10 +2821,12 @@ async function loadProfile() {
   const session = await ensureSession();
   if (!session?.user?.id) return;
   const metaName = session.user.user_metadata?.username || '';
+  const metaPhone = session.user.user_metadata?.phone || '';
   const res = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=eq.' + session.user.id + '&select=username,phone', { headers: sbHeaders(true) });
   const rows = res.ok ? await res.json() : [];
   const row = rows[0] || {};
   const found = row.username || metaName;
+  const foundPhone = row.phone || metaPhone;
   if (found) {
     localStorage.setItem('ledgerName', found);
     localStorage.removeItem('ledgerHidden');
@@ -2829,7 +2835,7 @@ async function loadProfile() {
   } else {
     showToast('No username on this account yet');
   }
-  if (row.phone) localStorage.setItem('ledgerPhone', row.phone);
+  if (foundPhone) localStorage.setItem('ledgerPhone', foundPhone);
   const name = document.getElementById('profileName');
   const phone = document.getElementById('profilePhone');
   if (name) name.value = localStorage.getItem('ledgerHidden') === '1' ? '' : (localStorage.getItem('ledgerName') || '');
@@ -2859,13 +2865,13 @@ async function saveProfile() {
     localStorage.removeItem('ledgerHidden');
     rememberLogin(savedLogin().email || '', savedLogin().password || '', username);
     applyDisplayName();
-    await fetch(SUPABASE_URL + '/auth/v1/user', {
-      method: 'PUT',
-      headers: sbHeaders(true),
-      body: JSON.stringify({ data: { username } })
-    });
   }
   if (phone) localStorage.setItem('ledgerPhone', phone);
+  await fetch(SUPABASE_URL + '/auth/v1/user', {
+    method: 'PUT',
+    headers: sbHeaders(true),
+    body: JSON.stringify({ data: { username: nameToSave, phone: phone || '' } })
+  });
   const res = await fetch(SUPABASE_URL + '/rest/v1/profiles?on_conflict=id', {
     method: 'POST',
     headers: { ...sbHeaders(true), Prefer: 'resolution=merge-duplicates,return=representation' },
@@ -2980,7 +2986,7 @@ function renderSettings() {
         <button type="button" class="${themeMode() === 'dark' ? 'on' : ''}" onclick="setThemeMode('dark')">Dark</button>
         <button type="button" class="${themeMode() === 'light' ? 'on' : ''}" onclick="setThemeMode('light')">Light</button>
         <label class="set-swatch">Custom
-          <input type="color" value="${localStorage.getItem('appBg') || '#1a1714'}" oninput="setCustomBg(this.value)" onchange="setCustomBg(this.value, true)">
+          <input type="color" value="${localStorage.getItem('appBg') || '#1a1714'}" oninput="setCustomBg(this.value)">
         </label>
       </div>
     </div>
@@ -3024,7 +3030,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.20</p>
+    <p class="backup-note app-foot">Film Ledger v7.21</p>
   `;
 }
 

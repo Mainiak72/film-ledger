@@ -1724,7 +1724,11 @@ body, .sticky-top, .container, .tab-head, .tab-tools, .tab-tools-row,
   box-shadow: none;
 }
 
-body.lean #genreChips { display: none; }
+.app-foot {
+  text-align: center;
+  margin: 16px 0 28px;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom));
+}
 
 body.font-medium { font-size: 18px; }
 body.font-medium nav button,
