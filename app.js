@@ -2610,6 +2610,7 @@ async function logInAccount() {
       localStorage.setItem('ledgerName', savedLogin().username);
       applyDisplayName();
     }
+    syncMovies();
     authNote('Logged in');
     renderProfile();
   } catch (err) {
@@ -2809,7 +2810,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.67</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.68</p>
   `;
 }
 
@@ -2831,11 +2832,90 @@ function saveApiKey() {
 function renderFriends() {
   const el = document.getElementById('friends');
   if (!el) return;
+  if (!sbSession()?.user) {
+    el.innerHTML = `<div class="backup-box"><p class="backup-note">Log in to add friends.</p></div>`;
+    return;
+  }
   el.innerHTML = `
     <div class="backup-box">
-      <div class="stat-label" style="margin-bottom:6px;">Friends</div>
-      <p class="backup-note">No friends yet. Adding by username comes next.</p>
-    </div>`;
+      <div class="stat-label" style="margin-bottom:6px;">Add a friend</div>
+      <p class="backup-note">Type their username. They have to have saved one in Profile.</p>
+      <div style="display:flex; gap:6px;">
+        <input id="friendName" type="text" placeholder="Username" style="flex:1;">
+        <button type="button" onclick="addFriend()">Add</button>
+      </div>
+      <p id="friendNote" class="backup-note" style="margin-top:8px;"></p>
+    </div>
+    <div id="friendList"></div>`;
+  loadFriends();
+}
+
+async function addFriend() {
+  const note = document.getElementById('friendNote');
+  const name = document.getElementById('friendName')?.value.trim();
+  const session = await ensureSession();
+  if (!session?.user?.id) { if (note) note.textContent = 'Log in first'; return; }
+  if (!name) { if (note) note.textContent = 'Type a username'; return; }
+  const found = await fetch(SUPABASE_URL + '/rest/v1/profiles?username=eq.' + encodeURIComponent(name) + '&select=id,username', { headers: sbHeaders(true) });
+  const rows = found.ok ? await found.json() : [];
+  if (!rows[0]) { if (note) note.textContent = 'No one with that username'; return; }
+  if (rows[0].id === session.user.id) { if (note) note.textContent = 'That is you'; return; }
+  const res = await fetch(SUPABASE_URL + '/rest/v1/friendships', {
+    method: 'POST',
+    headers: { ...sbHeaders(true), Prefer: 'return=minimal' },
+    body: JSON.stringify({ requester: session.user.id, addressee: rows[0].id, status: 'accepted' })
+  });
+  if (!res.ok) { if (note) note.textContent = 'Could not add. They may already be added.'; return; }
+  if (note) note.textContent = 'Added ' + name;
+  loadFriends();
+}
+
+async function loadFriends() {
+  const box = document.getElementById('friendList');
+  const session = await ensureSession();
+  if (!box || !session?.user?.id) return;
+  const res = await fetch(SUPABASE_URL + '/rest/v1/friendships?or=(requester.eq.' + session.user.id + ',addressee.eq.' + session.user.id + ')&select=requester,addressee', { headers: sbHeaders(true) });
+  const rows = res.ok ? await res.json() : [];
+  const ids = [...new Set(rows.flatMap(r => [r.requester, r.addressee]).filter(id => id !== session.user.id))];
+  if (!ids.length) { box.innerHTML = `<div class="backup-box"><p class="backup-note">No friends yet.</p></div>`; return; }
+  const people = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=in.(' + ids.join(',') + ')&select=id,username', { headers: sbHeaders(true) });
+  const list = people.ok ? await people.json() : [];
+  box.innerHTML = list.map(p => `
+    <div class="backup-box">
+      <div class="stat-label">${escapeHtml(p.username || 'Friend')}</div>
+      <button type="button" onclick="showFriendMovies('${p.id}', '${jsArg(p.username || 'Friend')}')">See movies</button>
+      <div id="friend-${p.id}"></div>
+    </div>`).join('');
+}
+
+async function showFriendMovies(id, name) {
+  const el = document.getElementById('friend-' + id);
+  if (!el) return;
+  el.innerHTML = `<p class="backup-note">Loading...</p>`;
+  const res = await fetch(SUPABASE_URL + '/rest/v1/movies?user_id=eq.' + id + '&select=title,year,status,rating&order=created_at.desc', { headers: sbHeaders(true) });
+  const rows = res.ok ? await res.json() : [];
+  if (!rows.length) { el.innerHTML = `<p class="backup-note">Nothing shared yet. They need to open the app while logged in so their list uploads.</p>`; return; }
+  el.innerHTML = rows.map(m => `<div class="bullet-item"><span class="bullet-title">${escapeHtml(m.title)}</span><span class="meta">${m.year || ''} · ${escapeHtml(m.status || '')}${m.rating != null ? ' · ' + m.rating : ''}</span></div>`).join('');
+}
+
+async function syncMovies() {
+  const session = await ensureSession();
+  if (!session?.user?.id || !movies.length) return;
+  const rows = movies.slice(0, 200).map(m => ({
+    user_id: session.user.id,
+    tmdb_id: m.tmdbId || null,
+    title: m.title,
+    year: m.year || null,
+    status: m.status || '',
+    rating: m.rating ?? null,
+    notes: m.notes || '',
+    media_type: m.mediaType || 'movie'
+  }));
+  await fetch(SUPABASE_URL + '/rest/v1/movies', {
+    method: 'POST',
+    headers: { ...sbHeaders(true), Prefer: 'return=minimal' },
+    body: JSON.stringify(rows)
+  });
 }
 
 function renderProfile() {

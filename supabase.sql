@@ -55,3 +55,17 @@ create policy "own reviews" on public.reviews
 create policy "own friendships" on public.friendships
   for all using (auth.uid() = requester or auth.uid() = addressee)
   with check (auth.uid() = requester or auth.uid() = addressee);
+
+create policy "read usernames" on public.profiles
+  for select using (true);
+
+create policy "friends read movies" on public.movies
+  for select using (
+    auth.uid() = user_id
+    or exists (
+      select 1 from public.friendships f
+      where f.status = 'accepted'
+      and ((f.requester = auth.uid() and f.addressee = movies.user_id)
+        or (f.addressee = auth.uid() and f.requester = movies.user_id))
+    )
+  );
