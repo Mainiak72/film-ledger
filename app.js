@@ -1629,7 +1629,8 @@ const DECADES = ['1920s','1930s','1940s','1950s','1960s','1970s','1980s','1990s'
 function renderGenreChips() {
   const el = document.getElementById('genreChips');
   if (!el) return;
-  el.innerHTML = MAIN_GENRES.map(([name]) =>
+  const list = fontPreset() === 'large' ? MAIN_GENRES.slice(0, 7) : MAIN_GENRES;
+  el.innerHTML = list.map(([name]) =>
     `<button type="button" class="genre-chip${searchGenres.includes(name) ? ' on' : ''}" onclick="toggleSearchGenre('${name}')">${name}</button>`
   ).join('') + (searchGenres.length ? `<button type="button" class="genre-chip clear" onclick="clearSearchGenres()">Clear</button>` : '');
 }
@@ -2498,6 +2499,7 @@ function applyFont() {
 function setFontPreset(size) {
   localStorage.setItem('fontPreset', size);
   applyFontPreset();
+  renderGenreChips();
   renderSettings();
 }
 
@@ -2932,7 +2934,7 @@ function renderSettings() {
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Mode</div>
-      <div class="backup-actions">
+      <div class="set-grid">
         <button type="button" class="${themeMode() === 'dark' ? 'on' : ''}" onclick="setThemeMode('dark')">Dark</button>
         <button type="button" class="${themeMode() === 'light' ? 'on' : ''}" onclick="setThemeMode('light')">Light</button>
       </div>
@@ -2940,7 +2942,7 @@ function renderSettings() {
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Color</div>
       <p class="backup-note">Titles and the header use this. Mode is separate.</p>
-      <div class="backup-actions">
+      <div class="set-grid">
         ${Object.entries(THEME_COLORS).map(([name, hex]) => `<button type="button" class="${themeColor() === hex ? 'on' : ''}" onclick="setThemeColor('${hex}')" style="color:${hex}">${name[0].toUpperCase() + name.slice(1)}</button>`).join('')}
       </div>
       <label class="backup-note" style="display:flex; gap:8px; align-items:center; margin-top:8px;">Custom
@@ -2956,21 +2958,18 @@ function renderSettings() {
       </div>
     </div>
     <div class="backup-box">
-      <div class="stat-label" style="margin-bottom:6px;">Font</div>
-      <p class="backup-note">Bigger text rearranges the layout so it still fits. The header stays the same size.</p>
-      <div class="backup-actions">
+      <div class="stat-label" style="margin-bottom:6px;">Font size</div>
+      <p class="backup-note">Large keeps 7 genres. The header stays the same size.</p>
+      <div class="set-grid">
         <button type="button" class="${fontPreset() === 'small' ? 'on' : ''}" onclick="setFontPreset('small')">Small</button>
         <button type="button" class="${fontPreset() === 'medium' ? 'on' : ''}" onclick="setFontPreset('medium')">Medium</button>
         <button type="button" class="${fontPreset() === 'large' ? 'on' : ''}" onclick="setFontPreset('large')">Large</button>
-      </div>
-      <div class="backup-actions" style="margin-top:8px;">
-        ${APP_FONTS.map(([name]) => `<button type="button" class="${appFont() === name ? 'on' : ''}" onclick="setAppFont('${name}')">${name}</button>`).join('')}
       </div>
     </div>
-      <div class="backup-actions">
-        <button type="button" class="${fontPreset() === 'small' ? 'on' : ''}" onclick="setFontPreset('small')">Small</button>
-        <button type="button" class="${fontPreset() === 'medium' ? 'on' : ''}" onclick="setFontPreset('medium')">Medium</button>
-        <button type="button" class="${fontPreset() === 'large' ? 'on' : ''}" onclick="setFontPreset('large')">Large</button>
+    <div class="backup-box">
+      <div class="stat-label" style="margin-bottom:6px;">Font</div>
+      <div class="set-grid">
+        ${APP_FONTS.map(([name]) => `<button type="button" class="${appFont() === name ? 'on' : ''}" onclick="setAppFont('${name}')">${name}</button>`).join('')}
       </div>
     </div>
     <div class="backup-box">
@@ -2978,7 +2977,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.15</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.16</p>
   `;
 }
 

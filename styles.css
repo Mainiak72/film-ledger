@@ -1678,10 +1678,29 @@ img, .poster {
   max-width: 100%;
 }
 
+.set-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.set-grid button {
+  aspect-ratio: 1;
+  min-height: 0;
+  padding: 6px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.set-grid button.on {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 body, .sticky-top, .container, .tab-head, .tab-tools, .tab-tools-row,
-.search-tools-sticky, .page-bar, .view-toggle, .view-toggle button,
-.page-num, .page-bar button {
-  background: #0c0b0a;
+.search-tools-sticky, .page-bar, .view-toggle, .brand, .backup-box {
+  background: var(--bg);
 }
 
 .view-toggle button,
