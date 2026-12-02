@@ -2340,7 +2340,7 @@ function applyTabVisibility() {
   on.add('search');
   document.querySelectorAll('#subnav button').forEach(btn => {
     const tab = btn.dataset.tab;
-    if (tab === 'settings' || tab === 'search' || tab === 'profile') return;
+    if (tab === 'settings' || tab === 'search' || tab === 'profile' || tab === 'friends') return;
     btn.classList.toggle('tab-hidden', !on.has(tab));
   });
   const active = document.querySelector('#subnav button.active');
@@ -2464,6 +2464,8 @@ function displayName() {
 function applyDisplayName() {
   const btn = document.querySelector('#subnav button[data-tab="you"]');
   if (btn) btn.textContent = displayName();
+  const friends = document.querySelector('#subnav button[data-tab="friends"]');
+  if (friends) friends.hidden = !sbSession()?.user;
 }
 
 function sbSession() {
@@ -2627,6 +2629,12 @@ function profileBox() {
         <button type="button" onclick="saveProfile()">Save username</button>
         <button type="button" onclick="logOutAccount()">Log out</button>
       </div>
+      <div class="stat-label" style="margin:14px 0 6px;">Library</div>
+      <p class="backup-note">Export saves your lists to a file. Import brings a file back into this account.</p>
+      <div class="backup-actions">
+        <button type="button" onclick="exportData()">Export</button>
+        <label class="import-label">Import<input type="file" accept="application/json,.json,text/json" onchange="importData(event)"></label>
+      </div>
     </div>`;
 }
 
@@ -2684,7 +2692,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.38</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.39</p>
   `;
 }
 
@@ -2701,6 +2709,16 @@ function saveApiKey() {
   }
   renderSettings();
   renderSearchTab();
+}
+
+function renderFriends() {
+  const el = document.getElementById('friends');
+  if (!el) return;
+  el.innerHTML = `
+    <div class="backup-box">
+      <div class="stat-label" style="margin-bottom:6px;">Friends</div>
+      <p class="backup-note">No friends yet. Adding by username comes next.</p>
+    </div>`;
 }
 
 function renderProfile() {
@@ -2721,6 +2739,7 @@ function showTab(tab) {
   if (tab === 'search') { renderSearchTab(); }
   else if (tab === 'you') setYouSub(localStorage.getItem('youSub') || 'top10');
   else if (tab === 'profile') renderProfile();
+  else if (tab === 'friends') renderFriends();
   else if (tab === 'watchlist') renderList('watchlist', m => m.status === 'watchlist');
 }
 
