@@ -2824,7 +2824,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.01</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.02</p>
   `;
 }
 
@@ -2937,7 +2937,7 @@ async function pullMovies() {
     added++;
   });
   if (added) {
-    saveMovies();
+    save();
     render();
     showToast('Loaded ' + added + ' from your account');
   }
