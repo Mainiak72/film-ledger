@@ -2485,6 +2485,19 @@ async function sbAuth(path, body) {
   return data;
 }
 
+function bindAuth() {
+  const login = document.querySelector('[data-auth="login"]');
+  const signup = document.querySelector('[data-auth="signup"]');
+  if (login && !login.dataset.bound) {
+    login.dataset.bound = '1';
+    login.addEventListener('click', () => logInAccount());
+  }
+  if (signup && !signup.dataset.bound) {
+    signup.dataset.bound = '1';
+    signup.addEventListener('click', () => signUpAccount());
+  }
+}
+
 function authNote(message) {
   const el = document.getElementById('authNote');
   if (el) el.textContent = message;
@@ -2518,6 +2531,8 @@ async function logInAccount() {
   const password = document.getElementById('acctPassword')?.value || '';
   if (!email || !password) { authNote('Email and password'); return; }
   authNote('Logging in...');
+  const btn = document.querySelector('[data-auth="login"]');
+  if (btn) btn.textContent = '...';
   try {
     const data = await sbAuth('/auth/v1/token?grant_type=password', { email, password });
     rememberLogin(email, password);
@@ -2525,8 +2540,10 @@ async function logInAccount() {
     authNote('Logged in');
     renderProfile();
   } catch (err) {
-    const msg = /not confirmed/i.test(err.message) ? 'Confirm the email first, then log in.' : err.message;
+    const msg = /not confirmed/i.test(err.message) ? 'Confirm the email first, then log in.' : (err.message || 'Login failed');
     authNote(msg);
+    const btn = document.querySelector('[data-auth="login"]');
+    if (btn) btn.textContent = 'Log in';
   }
 }
 
@@ -2622,8 +2639,8 @@ function profileBox() {
           <span>By creating an account you agree your username is visible to people you add, and you can change it any time. Parody names are fine. Just don't impersonate someone to scam them, threaten anyone, or post anything illegal.</span>
         </label>
         <div class="backup-actions">
-          <button type="button" onclick="signUpAccount()">Sign up</button>
-          <button type="button" onclick="logInAccount()">Log in</button>
+          <button type="button" data-auth="signup" onclick="signUpAccount()">Sign up</button>
+          <button type="button" data-auth="login" onclick="logInAccount()">Log in</button>
         </div>
         <p id="authNote" class="backup-note" style="margin-top:10px;"></p>
       </div>`;
@@ -2706,7 +2723,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.40</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.41</p>
   `;
 }
 
@@ -2739,6 +2756,7 @@ function renderProfile() {
   const el = document.getElementById('profile');
   if (!el) return;
   el.innerHTML = profileBox();
+  bindAuth();
   loadProfile();
 }
 
