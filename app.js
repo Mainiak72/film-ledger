@@ -2425,9 +2425,11 @@ function applyTheme() {
   document.body.style.background = bg;
 }
 
-function setCustomBg(hex) {
+function setCustomBg(hex, rerender) {
   localStorage.setItem('appBg', hex);
-  setThemeMode('custom');
+  localStorage.setItem('appMode', 'custom');
+  applyTheme();
+  if (rerender) renderSettings();
 }
 
 function setThemeColor(hex) {
@@ -2978,7 +2980,7 @@ function renderSettings() {
         <button type="button" class="${themeMode() === 'dark' ? 'on' : ''}" onclick="setThemeMode('dark')">Dark</button>
         <button type="button" class="${themeMode() === 'light' ? 'on' : ''}" onclick="setThemeMode('light')">Light</button>
         <label class="set-swatch">Custom
-          <input type="color" value="${localStorage.getItem('appBg') || '#1a1714'}" onchange="setCustomBg(this.value)">
+          <input type="color" value="${localStorage.getItem('appBg') || '#1a1714'}" oninput="setCustomBg(this.value)" onchange="setCustomBg(this.value, true)">
         </label>
       </div>
     </div>
@@ -3022,7 +3024,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.19</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.20</p>
   `;
 }
 
