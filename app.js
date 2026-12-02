@@ -2804,10 +2804,12 @@ function renderSettings() {
         <button type="button" class="${fontPreset() === 'large' ? 'on' : ''}" onclick="setFontPreset('large')">Large</button>
       </div>
     </div>
+    <div class="backup-box">
+      <div class="stat-label" style="margin-bottom:6px;">Search History</div>
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.65</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.66</p>
   `;
 }
 
