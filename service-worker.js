@@ -1,13 +1,13 @@
-const CACHE_NAME = 'film-ledger-v7.32';
+const CACHE_NAME = 'film-ledger-v7.33';
 const urlsToCache = [
   './',
   './index.html',
   './styles.css?v=7260',
-  './app.js?v=7320',
+  './app.js?v=7330',
   './manifest.json',
   './film-ledger-title.png?v=614',
-  './icon-192-v731.png',
-  './icon-512-v731.png'
+  './icon-192-v732.png',
+  './icon-512-v732.png'
 ];
 
 self.addEventListener('install', event => {
