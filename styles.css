@@ -320,11 +320,7 @@ button:hover {
 
 #searchResults {
   padding: 0 12px 8px;
-  max-height: 50vh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: #3a3328 transparent;
+  overflow: visible;
   display: block;
 }
 
