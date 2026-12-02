@@ -2453,8 +2453,13 @@ function savedLogin() {
   try { return JSON.parse(localStorage.getItem('ledgerLogin') || 'null') || {}; } catch { return {}; }
 }
 
-function rememberLogin(email, password) {
-  localStorage.setItem('ledgerLogin', JSON.stringify({ email, password }));
+function rememberLogin(email, password, username) {
+  const prev = savedLogin();
+  localStorage.setItem('ledgerLogin', JSON.stringify({
+    email: email || prev.email || '',
+    password: password || prev.password || '',
+    username: username || prev.username || ''
+  }));
 }
 
 function displayName() {
@@ -2760,7 +2765,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.49</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.50</p>
   `;
 }
 
