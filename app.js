@@ -1989,14 +1989,21 @@ function libraryPayload() {
 
 async function saveLibrary() {
   const session = await ensureSession();
-  if (!session?.user?.id) return;
+  if (!session?.user?.id) return false;
   const data = libraryPayload();
-  await fetch(SUPABASE_URL + '/rest/v1/profiles?on_conflict=id', {
+  const body = JSON.stringify(data);
+  const res = await fetch(SUPABASE_URL + '/rest/v1/profiles?on_conflict=id', {
     method: 'POST',
     headers: { ...sbHeaders(true), Prefer: 'resolution=merge-duplicates,return=minimal' },
-    body: JSON.stringify({ id: session.user.id, library: JSON.stringify(data), email: session.user.email || '' })
+    body: JSON.stringify({ id: session.user.id, library: body, email: session.user.email || '' })
   });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    showToast(err.message || 'Could not save the library');
+    return false;
+  }
   showToast('Saved to the account');
+  return true;
 }
 
 function exportData() {
@@ -2809,7 +2816,6 @@ async function logInAccount() {
     await loadProfile();
     await pullMovies();
     accountReady = true;
-    syncMovies();
     authNote('Logged in');
     renderProfile();
     const nameEl = document.getElementById('profileName');
@@ -3095,7 +3101,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.27</p>
+    <p class="backup-note app-foot">Film Ledger v7.28</p>
   `;
 }
 
@@ -3191,24 +3197,37 @@ function sameMovie(local, row) {
 async function pullMovies() {
   const session = await ensureSession();
   if (!session?.user?.id) return;
-  const res = await fetch(SUPABASE_URL + '/rest/v1/movies?user_id=eq.' + session.user.id + '&select=tmdb_id,title,year,status,rating,notes,media_type', { headers: sbHeaders(true) });
-  if (!res.ok) { showToast('Could not read the account'); return; }
-  const rows = await res.json();
-  accountReady = true;
-  const lib = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=eq.' + session.user.id + '&select=library', { headers: sbHeaders(true) }).then(r => r.ok ? r.json() : []).catch(() => []);
-  if (lib[0]?.library) {
-    try {
-      const data = JSON.parse(lib[0].library);
-      if (Array.isArray(data.movies) && data.movies.length) {
-        movies = data.movies;
-        localStorage.setItem('movies', JSON.stringify(movies));
-        if (Array.isArray(data.folders)) { customFolders = data.folders; localStorage.setItem('customFolders', JSON.stringify(customFolders)); }
-        render();
-        showToast('Loaded from the account');
-        return;
+  const libRes = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=eq.' + session.user.id + '&select=library', { headers: sbHeaders(true) });
+  if (!libRes.ok) {
+    const err = await libRes.json().catch(() => ({}));
+    showToast(err.message || 'Could not read the library');
+  } else {
+    const lib = await libRes.json();
+    if (lib[0]?.library) {
+      try {
+        const data = JSON.parse(lib[0].library);
+        if (Array.isArray(data.movies)) {
+          movies = data.movies;
+          localStorage.setItem('movies', JSON.stringify(movies));
+          if (Array.isArray(data.folders)) { customFolders = data.folders; localStorage.setItem('customFolders', JSON.stringify(customFolders)); }
+          if (data.profile?.username) { localStorage.setItem('ledgerName', data.profile.username); localStorage.removeItem('ledgerHidden'); }
+          if (data.profile?.phone) localStorage.setItem('ledgerPhone', data.profile.phone);
+          accountReady = true;
+          render();
+          showToast('Loaded ' + movies.length + ' from the account');
+          return;
+        }
+      } catch {
+        showToast('Library on the account was unreadable');
       }
-    } catch {}
+    } else {
+      showToast('No library on the account yet');
+    }
   }
+  accountReady = true;
+  const res = await fetch(SUPABASE_URL + '/rest/v1/movies?user_id=eq.' + session.user.id + '&select=tmdb_id,title,year,status,rating,notes,media_type', { headers: sbHeaders(true) });
+  if (!res.ok) return;
+  const rows = await res.json();
   const rank = { watched: 3, watching: 2, watchlist: 1 };
   let added = 0;
   let merged = 0;
