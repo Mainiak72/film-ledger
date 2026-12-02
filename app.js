@@ -489,7 +489,7 @@ function setGenreDecade(decade) {
 function renderSearchTab() {
   const el = document.getElementById('search');
   if (!el) return;
-  renderSearchPicks();
+  renderGenreChips();
   setSearchSub(localStorage.getItem('searchSub') || 'recs');
 }
 
@@ -1621,13 +1621,9 @@ const DECADES = ['1920s','1930s','1940s','1950s','1960s','1970s','1980s','1990s'
 function renderGenreChips() {
   const el = document.getElementById('genreChips');
   if (!el) return;
-  const chips = MAIN_GENRES.map(([name]) =>
+  el.innerHTML = MAIN_GENRES.map(([name]) =>
     `<button type="button" class="genre-chip${searchGenres.includes(name) ? ' on' : ''}" onclick="toggleSearchGenre('${name}')">${name}</button>`
   ).join('') + (searchGenres.length ? `<button type="button" class="genre-chip clear" onclick="clearSearchGenres()">Clear</button>` : '');
-  const decades = searchGenres.length ? `<div class="genre-row decade-row">${DECADES.map(d =>
-    `<button type="button" class="genre-chip${searchDecade === d ? ' on' : ''}" onclick="toggleSearchDecade('${d}')">${d}</button>`
-  ).join('')}</div>` : '';
-  el.innerHTML = chips + decades;
 }
 
 function toggleSearchDecade(decade) {
@@ -1793,10 +1789,20 @@ function paintDiscover(resultsEl, data, endpoint, label, page) {
   const items = hits.map((m, idx) => renderSearchItem(m, idx, endpoint, view)).join('');
   const total = data.total_pages || 1;
   const bar = pageBar(page, Math.min(total, 50), 'discoverPage');
+  const decadePick = hideAdded ? `
+    <div class="pick-row">
+      <label>Decade
+        <select onchange="setGenreDecade(this.value)">
+          <option value="" ${searchDecade ? '' : 'selected'}>Any</option>
+          ${DECADES.map(d => `<option value="${d}" ${searchDecade === d ? 'selected' : ''}>${d}</option>`).join('')}
+        </select>
+      </label>
+    </div>` : '';
   resultsEl.innerHTML = `
     <div class="search-box-row"><button type="button" class="search-box" onclick="clearDiscover()">Back</button></div>
     <div class="search-tools-sticky tab-tools-row" style="justify-content:space-between;">${viewToggle('search')}<button type="button" onclick="clearSearch()">Done</button></div>
     <div class="meta" style="margin-bottom:8px;">${escapeHtml(label)}</div>
+    ${decadePick}
     ${bar}
     <div class="list-container ${view}">${items || '<div class="empty">Nothing new here. Try the next page.</div>'}</div>
     ${bar}
@@ -2775,7 +2781,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.56</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.57</p>
   `;
 }
 
