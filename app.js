@@ -1611,8 +1611,10 @@ const GENRE_LIST = [
   ['Thriller', 53], ['War', 10752], ['Western', 37]
 ];
 const MAIN_GENRES = [
-  ['Action', 28], ['Comedy', 35], ['Drama', 18], ['Horror', 27], ['Sci-Fi', 878],
-  ['Adventure', 12], ['Crime', 80], ['Western', 37], ['Thriller', 53], ['Anime', 16]
+  ['Action', 28], ['Comedy', 35], ['Drama', 18], ['Horror', 27], ['Sci-Fi', 878], ['Adventure', 12], ['Crime', 80],
+  ['Western', 37], ['Thriller', 53], ['Anime', 16], ['Romance', 10749], ['Fantasy', 14], ['Mystery', 9648], ['Family', 10751],
+  ['War', 10752], ['History', 36], ['Music', 10402], ['Documentary', 99], ['Animation', 16], ['Noir', 0, 310], ['Superhero', 0, 9715],
+  ['Sports', 0, 6075], ['Biopic', 0, 9672], ['Musical', 10402]
 ];
 let searchGenres = [];
 let searchDecade = '';
@@ -1674,7 +1676,7 @@ function searchByGenres(page, apiKey, resultsEl) {
   const date = from ? (endpoint === 'tv' ? `&first_air_date.gte=${from}&first_air_date.lte=${to}` : `&primary_release_date.gte=${from}&primary_release_date.lte=${to}`) : '';
   const anime = searchGenres.includes('Anime') ? '&with_original_language=ja' : '';
   window._discover = { type: 'genres', name: label, page, endpoint };
-  fetch(`https://api.themoviedb.org/3/discover/${endpoint}?api_key=${apiKey}&with_genres=${ids}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false${date}${anime}`)
+  fetch(`https://api.themoviedb.org/3/discover/${endpoint}?api_key=${apiKey}&with_genres=${ids}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false${date}${anime}${keyQ}`)
     .then(r => r.json())
     .then(data => { window._discoverData = data; paintDiscover(resultsEl, data, endpoint, label, page); })
     .catch(() => resultsEl.innerHTML = '<div class="empty">Genre search failed.</div>');
@@ -2782,7 +2784,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.60</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.61</p>
   `;
 }
 
