@@ -28,11 +28,9 @@ body, button, input, select, textarea {
 body {
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  background: #0c0b0a;
   line-height: 1.4;
   font-size: 17px;
-  background-image: radial-gradient(ellipse at 20% 0%, rgba(212,175,55,0.03) 0%, transparent 50%),
-                    radial-gradient(ellipse at 80% 100%, rgba(212,175,55,0.02) 0%, transparent 40%);
 }
 
 a, .title, .bullet-title, .poster-title { color: var(--accent); }
@@ -1650,6 +1648,20 @@ nav button.active {
 
 img, .poster {
   max-width: 100%;
+}
+
+body, .sticky-top, .container, .tab-head, .tab-tools, .tab-tools-row,
+.search-tools-sticky, .page-bar, .view-toggle, .view-toggle button,
+.page-num, .page-bar button {
+  background: #0c0b0a;
+}
+
+.view-toggle button,
+.page-num,
+.page-bar button {
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 body.font-medium { font-size: 19px; }
