@@ -2526,6 +2526,24 @@ async function signUpAccount() {
   }
 }
 
+async function recoverAccount() {
+  const email = document.getElementById('acctEmail')?.value.trim();
+  const phone = document.getElementById('acctPhone')?.value.trim();
+  if (!email && !phone) { authNote('Type your email or phone first'); return; }
+  authNote('Sending recovery...');
+  try {
+    if (email) {
+      await sbAuth('/auth/v1/recover?redirect_to=' + encodeURIComponent('https://mainiak72.github.io/film-ledger/confirm.html'), { email });
+      authNote('Recovery email sent. Use the link to set a new password.');
+    } else {
+      await sbAuth('/auth/v1/otp', { phone });
+      authNote('Recovery code sent to that phone. Phone login has to be on in Supabase.');
+    }
+  } catch (err) {
+    authNote(err.message || 'Could not send recovery');
+  }
+}
+
 async function logInAccount() {
   const email = document.getElementById('acctEmail')?.value.trim();
   const password = document.getElementById('acctPassword')?.value || '';
@@ -2630,6 +2648,7 @@ function profileBox() {
         <div class="stat-label" style="margin-bottom:6px;">Profile</div>
         <p class="backup-note">Make an account to add friends and keep your lists on more than one device.</p>
         <input id="acctEmail" type="email" placeholder="Email" value="${escapeHtml(login.email || '')}" autocomplete="username" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+        <input id="acctPhone" type="tel" placeholder="Phone, optional, for recovery" style="width:100%; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
         <div style="display:flex; gap:6px; margin-bottom:10px;">
           <input id="acctPassword" type="password" placeholder="Password" value="${escapeHtml(login.password || '')}" autocomplete="current-password" style="flex:1; background:#141210; color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
           <button type="button" onclick="toggleSecret('acctPassword', this)">Show</button>
@@ -2641,6 +2660,7 @@ function profileBox() {
         <div class="backup-actions">
           <button type="button" data-auth="signup" onclick="signUpAccount()">Sign up</button>
           <button type="button" data-auth="login" onclick="logInAccount()">Log in</button>
+          <button type="button" onclick="recoverAccount()">Forgot password</button>
         </div>
         <p id="authNote" class="backup-note" style="margin-top:10px;"></p>
       </div>`;
@@ -2723,7 +2743,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.41</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.42</p>
   `;
 }
 
