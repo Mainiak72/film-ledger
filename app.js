@@ -3118,7 +3118,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.42</p>
+    <p class="backup-note app-foot">Film Ledger v7.43</p>
   `;
 }
 
@@ -3394,16 +3394,26 @@ document.addEventListener('click', (e) => {
 });
 
 const TOUR = [
-  ['Movies and TV', 'Two libraries. Movies and TV Shows at the top choose which one you are in.'],
-  ['Three views', 'Bullet(S), list(M), and posters(L). The choice is saved on that tab alone. Watchlist can be posters while Watched stays on the list. Search, Recommended, and Seasonal each keep their own. Movies and TV remember theirs separately.'],
-  ['Search', 'Type a title, actor, director, studio etc. Tap twice to add it.'],
-  ['Undo', 'Within 10 seconds, double-tap that same Movie/Show to take it back.'],
-  ['Your lists', 'Watchlist, Watching, and Watched are where a title lives. Movies/Shows Movie as you go.'],
-  ['Rate', 'Tap Rate on any watchlist/watching title and give it a score. That is what builds your rankings.'],
-  ['Rankings', 'Your scores make three lists. Top 10, the best of each decade, and the Worst 10.'],
-  ['Ideas', 'Recommended and Seasonal are places to find something new. Two taps add it. Each tab keeps its own view.'],
-  ['Account', 'Log in if you want this list on another device. Add a friend to see their lists.']
+  ['Movies and TV', 'Two libraries. Movies and TV Shows at the top choose which one you are in.', '', '.mode-switch'],
+  ['Three views', 'Bullet(S), list(M), and posters(L). The choice is saved on that tab alone. Watchlist can be posters while Watched stays on the list. Search, Recommended, and Seasonal each keep their own. Movies and TV remember theirs separately.', 'watchlist', '#watchlist .view-toggle, #subnav button[data-tab="watchlist"]'],
+  ['Search', 'Type a title, actor, director, studio etc. Tap twice to add it.', 'search', '#search .search-bar, #subnav button[data-tab="search"]'],
+  ['Undo', 'Within 10 seconds, double-tap that same Movie/Show to take it back.', 'search', '#searchResults, #search .search-bar'],
+  ['Your lists', 'Watchlist, Watching, and Watched are where a title lives. Movies/Shows Movie as you go.', 'watchlist', '#subnav button[data-tab="watchlist"], #subnav button[data-tab="watching"], #subnav button[data-tab="alltime"]'],
+  ['Rate', 'Tap Rate on any watchlist/watching title and give it a score. That is what builds your rankings.', 'alltime', '#subnav button[data-tab="alltime"], #alltime'],
+  ['Rankings', 'Your scores make three lists. Top 10, the best of each decade, and the Worst 10.', 'you', '#you .search-sub, #subnav button[data-tab="you"]'],
+  ['Ideas', 'Recommended and Seasonal are places to find something new. Two taps add it. Each tab keeps its own view.', 'search', '#search .search-sub'],
+  ['Account', 'Log in if you want this list on another device. Add a friend to see their lists.', 'settings', '#subnav button[data-tab="settings"], #settings .backup-box']
 ];
+
+function clearTourMarks() {
+  document.querySelectorAll('.tour-mark').forEach(el => el.classList.remove('tour-mark'));
+}
+
+function markTour(sel) {
+  clearTourMarks();
+  if (!sel) return;
+  document.querySelectorAll(sel).forEach(el => el.classList.add('tour-mark'));
+}
 
 function startTour(force) {
   if (!force && localStorage.getItem('tourDone')) return;
@@ -3421,13 +3431,16 @@ function startTour(force) {
   </div>`;
   document.body.appendChild(root);
   const paint = () => {
-    const [title, body] = TOUR[step];
+    const [title, body, tab, sel] = TOUR[step];
+    if (tab) showTab(tab);
+    markTour(sel);
     root.querySelector('.tour-step').textContent = (step + 1) + ' of ' + TOUR.length;
     root.querySelector('h3').textContent = title;
     root.querySelector('p').textContent = body;
     root.querySelector('[data-tour="next"]').textContent = step === TOUR.length - 1 ? 'Done' : 'Next';
   };
   const close = () => {
+    clearTourMarks();
     localStorage.setItem('tourDone', '1');
     root.remove();
   };

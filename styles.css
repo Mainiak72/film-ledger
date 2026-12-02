@@ -1806,3 +1806,11 @@ body.font-large .container { padding-left: 8px; padding-right: 8px; }
   color: #1a1714;
   border-radius: 8px;
 }
+.tour-mark {
+  position: relative;
+  z-index: 81;
+  outline: 2px solid #d4af37;
+  outline-offset: 3px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 6px rgba(212, 175, 55, 0.28);
+}
