@@ -2467,7 +2467,7 @@ async function signUpAccount() {
   const password = document.getElementById('acctPassword')?.value || '';
   if (!email || password.length < 6) { showToast('Email and a 6+ character password'); return; }
   try {
-    const data = await sbAuth('/auth/v1/signup', { email, password });
+    const data = await sbAuth('/auth/v1/signup', { email, password, options: { emailRedirectTo: window.location.href } });
     if (data.access_token) {
       localStorage.setItem('sbSession', JSON.stringify(data));
       showToast('Account created');
@@ -2545,7 +2545,11 @@ function renderSettings() {
   const key = localStorage.getItem('tmdbKey') || '';
   const recent = JSON.parse(localStorage.getItem('recentSearches') || '[]');
   el.innerHTML = `
-    ${profileBox()}
+    <div class="backup-box">
+      <div class="stat-label" style="margin-bottom:6px;">Profile</div>
+      <p class="backup-note">Account, username, and friends.</p>
+      <button type="button" onclick="showTab('profile')">Open profile</button>
+    </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">TMDB API Key</div>
       <p class="backup-note">Search, details, seasonal, and recommendations need a free key from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org/settings/api</a>.</p>
@@ -2581,7 +2585,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.31</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.32</p>
   `;
 }
 
@@ -2600,6 +2604,12 @@ function saveApiKey() {
   renderSearchTab();
 }
 
+function renderProfile() {
+  const el = document.getElementById('profile');
+  if (!el) return;
+  el.innerHTML = profileBox();
+}
+
 function showTab(tab) {
   if (!tab) return;
   document.querySelectorAll('.tabs').forEach(t => t.classList.remove('active'));
@@ -2610,6 +2620,7 @@ function showTab(tab) {
   if (btn) btn.classList.add('active');
   if (tab === 'search') { renderSearchTab(); }
   else if (tab === 'ranking') setRankSub(localStorage.getItem('rankSub') || 'top10');
+  else if (tab === 'profile') renderProfile();
   else if (tab === 'watchlist') renderList('watchlist', m => m.status === 'watchlist');
 }
 
