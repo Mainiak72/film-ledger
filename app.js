@@ -2402,8 +2402,7 @@ const ALL_TABS = [
 
 const THEME_COLORS = {
   gold: '#d4af37', silver: '#c0c0c0', platinum: '#e5e4e2', copper: '#b87333', bronze: '#cd7f32',
-  red: '#e74c3c', yellow: '#f1c40f', blue: '#3498db', green: '#27ae60',
-  cyan: '#00e5ff', magenta: '#ff2bd6', orange: '#ff6a00'
+  tyrian: '#66023c', ruby: '#9b111e', emerald: '#50c878', sapphire: '#0f52ba', amber: '#ffbf00', teal: '#008080'
 };
 
 function themeColor() {
@@ -2432,10 +2431,10 @@ function setCustomBg(hex, rerender) {
   if (rerender) renderSettings();
 }
 
-function setThemeColor(hex) {
+function setThemeColor(hex, live) {
   localStorage.setItem('appColor', hex);
   applyTheme();
-  renderSettings();
+  if (!live) renderSettings();
 }
 
 function setThemeMode(mode) {
@@ -2748,6 +2747,12 @@ async function logInAccount() {
     rememberLogin(email, password);
     saveSession(data);
     localStorage.removeItem('ledgerHidden');
+    const fresh = await fetch(SUPABASE_URL + '/auth/v1/user', { headers: sbHeaders(true) }).then(r => r.json()).catch(() => ({}));
+    if (fresh?.id) {
+      const session = sbSession();
+      session.user = fresh;
+      localStorage.setItem('sbSession', JSON.stringify(session));
+    }
     await loadProfile();
     await pullMovies();
     syncMovies();
@@ -2871,7 +2876,12 @@ async function saveProfile() {
     method: 'PUT',
     headers: sbHeaders(true),
     body: JSON.stringify({ data: { username: nameToSave, phone: phone || '' } })
-  });
+  }).then(r => r.json()).then(user => {
+    if (user?.id) {
+      const session = sbSession();
+      if (session) { session.user = user; localStorage.setItem('sbSession', JSON.stringify(session)); }
+    }
+  }).catch(() => {});
   const res = await fetch(SUPABASE_URL + '/rest/v1/profiles?on_conflict=id', {
     method: 'POST',
     headers: { ...sbHeaders(true), Prefer: 'resolution=merge-duplicates,return=representation' },
@@ -2995,10 +3005,10 @@ function renderSettings() {
       <p class="backup-note">Titles and the header use this. Mode is separate.</p>
       <div class="set-grid">
         ${Object.entries(THEME_COLORS).map(([name, hex]) => `<button type="button" class="${themeColor() === hex ? 'on' : ''}" onclick="setThemeColor('${hex}')" style="color:${hex}">${name[0].toUpperCase() + name.slice(1)}</button>`).join('')}
+        <label class="set-swatch">Custom
+          <input type="color" value="${themeColor()}" oninput="setThemeColor(this.value, true)">
+        </label>
       </div>
-      <label class="backup-note" style="display:flex; gap:8px; align-items:center; margin-top:8px;">Custom
-        <input type="color" value="${themeColor()}" onchange="setThemeColor(this.value)">
-      </label>
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Lean</div>
@@ -3030,7 +3040,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.21</p>
+    <p class="backup-note app-foot">Film Ledger v7.22</p>
   `;
 }
 
