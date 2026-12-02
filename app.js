@@ -3045,6 +3045,7 @@ function renderSettings() {
       <div class="backup-actions">
         <button type="button" onclick="showTab('profile')">Open profile</button>
         <button type="button" onclick="shareProfile()">Share profile</button>
+        <button type="button" onclick="startTour(true)">Replay tutorial</button>
         ${sbSession()?.user ? `<button type="button" onclick="logOutAccount()">Log out</button>` : ''}
       </div>
     </div>
@@ -3121,7 +3122,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.39</p>
+    <p class="backup-note app-foot">Film Ledger v7.40</p>
   `;
 }
 
@@ -3396,6 +3397,55 @@ document.addEventListener('click', (e) => {
   confirmAdd(key, () => addFromSearchIndex(idx));
 });
 
+const TOUR = [
+  ['Movies and TV', 'Two libraries. Movies and TV Shows at the top choose which one you are in. A poster view on Movies does not change TV.'],
+  ['Three views', 'Bullet, list, and posters. The choice is saved on that tab alone. Watchlist can be posters while Watched stays on the list. Search, Recommended, and Seasonal each keep their own. Movies and TV remember theirs separately.'],
+  ['Search', 'Type a title. Two taps add it. The first tap says tap again. The second adds it, and the button turns to Added.'],
+  ['Undo', 'Within 10 seconds, double-tap that same button to take it back.'],
+  ['Your lists', 'Watchlist, Watching, and Watched are where a title lives. Move it as you go.'],
+  ['Rate', 'Open a watched title and give it a score. That is what builds your rankings.'],
+  ['Rankings', 'Top 10, by decade, and the worst one. These come from the scores.'],
+  ['Ideas', 'Recommended and Seasonal use the same two-tap add and the same three views, saved on those tabs.'],
+  ['Account', 'Optional. Log in so the list follows you to another device. Friends come after that. More, like folders, themes, and Lean, is in Settings.']
+];
+
+function startTour(force) {
+  if (!force && localStorage.getItem('tourDone')) return;
+  let step = 0;
+  const root = document.createElement('div');
+  root.className = 'tour';
+  root.innerHTML = `<div class="tour-card">
+    <div class="tour-step"></div>
+    <h3></h3>
+    <p></p>
+    <div class="tour-actions">
+      <button type="button" data-tour="skip">Skip</button>
+      <button type="button" class="tour-next" data-tour="next">Next</button>
+    </div>
+  </div>`;
+  document.body.appendChild(root);
+  const paint = () => {
+    const [title, body] = TOUR[step];
+    root.querySelector('.tour-step').textContent = (step + 1) + ' of ' + TOUR.length;
+    root.querySelector('h3').textContent = title;
+    root.querySelector('p').textContent = body;
+    root.querySelector('[data-tour="next"]').textContent = step === TOUR.length - 1 ? 'Done' : 'Next';
+  };
+  const close = () => {
+    localStorage.setItem('tourDone', '1');
+    root.remove();
+  };
+  root.addEventListener('click', (e) => {
+    const act = e.target.closest('[data-tour]')?.dataset.tour;
+    if (act === 'skip') close();
+    if (act === 'next') {
+      if (step === TOUR.length - 1) close();
+      else { step += 1; paint(); }
+    }
+  });
+  paint();
+}
+
 function startLedger() {
   applyTheme();
   applyFontPreset();
@@ -3427,6 +3477,7 @@ function startLedger() {
     loadProfile();
     pullMovies();
   }
+  setTimeout(() => startTour(false), 400);
 }
 
 if (document.readyState === "loading") {

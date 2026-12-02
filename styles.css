@@ -1754,3 +1754,55 @@ body.font-large .container { padding-left: 8px; padding-right: 8px; }
   padding: 10px 16px;
   touch-action: manipulation;
 }
+
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.72);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px;
+}
+.tour-card {
+  width: min(520px, 100%);
+  background: var(--card, #1c1916);
+  color: var(--text, #e8e0d4);
+  border: 1px solid #3a332c;
+  border-radius: 16px;
+  padding: 18px 18px 14px;
+  margin-bottom: 12px;
+}
+.tour-step {
+  color: #d4af37;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.tour-card h3 {
+  margin: 0 0 8px;
+  font-size: 1.25rem;
+}
+.tour-card p {
+  margin: 0 0 14px;
+  line-height: 1.45;
+  color: #c8beae;
+}
+.tour-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.tour-actions button {
+  background: transparent;
+  color: #d4af37;
+  border: 0;
+  padding: 8px 12px;
+}
+.tour-actions .tour-next {
+  background: #d4af37;
+  color: #1a1714;
+  border-radius: 8px;
+}
