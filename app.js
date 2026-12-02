@@ -2853,7 +2853,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.03</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.04</p>
   `;
 }
 
@@ -2941,47 +2941,64 @@ async function showFriendMovies(id, name) {
   el.innerHTML = rows.map(m => `<div class="bullet-item"><span class="bullet-title">${escapeHtml(m.title)}</span><span class="meta">${m.year || ''} · ${escapeHtml(m.status || '')}${m.rating != null ? ' · ' + m.rating : ''}</span></div>`).join('');
 }
 
+function sameMovie(local, row) {
+  if (row.tmdb_id && local.tmdbId && String(local.tmdbId) === String(row.tmdb_id)) return true;
+  return local.title && row.title && local.title.toLowerCase() === row.title.toLowerCase();
+}
+
 async function pullMovies() {
   const session = await ensureSession();
   if (!session?.user?.id) return;
   const res = await fetch(SUPABASE_URL + '/rest/v1/movies?user_id=eq.' + session.user.id + '&select=tmdb_id,title,year,status,rating,notes,media_type', { headers: sbHeaders(true) });
   if (!res.ok) return;
   const rows = await res.json();
+  const rank = { watched: 3, watching: 2, watchlist: 1 };
   let added = 0;
+  let merged = 0;
   rows.forEach(row => {
-    const have = movies.some(m => (row.tmdb_id && String(m.tmdbId) === String(row.tmdb_id)) || m.title === row.title);
-    if (have) return;
-    movies.push({
-      id: 'srv-' + (row.tmdb_id || Date.now()) + '-' + added,
-      tmdbId: row.tmdb_id || '',
-      title: row.title,
-      year: row.year || '',
-      status: row.status || 'watchlist',
-      rating: row.rating ?? null,
-      notes: row.notes || '',
-      mediaType: row.media_type || 'movie',
-      poster: '',
-      addedAt: Date.now()
-    });
-    added++;
+    const local = movies.find(m => sameMovie(m, row));
+    if (!local) {
+      movies.push({
+        id: 'srv-' + (row.tmdb_id || Date.now()) + '-' + added,
+        tmdbId: row.tmdb_id || '',
+        title: row.title,
+        year: row.year || '',
+        status: row.status || 'watchlist',
+        rating: row.rating ?? null,
+        notes: row.notes || '',
+        mediaType: row.media_type || 'movie',
+        poster: '',
+        addedAt: Date.now()
+      });
+      added++;
+      return;
+    }
+    const localScore = Number(local.rating) || 0;
+    const remoteScore = Number(row.rating) || 0;
+    if (remoteScore > localScore) { local.rating = row.rating; merged++; }
+    if ((rank[row.status] || 0) > (rank[local.status] || 0)) local.status = row.status;
+    if (!local.notes && row.notes) local.notes = row.notes;
+    if (!local.year && row.year) local.year = row.year;
   });
-  if (added) {
+  if (added || merged) {
     save();
     render();
-    showToast('Loaded ' + added + ' from your account');
+    showToast('Combined lists. ' + added + ' new, ' + merged + ' scores updated.');
   }
+  syncMovies();
 }
 
 async function syncMovies() {
   const session = await ensureSession();
   if (!session?.user?.id || !movies.length) return;
-  const rows = movies.slice(0, 200).map(m => ({
+  await fetch(SUPABASE_URL + '/rest/v1/movies?user_id=eq.' + session.user.id, { method: 'DELETE', headers: sbHeaders(true) });
+  const rows = movies.slice(0, 300).map(m => ({
     user_id: session.user.id,
     tmdb_id: m.tmdbId || null,
     title: m.title,
     year: m.year || null,
     status: m.status || '',
-    rating: m.rating ?? null,
+    rating: m.rating == null ? null : Math.round(Number(m.rating)),
     notes: m.notes || '',
     media_type: m.mediaType || 'movie'
   }));
