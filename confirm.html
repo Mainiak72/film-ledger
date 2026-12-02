@@ -3,18 +3,47 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Email confirmed · Film Ledger</title>
+  <title>Film Ledger</title>
   <style>
     body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0a0908; color: #a89880; font-family: Georgia, serif; }
     .card { max-width: 420px; padding: 28px; text-align: center; }
     h1 { color: #d4af37; font-size: 1.6rem; font-weight: 500; margin: 0 0 12px; }
-    p { line-height: 1.5; margin: 0; }
+    p { line-height: 1.5; margin: 0 0 12px; }
+    input, button { font: inherit; }
+    input { width: 100%; background: #141210; color: #a89880; border: 1px solid #2e2820; padding: 11px; border-radius: 10px; margin-bottom: 10px; }
+    button { background: none; border: 1px solid #d4af37; color: #d4af37; padding: 10px 16px; border-radius: 10px; cursor: pointer; }
   </style>
 </head>
 <body>
-  <div class="card">
+  <div class="card" id="card">
     <h1>Email confirmed</h1>
     <p>Your Film Ledger account is ready. Close this page, go back to the app, and log in.</p>
   </div>
+  <script>
+    const SUPABASE_URL = 'https://dmwxmyoowfdljjbupgni.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_hXjrysPU7Me8JbCWwasTYw_b7QfOQ8Z';
+    const hash = new URLSearchParams(location.hash.slice(1));
+    const token = hash.get('access_token');
+    const type = hash.get('type');
+    if (token && type === 'recovery') {
+      document.getElementById('card').innerHTML = `
+        <h1>New password</h1>
+        <p>Type a new password, at least 6 characters.</p>
+        <input id="nextPass" type="password" placeholder="New password">
+        <button type="button" onclick="setPassword()">Save password</button>
+        <p id="note"></p>`;
+    }
+    async function setPassword() {
+      const password = document.getElementById('nextPass').value;
+      const note = document.getElementById('note');
+      if (password.length < 6) { note.textContent = 'At least 6 characters'; return; }
+      const res = await fetch(SUPABASE_URL + '/auth/v1/user', {
+        method: 'PUT',
+        headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password })
+      });
+      note.textContent = res.ok ? 'Password saved. Go back to the app and log in.' : 'Could not save. Request a new recovery email.';
+    }
+  </script>
 </body>
 </html>
