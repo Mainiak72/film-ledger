@@ -1693,8 +1693,9 @@ body, .sticky-top, .container, .tab-head, .tab-tools, .tab-tools-row,
   box-shadow: none;
 }
 
+body.lean #genreChips { display: none; }
+
 body.font-medium { font-size: 18px; }
-body.font-medium .brand-title { font-size: 2rem; letter-spacing: 0.16em; }
 body.font-medium nav button,
 body.font-medium nav button.active { font-size: 0.78rem; }
 body.font-medium .genre-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -1702,7 +1703,6 @@ body.font-medium .genre-chip { font-size: 0.85rem; }
 body.font-medium .list-container.large { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 body.font-large { font-size: 20px; }
-body.font-large .brand-title { font-size: 1.7rem; letter-spacing: 0.12em; }
 body.font-large nav button,
 body.font-large nav button.active { font-size: 0.85rem; }
 body.font-large .genre-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }

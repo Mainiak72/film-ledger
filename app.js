@@ -518,9 +518,12 @@ function renderList(tabId, filter) {
   
   let html = tabHead(`<span class="tab-count">${list.length} total</span>`, tabId);
   if (tabId === 'watchlist') {
+    const q = (window._watchQuery || '').toLowerCase();
+    if (q) list = list.filter(m => (m.title || '').toLowerCase().includes(q));
     html += `<div class="watch-layout">
-      ${folderSidebarHtml('watchlist')}
+      ${leanOn() ? '' : folderSidebarHtml('watchlist')}
       <div class="watch-main">
+        ${leanOn() ? '' : `<input id="watchQuery" type="text" placeholder="Search watchlist" value="${escapeHtml(window._watchQuery || '')}" oninput="window._watchQuery=this.value; renderList('watchlist', m => m.status === 'watchlist')" style="width:100%; margin-bottom:8px; background:#141210; color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
         <div id="${tabId}List" class="list-container ${view}">`;
     html += list.length ? list.map(m => renderItem(m, view)).join('') : '<div class="empty">Nothing here yet.</div>';
     html += `</div></div></div>`;
@@ -825,15 +828,15 @@ function renderAllTime() {
 
   let html = tabHead(`<span class="tab-count">${list.length} watched${avg != null ? ' · avg ' + avg + '%' : ''}${favs ? ' · ' + favs + ' favorites' : ''}</span>`, 'alltime');
   html += `<div class="tab-tools-row">
-    <input id="seriesQuery" type="text" placeholder="Series or title, like Star Wars" value="${escapeHtml(window._seriesQuery || '')}" onkeydown="if(event.key==='Enter') lookupSeries()" style="flex:1; background:#141210; color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">
-    <button type="button" onclick="lookupSeries()">Rank</button>
-    <select id="alltimeSort" onchange="renderAllTime()" style="background:#141210; color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">
+    ${leanOn() ? '' : `<input id="seriesQuery" type="text" placeholder="Series or title, like Star Wars" value="${escapeHtml(window._seriesQuery || '')}" onkeydown="if(event.key==='Enter') lookupSeries()" style="flex:1; background:#141210; color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">
+    <button type="button" onclick="lookupSeries()">Rank</button>`}
+    ${leanOn() ? '' : `<select id="alltimeSort" onchange="renderAllTime()" style="background:#141210; color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">
       <option value="rating" ${sortBy==='rating'?'selected':''}>Best Rated</option>
       <option value="worst" ${sortBy==='worst'?'selected':''}>Least Rated</option>
       <option value="title" ${sortBy==='title'?'selected':''}>Title</option>
       <option value="year" ${sortBy==='year'?'selected':''}>Year</option>
       <option value="favorites" ${sortBy==='favorites'?'selected':''}>Favorites Only</option>
-    </select>
+    </select>`}
   </div><div id="alltimeList" class="list-container ${view}">`;
 
   if (list.length === 0) {
@@ -2390,7 +2393,7 @@ const ALL_TABS = [
 const THEME_COLORS = {
   gold: '#d4af37', silver: '#c0c0c0', platinum: '#e5e4e2', copper: '#b87333', bronze: '#cd7f32',
   red: '#e74c3c', yellow: '#f1c40f', blue: '#3498db', green: '#27ae60',
-  cyan: '#00e5ff', magenta: '#ff2bd6', lime: '#b6ff00', orange: '#ff6a00', white: '#f2f2f2'
+  cyan: '#00e5ff', magenta: '#ff2bd6', orange: '#ff6a00'
 };
 
 function themeColor() {
@@ -2441,6 +2444,44 @@ async function shareProfile() {
   } catch {
     showToast(text);
   }
+}
+
+function leanOn() {
+  return localStorage.getItem('leanMode') === '1';
+}
+
+function setLean(on) {
+  localStorage.setItem('leanMode', on ? '1' : '0');
+  document.body.classList.toggle('lean', on);
+  render();
+  renderSearchTab();
+  renderSettings();
+}
+
+const APP_FONTS = [
+  ['Oswald', "'Oswald', sans-serif"],
+  ['Georgia', 'Georgia, serif'],
+  ['Courier', "'Courier New', monospace"],
+  ['Arial', 'Arial, sans-serif'],
+  ['Times', "'Times New Roman', serif"],
+  ['Impact', 'Impact, sans-serif'],
+  ['Verdana', 'Verdana, sans-serif'],
+  ['Palatino', 'Palatino, serif']
+];
+
+function appFont() {
+  return localStorage.getItem('appFont') || 'Oswald';
+}
+
+function setAppFont(name) {
+  localStorage.setItem('appFont', name);
+  applyFont();
+  renderSettings();
+}
+
+function applyFont() {
+  const pick = APP_FONTS.find(([n]) => n === appFont());
+  document.body.style.fontFamily = pick ? pick[1] : appFont();
 }
 
 function setFontPreset(size) {
@@ -2896,8 +2937,25 @@ function renderSettings() {
       </label>
     </div>
     <div class="backup-box">
+      <div class="stat-label" style="margin-bottom:6px;">Lean</div>
+      <p class="backup-note">Hides genre chips, folders, watched search, and the watchlist search.</p>
+      <div class="backup-actions">
+        <button type="button" class="${leanOn() ? 'on' : ''}" onclick="setLean(true)">Lean</button>
+        <button type="button" class="${leanOn() ? '' : 'on'}" onclick="setLean(false)">Full</button>
+      </div>
+    </div>
+    <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Font</div>
-      <p class="backup-note">Bigger text rearranges the layout so it still fits.</p>
+      <p class="backup-note">Bigger text rearranges the layout so it still fits. The header stays the same size.</p>
+      <div class="backup-actions">
+        <button type="button" class="${fontPreset() === 'small' ? 'on' : ''}" onclick="setFontPreset('small')">Small</button>
+        <button type="button" class="${fontPreset() === 'medium' ? 'on' : ''}" onclick="setFontPreset('medium')">Medium</button>
+        <button type="button" class="${fontPreset() === 'large' ? 'on' : ''}" onclick="setFontPreset('large')">Large</button>
+      </div>
+      <div class="backup-actions" style="margin-top:8px;">
+        ${APP_FONTS.map(([name]) => `<button type="button" class="${appFont() === name ? 'on' : ''}" onclick="setAppFont('${name}')">${name}</button>`).join('')}
+      </div>
+    </div>
       <div class="backup-actions">
         <button type="button" class="${fontPreset() === 'small' ? 'on' : ''}" onclick="setFontPreset('small')">Small</button>
         <button type="button" class="${fontPreset() === 'medium' ? 'on' : ''}" onclick="setFontPreset('medium')">Medium</button>
@@ -2909,7 +2967,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.12</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.13</p>
   `;
 }
 
@@ -3114,6 +3172,8 @@ async function backfillPosters() {
 function startLedger() {
   applyTheme();
   applyFontPreset();
+  applyFont();
+  document.body.classList.toggle('lean', leanOn());
   applyDisplayName();
   sizeTop();
   window.addEventListener('resize', sizeTop);
