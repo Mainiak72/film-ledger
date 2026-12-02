@@ -90,7 +90,7 @@ function setViewMode(tabId, mode) {
   else if (tabId === 'recs') renderRecommendations(recsPage);
   else if (tabId === 'watchlist') renderList('watchlist', m => m.status === 'watchlist');
   else if (tabId === 'watching') renderList('watching', m => m.status === 'watching');
-  else if (tabId === 'least') renderLeastFavorite();
+  else if (tabId === 'worst') renderWorst10();
   else if (tabId === 'search') refreshSearchView();
   else render();
 }
@@ -511,7 +511,7 @@ function render() {
   renderAllTime();
   renderTop10();
   renderDecades();
-  renderLeastFavorite();
+  renderWorst10();
   renderSeasonal(seasonalPage);
   renderRecommendations(recsPage);
   renderStats();
@@ -934,11 +934,12 @@ function toggleFavoriteFilter() {
 function setYouSub(which) {
   localStorage.setItem('youSub', which);
   document.querySelectorAll('#you .sub-tab').forEach(b => b.classList.toggle('on', b.dataset.sub === which));
-  ['top10', 'decades', 'stats'].forEach(id => {
+  ['top10', 'decades', 'worst', 'stats'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.hidden = id !== which;
   });
   if (which === 'decades') renderDecades();
+  else if (which === 'worst') renderWorst10();
   else if (which === 'stats') renderStats();
   else renderTop10();
 }
@@ -1022,22 +1023,17 @@ function moveTop10(id, direction) {
   render();
 }
 
-function renderLeastFavorite() {
-  const el = document.getElementById('least');
-  const rated = filtered().filter(m => m.rating != null && m.status === 'watched' && m.rating <= 50);
-  const sorted = [...rated].sort((a, b) => a.rating - b.rating || (a.title || '').localeCompare(b.title || '')).slice(0, 10);
-  const view = getViewMode('least');
-
-  let html = tabHead('<h3>Least Favorite</h3>', 'least');
-  if (sorted.length === 0) {
-    html += '<div class="empty">No low-rated movies yet.</div>';
-  } else if (view === 'large') {
-    html += `<div class="list-container large">` + sorted.map((m, i) => renderItem(m, 'large', i + 1)).join('') + '</div>';
-  } else if (view === 'bullet') {
-    html += sorted.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
-  } else {
-    html += sorted.map((m, i) => renderItem(m, 'medium', i + 1)).join('');
-  }
+function renderWorst10() {
+  const el = document.getElementById('worst');
+  if (!el) return;
+  const rated = filtered().filter(m => m.rating != null && m.status === 'watched');
+  const sorted = [...rated].sort((a, b) => (a.rating || 0) - (b.rating || 0) || (a.title || '').localeCompare(b.title || '')).slice(0, 10);
+  const view = getViewMode('worst');
+  let html = tabHead('<h3>Worst 10</h3>', 'worst');
+  if (!sorted.length) html += '<div class="empty">Rate some first.</div>';
+  else if (view === 'large') html += `<div class="list-container large">` + sorted.map((m, i) => renderItem(m, 'large', i + 1)).join('') + '</div>';
+  else if (view === 'bullet') html += sorted.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
+  else html += sorted.map((m, i) => renderItem(m, 'medium', i + 1)).join('');
   el.innerHTML = html;
 }
 
@@ -3122,7 +3118,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.41</p>
+    <p class="backup-note app-foot">Film Ledger v7.42</p>
   `;
 }
 
@@ -3404,9 +3400,9 @@ const TOUR = [
   ['Undo', 'Within 10 seconds, double-tap that same Movie/Show to take it back.'],
   ['Your lists', 'Watchlist, Watching, and Watched are where a title lives. Movies/Shows Movie as you go.'],
   ['Rate', 'Tap Rate on any watchlist/watching title and give it a score. That is what builds your rankings.'],
-  ['Rankings', 'Top 10, by decade, and the Worst 10. These come from the scores.'],
-  ['Ideas', 'Recommended and Seasonal use the same two-tap add and the same three views, saved on those tabs.'],
-  ['Account', 'Optional. Log in so the list follows you to another device. Friends can be added and their lists made visible.']
+  ['Rankings', 'Your scores make three lists. Top 10, the best of each decade, and the Worst 10.'],
+  ['Ideas', 'Recommended and Seasonal are places to find something new. Two taps add it. Each tab keeps its own view.'],
+  ['Account', 'Log in if you want this list on another device. Add a friend to see their lists.']
 ];
 
 function startTour(force) {
