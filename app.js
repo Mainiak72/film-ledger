@@ -1737,7 +1737,7 @@ function doTitleSearch(query, page, apiKey, resultsEl, tried = []) {
       const ids = new Set(searchGenres.map(name => MAIN_GENRES.find(([n]) => n === name)?.[1]).filter(Boolean));
       return [...ids].every(id => (m.genre_ids || []).includes(id));
     });
-    window.lastSearchResults = hits;
+    window.lastSearchResults = hits.map(m => ({ ...m, media_type: m.media_type || endpoint }));
     window._lastSearchData = titleRes.data;
     window._searchBoxes = { person, company, genre };
     paintTitleResults(titleRes.data, page);
@@ -2122,22 +2122,20 @@ function removeFromLibrary(tmdbId, mediaType) {
 
 function addFromSearchIndex(idx) {
   const m = window.lastSearchResults?.[idx];
-  if (!m) return;
-  const isTV = m.media_type === 'tv';
-  const title = isTV ? m.name : m.title;
+  if (!m) { showToast('Could not add'); return; }
+  const isTV = m.media_type === 'tv' || (!m.media_type && (m.name && !m.title || currentMode === 'tv'));
+  const title = isTV ? (m.name || m.title) : (m.title || m.name);
   const year = isTV ? (m.first_air_date || '').slice(0, 4) : (m.release_date || '').slice(0, 4);
-  
+  const mediaType = isTV ? 'tv' : 'movie';
   const companies = m.details?.production_companies || [];
   const networks = m.details?.networks || [];
-  const allNames = [...companies, ...networks].map(c => (c.name || '').toLowerCase()).join(' ');
-  // Theatrical if it has a US theatrical release (type 3)
   const usRelease = m.details?.release_dates?.results?.find(r => r.iso_3166_1 === 'US');
   const hasTheatrical = !isTV && usRelease?.release_dates?.some(d => d.type === 3);
   const origin = hasTheatrical ? 'theatrical' : 'streaming';
-
-  addFromSearch(m.id, title, year, (m.genre_ids || []).join(','), m.overview || '', m.media_type, m.poster_path || '', origin);
+  addFromSearch(m.id, title, year, (m.genre_ids || []).join(','), m.overview || '', mediaType, m.poster_path || '', origin);
   const added = movies[movies.length - 1];
-  if (added) added.language = languageCode(m.details || m);
+  if (added && added.title === title) added.language = languageCode(m.details || m);
+  if (mediaType !== currentMode) setMode(mediaType);
 }
 
 function addFromSearch(tmdbId, title, year, genreIds, overview, mediaType, posterPath, origin, isFree) {
@@ -3123,7 +3121,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.37</p>
+    <p class="backup-note app-foot">Film Ledger v7.38</p>
   `;
 }
 
@@ -3362,14 +3360,7 @@ document.addEventListener('click', (e) => {
   e.stopPropagation();
   const idx = Number(btn.dataset.add);
   if (Number.isNaN(idx)) return;
-  const now = Date.now();
-  if (lastAddTap.idx === idx && now - lastAddTap.at < 500) {
-    lastAddTap = { idx: -1, at: 0 };
-    addFromSearchIndex(idx);
-    return;
-  }
-  lastAddTap = { idx, at: now };
-  showToast('Tap again to add');
+  addFromSearchIndex(idx);
 });
 
 function startLedger() {
