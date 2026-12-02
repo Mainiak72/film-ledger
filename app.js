@@ -2621,10 +2621,8 @@ async function logInAccount() {
     const data = await sbAuth('/auth/v1/token?grant_type=password', { email, password });
     rememberLogin(email, password);
     saveSession(data);
-    if (savedLogin().username) {
-      localStorage.setItem('ledgerName', savedLogin().username);
-      applyDisplayName();
-    }
+    await loadProfile();
+    await pullMovies();
     syncMovies();
     authNote('Logged in');
     renderProfile();
@@ -2826,7 +2824,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v7</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v7.01</p>
   `;
 }
 
@@ -2912,6 +2910,37 @@ async function showFriendMovies(id, name) {
   const rows = res.ok ? await res.json() : [];
   if (!rows.length) { el.innerHTML = `<p class="backup-note">Nothing shared yet. They need to open the app while logged in so their list uploads.</p>`; return; }
   el.innerHTML = rows.map(m => `<div class="bullet-item"><span class="bullet-title">${escapeHtml(m.title)}</span><span class="meta">${m.year || ''} · ${escapeHtml(m.status || '')}${m.rating != null ? ' · ' + m.rating : ''}</span></div>`).join('');
+}
+
+async function pullMovies() {
+  const session = await ensureSession();
+  if (!session?.user?.id) return;
+  const res = await fetch(SUPABASE_URL + '/rest/v1/movies?user_id=eq.' + session.user.id + '&select=tmdb_id,title,year,status,rating,notes,media_type', { headers: sbHeaders(true) });
+  if (!res.ok) return;
+  const rows = await res.json();
+  let added = 0;
+  rows.forEach(row => {
+    const have = movies.some(m => (row.tmdb_id && String(m.tmdbId) === String(row.tmdb_id)) || m.title === row.title);
+    if (have) return;
+    movies.push({
+      id: 'srv-' + (row.tmdb_id || Date.now()) + '-' + added,
+      tmdbId: row.tmdb_id || '',
+      title: row.title,
+      year: row.year || '',
+      status: row.status || 'watchlist',
+      rating: row.rating ?? null,
+      notes: row.notes || '',
+      mediaType: row.media_type || 'movie',
+      poster: '',
+      addedAt: Date.now()
+    });
+    added++;
+  });
+  if (added) {
+    saveMovies();
+    render();
+    showToast('Loaded ' + added + ' from your account');
+  }
 }
 
 async function syncMovies() {
@@ -3003,6 +3032,10 @@ function startLedger() {
   }
   render();
   renderSearchTab();
+  if (sbSession()?.user) {
+    loadProfile();
+    pullMovies();
+  }
 }
 
 if (document.readyState === "loading") {
