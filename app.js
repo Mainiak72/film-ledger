@@ -2328,7 +2328,11 @@ const ALL_TABS = [
 
 function visibleTabs() {
   const saved = JSON.parse(localStorage.getItem('visibleTabs') || 'null');
-  return new Set(saved || ALL_TABS.map(t => t[0]));
+  const on = new Set(saved || ALL_TABS.map(t => t[0]));
+  if (!saved || on.has('ranking') || on.has('stats') || !on.has('you')) on.add('you');
+  on.delete('ranking');
+  on.delete('stats');
+  return on;
 }
 
 function applyTabVisibility() {
@@ -2623,7 +2627,7 @@ function renderSettings() {
         ${ALL_TABS.map(([id, label]) => `<button type="button" data-tab="${id}" class="tab-toggle${visibleTabs().has(id) ? ' on' : ''}" onclick="toggleTabVisibility('${id}')">${escapeHtml(label)}</button>`).join('')}
       </div>
     </div>
-    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.35</p>
+    <p class="backup-note" style="margin-top:14px;">Film Ledger v6.36</p>
   `;
 }
 
