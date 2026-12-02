@@ -3123,7 +3123,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.34</p>
+    <p class="backup-note app-foot">Film Ledger v7.35</p>
   `;
 }
 
