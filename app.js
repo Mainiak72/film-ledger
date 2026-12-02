@@ -1409,7 +1409,7 @@ function paintTitleResults(data, page) {
   if (!resultsEl) return;
   const endpoint = currentMode === 'tv' ? 'tv' : 'movie';
   const hits = (data.results || []).slice(0, 7);
-  window.lastSearchResults = hits;
+  window.lastSearchResults = hits.map(m => ({ ...m, media_type: endpoint }));
   const boxes = searchBoxesHtml(window._lastSearch?.query || '', window._searchBoxes?.genre, window._searchBoxes?.person, window._searchBoxes?.company);
   const totalPages = data.total_pages || 1;
   const view = getViewMode('search');
@@ -1821,7 +1821,7 @@ function alreadyAdded(id, endpoint) {
 function paintDiscover(resultsEl, data, endpoint, label, page) {
   const hideAdded = window._discover && window._discover.type === 'genres';
   const hits = (data.results || []).filter(m => !hideAdded || !alreadyAdded(m.id, endpoint));
-  window.lastSearchResults = hits;
+  window.lastSearchResults = hits.map(m => ({ ...m, media_type: endpoint }));
   const view = getViewMode('search');
   const items = hits.map((m, idx) => renderSearchItem(m, idx, endpoint, view)).join('');
   const total = data.total_pages || 1;
@@ -1860,7 +1860,7 @@ function renderSearchItem(m, idx, endpoint, view) {
     : '<div style="width:42px; height:63px; background:#222; border-radius:4px; margin-right:8px;"></div>';
   const add = existing
     ? `<button type="button" class="added-btn" disabled>Added</button>`
-    : `<button type="button" class="add-btn" data-add="${idx}">Add</button>`;
+    : `<button type="button" class="add-btn" data-add="${idx}" data-media="${endpoint}">Add</button>`;
   const details = `<button onclick="showSearchDetails(${m.id}, '${endpoint}')">Details</button>`;
 
   if (view === 'bullet') {
@@ -2116,22 +2116,17 @@ function removeFromLibrary(tmdbId, mediaType) {
   });
 }
 
-function addFromSearchIndex(idx) {
+function addFromSearchIndex(idx, forcedType) {
   const m = window.lastSearchResults?.[idx];
   if (!m) { showToast('Could not add'); return; }
-  const isTV = m.media_type === 'tv' || (!m.media_type && (m.name && !m.title || currentMode === 'tv'));
-  const title = isTV ? (m.name || m.title) : (m.title || m.name);
-  const year = isTV ? (m.first_air_date || '').slice(0, 4) : (m.release_date || '').slice(0, 4);
+  const isTV = forcedType === 'tv' || m.media_type === 'tv' || currentMode === 'tv';
+  const title = (isTV ? m.name : m.title) || m.name || m.title || 'Untitled';
+  const year = isTV ? (m.first_air_date || '').slice(0, 4) : (m.release_date || m.first_air_date || '').slice(0, 4);
   const mediaType = isTV ? 'tv' : 'movie';
-  const companies = m.details?.production_companies || [];
-  const networks = m.details?.networks || [];
-  const usRelease = m.details?.release_dates?.results?.find(r => r.iso_3166_1 === 'US');
-  const hasTheatrical = !isTV && usRelease?.release_dates?.some(d => d.type === 3);
-  const origin = hasTheatrical ? 'theatrical' : 'streaming';
-  addFromSearch(m.id, title, year, (m.genre_ids || []).join(','), m.overview || '', mediaType, m.poster_path || '', origin);
+  addFromSearch(m.id, title, year, (m.genre_ids || []).join(','), m.overview || '', mediaType, m.poster_path || '', 'streaming');
   const added = movies[movies.length - 1];
-  if (added && added.title === title) added.language = languageCode(m.details || m);
-  if (mediaType !== currentMode) setMode(mediaType);
+  if (added && added.tmdbId === m.id) added.language = languageCode(m.details || m);
+  if (mediaType === 'tv') setMode('tv');
 }
 
 function addFromSearch(tmdbId, title, year, genreIds, overview, mediaType, posterPath, origin, isFree) {
@@ -3118,7 +3113,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.43</p>
+    <p class="backup-note app-foot">Film Ledger v7.44</p>
   `;
 }
 
@@ -3388,9 +3383,10 @@ document.addEventListener('click', (e) => {
   e.stopPropagation();
   const idx = Number(btn.dataset.add);
   if (Number.isNaN(idx)) return;
+  const media = btn.dataset.media || '';
   const m = window.lastSearchResults?.[idx];
-  const key = 'search-' + (m?.id || idx);
-  confirmAdd(key, () => addFromSearchIndex(idx));
+  const key = 'search-' + (m?.id || idx) + '-' + media;
+  confirmAdd(key, () => addFromSearchIndex(idx, media));
 });
 
 const TOUR = [
@@ -3431,16 +3427,13 @@ function startTour(force) {
   </div>`;
   document.body.appendChild(root);
   const paint = () => {
-    const [title, body, tab, sel] = TOUR[step];
-    if (tab) showTab(tab);
-    markTour(sel);
+    const [title, body] = TOUR[step];
     root.querySelector('.tour-step').textContent = (step + 1) + ' of ' + TOUR.length;
     root.querySelector('h3').textContent = title;
     root.querySelector('p').textContent = body;
     root.querySelector('[data-tour="next"]').textContent = step === TOUR.length - 1 ? 'Done' : 'Next';
   };
   const close = () => {
-    clearTourMarks();
     localStorage.setItem('tourDone', '1');
     root.remove();
   };
