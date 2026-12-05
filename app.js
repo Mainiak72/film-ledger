@@ -220,8 +220,8 @@ function renderItem(m, view, rank) {
 
   if (view === 'bullet') {
     return `<div class="bullet-item" onclick="showDetails('${m.id}')">
-      <span class="bullet-title">${titleHtml}</span>
-      <span class="bullet-actions" onclick="event.stopPropagation()">${rating}${libraryButtons(m, rank)}</span>
+      <span class="bullet-title">${titleHtml}${rating ? `<span class="bullet-rating">${m.rating}%</span>` : ''}</span>
+      <span class="bullet-actions" onclick="event.stopPropagation()"><button onclick="showDetails('${m.id}')">Details</button></span>
     </div>`;
   }
 
@@ -520,6 +520,19 @@ function render() {
   renderSettings();
 }
 
+function decadeFolder(year) {
+  const y = Number(year);
+  if (!y) return '';
+  return (Math.floor(y / 10) * 10) + 's';
+}
+
+function ensureFolder(name) {
+  if (!name) return;
+  if (!customFolders.includes(name)) {
+    customFolders.push(name);
+    localStorage.setItem('customFolders', JSON.stringify(customFolders));
+  }
+}
 function watchSort() {
   return localStorage.getItem('watchSort') || 'recent';
 }
@@ -529,11 +542,28 @@ function setWatchSort(mode) {
   renderList('watchlist', m => m.status === 'watchlist');
 }
 
-function sortWatchlist(list) {
-  const mode = watchSort();
+function watchedSort() {
+  return localStorage.getItem('watchedSort') || 'best';
+}
+
+function setWatchedSort(mode) {
+  localStorage.setItem('watchedSort', mode);
+  renderAllTime();
+}
+
+function sortByMode(list, mode) {
   const stamp = m => Date.parse(m.added || '') || m.addedAt || 0;
-  if (mode === 'title') return list.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
-  return list.sort((a, b) => stamp(b) - stamp(a));
+  const copy = [...list];
+  if (mode === 'title') return copy.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+  if (mode === 'oldest') return copy.sort((a, b) => stamp(a) - stamp(b));
+  if (mode === 'runtime') return copy.sort((a, b) => (b.runtime || 0) - (a.runtime || 0));
+  if (mode === 'least') return copy.sort((a, b) => (a.rating ?? 101) - (b.rating ?? 101));
+  if (mode === 'best') return copy.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+  return copy.sort((a, b) => stamp(b) - stamp(a));
+}
+
+function sortWatchlist(list) {
+  return sortByMode(list, watchSort());
 }
 
 function renderList(tabId, filter) {
@@ -544,6 +574,11 @@ function renderList(tabId, filter) {
   if (tabId === 'watchlist') {
     if (watchlistFilters.genres.length) list = list.filter(m => watchlistFilters.genres.every(g => (m.genre || '').split(',').map(x => x.trim()).includes(g)));
     if (watchlistFilters.folder) list = list.filter(m => (m.folder || '') === watchlistFilters.folder);
+    if (watchlistFilters.folder && watchlistFilters.narrow) {
+      const n = watchlistFilters.narrow.toLowerCase();
+      list = list.filter(m => [m.title, m.genre, m.director, m.cast, m.series].filter(Boolean).join(' ').toLowerCase().includes(n));
+    }
+    if (watchlistFilters.narrowGenre) list = list.filter(m => (m.genre || '').toLowerCase().includes(watchlistFilters.narrowGenre.toLowerCase()));
   }
   const view = getViewMode(tabId);
   
@@ -555,10 +590,13 @@ function renderList(tabId, filter) {
       ${leanOn() ? '' : folderSidebarHtml('watchlist')}
       <div class="watch-main">
         ${leanOn() ? '' : `<input id="watchQuery" type="text" placeholder="Search watchlist" value="${escapeHtml(window._watchQuery || '')}" oninput="window._watchQuery=this.value; renderList('watchlist', m => m.status === 'watchlist')" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
-        <div class="backup-actions" style="margin-bottom:8px;">
+        <div class="backup-actions sort-chips" style="margin-bottom:8px;">
           <button type="button" class="${watchSort() === 'recent' ? 'on' : ''}" onclick="setWatchSort('recent')">Recent</button>
+          <button type="button" class="${watchSort() === 'oldest' ? 'on' : ''}" onclick="setWatchSort('oldest')">Oldest</button>
           <button type="button" class="${watchSort() === 'title' ? 'on' : ''}" onclick="setWatchSort('title')">Title</button>
+          <button type="button" class="${watchSort() === 'runtime' ? 'on' : ''}" onclick="setWatchSort('runtime')">Runtime</button>
         </div>
+        ${watchlistFilters.folder ? decadeNarrowHtml() : ''}
         <div id="${tabId}List" class="list-container ${view}">`;
     html += list.length ? list.map(m => renderItem(m, view)).join('') : '<div class="empty">Nothing here yet.</div>';
     html += `</div></div></div>`;
@@ -576,8 +614,17 @@ function renderList(tabId, filter) {
   el.innerHTML = html;
 }
 
-let watchlistFilters = { genres: [], folder: '' };
+let watchlistFilters = { genres: [], folder: '', narrow: '', narrowGenre: '' };
 let customFolders = JSON.parse(localStorage.getItem('customFolders') || '[]');
+
+function decadeNarrowHtml() {
+  const inFolder = movies.filter(m => m.status === 'watchlist' && m.folder === watchlistFilters.folder);
+  const genres = [...new Set(inFolder.flatMap(m => (m.genre || '').split(',').map(g => g.trim()).filter(Boolean)))].sort();
+  return `<div class="narrow-row">
+    <input type="text" placeholder="Genre, actor, series, director" value="${escapeHtml(watchlistFilters.narrow || '')}" oninput="watchlistFilters.narrow=this.value; renderList('watchlist', m => m.status === 'watchlist')" style="width:100%; margin-bottom:6px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:8px; border-radius:8px;">
+    <div class="sort-chips">${genres.map(g => `<button type="button" class="genre-chip${watchlistFilters.narrowGenre === g ? ' on' : ''}" onclick="watchlistFilters.narrowGenre = watchlistFilters.narrowGenre === '${escapeHtml(g)}' ? '' : '${escapeHtml(g)}'; renderList('watchlist', m => m.status === 'watchlist')">${escapeHtml(g)}</button>`).join('')}</div>
+  </div>`;
+}
 
 function addWatchlistFilter(genre) {
   if (!watchlistFilters.genres.includes(genre)) watchlistFilters.genres.push(genre);
@@ -854,25 +901,28 @@ function renderAllTime() {
   const favs = list.filter(m => m.favorite).length;
   const view = getViewMode('alltime');
 
-  const sortBy = document.getElementById('alltimeSort')?.value || 'rating';
-  if (sortBy === 'title') list.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
-  else if (sortBy === 'year') list.sort((a, b) => (b.year || 0) - (a.year || 0));
-  else if (sortBy === 'worst') list.sort((a, b) => (a.rating || 0) - (b.rating || 0));
-  else if (sortBy === 'favorites') list = list.filter(m => m.favorite).sort((a, b) => (b.rating || 0) - (a.rating || 0));
-  else list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+  const sortBy = watchedSort();
+  if (sortBy === 'favorites') list = sortByMode(list.filter(m => m.favorite), 'best');
+  else list = sortByMode(list, sortBy === 'rating' ? 'best' : sortBy);
 
   let html = tabHead(`<span class="tab-count">${list.length} watched${avg != null ? ' · avg ' + avg + '%' : ''}${favs ? ' · ' + favs + ' favorites' : ''}</span>`, 'alltime');
-  html += `<div class="tab-tools-row">
-    ${leanOn() ? '' : `<input id="seriesQuery" type="text" placeholder="Series or title, like Star Wars" value="${escapeHtml(window._seriesQuery || '')}" onkeydown="if(event.key==='Enter') lookupSeries()" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">
-    <button type="button" onclick="lookupSeries()">Rank</button>`}
-    ${leanOn() ? '' : `<select id="alltimeSort" onchange="renderAllTime()" style="background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">
-      <option value="rating" ${sortBy==='rating'?'selected':''}>Best Rated</option>
-      <option value="worst" ${sortBy==='worst'?'selected':''}>Least Rated</option>
-      <option value="title" ${sortBy==='title'?'selected':''}>Title</option>
-      <option value="year" ${sortBy==='year'?'selected':''}>Year</option>
-      <option value="favorites" ${sortBy==='favorites'?'selected':''}>Favorites Only</option>
-    </select>`}
+  html += `<div class="watch-main">
+    <input id="watchedQuery" type="text" placeholder="Search watched" value="${escapeHtml(window._watchedQuery || '')}" oninput="window._watchedQuery=this.value; renderAllTime()" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">
+    <div class="sort-chips">
+      <button type="button" class="genre-chip${sortBy === 'best' || sortBy === 'rating' ? ' on' : ''}" onclick="setWatchedSort('best')">Best</button>
+      <button type="button" class="genre-chip${sortBy === 'least' ? ' on' : ''}" onclick="setWatchedSort('least')">Least</button>
+      <button type="button" class="genre-chip${sortBy === 'recent' ? ' on' : ''}" onclick="setWatchedSort('recent')">Recent</button>
+      <button type="button" class="genre-chip${sortBy === 'oldest' ? ' on' : ''}" onclick="setWatchedSort('oldest')">Oldest</button>
+      <button type="button" class="genre-chip${sortBy === 'title' ? ' on' : ''}" onclick="setWatchedSort('title')">Title</button>
+      <button type="button" class="genre-chip${sortBy === 'runtime' ? ' on' : ''}" onclick="setWatchedSort('runtime')">Runtime</button>
+      <button type="button" class="genre-chip${sortBy === 'favorites' ? ' on' : ''}" onclick="setWatchedSort('favorites')">Favorites</button>
+    </div>
   </div><div id="alltimeList" class="list-container ${view}">`;
+
+  if (window._watchedQuery) {
+    const q = window._watchedQuery.toLowerCase();
+    list = list.filter(m => [m.title, m.genre, m.director, m.cast, m.series].filter(Boolean).join(' ').toLowerCase().includes(q));
+  }
 
   if (list.length === 0) {
     html += '<div class="empty">' + (sortBy === 'favorites' ? 'No favorites yet.' : 'Nothing here yet.') + '</div>';
@@ -1055,8 +1105,20 @@ function renderDecades() {
   });
   let html = tabHead('<h3>Top by Decade</h3>', 'decades');
   Object.keys(decades).sort((a, b) => b - a).forEach(dec => {
-    const top = buildTop(decades[dec], 'pinDecade');
-    html += `<div class="decade-header">${dec}s</div>`;
+    const narrow = (window._decadeNarrow || {})[dec] || { q: '', genre: '' };
+    let pool = decades[dec];
+    if (narrow.genre) pool = pool.filter(m => (m.genre || '').toLowerCase().includes(narrow.genre.toLowerCase()));
+    if (narrow.q) {
+      const q = narrow.q.toLowerCase();
+      pool = pool.filter(m => [m.title, m.genre, m.director, m.cast, m.series].filter(Boolean).join(' ').toLowerCase().includes(q));
+    }
+    const top = buildTop(pool, 'pinDecade');
+    const genres = [...new Set(decades[dec].flatMap(m => (m.genre || '').split(',').map(g => g.trim()).filter(Boolean)))].sort();
+    html += `<div class="decade-header">${dec}s</div>
+      <div class="narrow-row">
+        <input type="text" placeholder="Actor, series, director" value="${escapeHtml(narrow.q || '')}" oninput="setDecadeNarrow('${dec}', 'q', this.value)" style="width:100%; margin-bottom:6px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:8px; border-radius:8px;">
+        <div class="sort-chips">${genres.map(g => `<button type="button" class="genre-chip${narrow.genre === g ? ' on' : ''}" onclick="setDecadeNarrow('${dec}', 'genre', '${escapeHtml(g)}')">${escapeHtml(g)}</button>`).join('')}</div>
+      </div>`;
     if (view === 'large') {
       html += `<div class="list-container large">` + top.map((m, i) => renderItem(m, 'large', i + 1)).join('') + '</div>';
     } else if (view === 'bullet') {
@@ -1081,6 +1143,15 @@ function renderDecades() {
     }
   });
   el.innerHTML = html;
+}
+
+function setDecadeNarrow(dec, key, value) {
+  window._decadeNarrow = window._decadeNarrow || {};
+  const cur = window._decadeNarrow[dec] || { q: '', genre: '' };
+  if (key === 'genre') cur.genre = cur.genre === value ? '' : value;
+  else cur[key] = value;
+  window._decadeNarrow[dec] = cur;
+  renderDecades();
 }
 
 function moveDecade(id, decade, direction) {
@@ -2154,7 +2225,9 @@ function addFromSearch(tmdbId, title, year, genreIds, overview, mediaType, poste
   else if (text.includes('summer')) season = 'Summer';
   else if (text.includes('thanksgiving')) season = 'Thanksgiving';
 
-  movies.push({
+  const folder = decadeFolder(year);
+  if (folder) ensureFolder(folder);
+  const item = {
     id: Date.now().toString(),
     tmdbId,
     mediaType: mediaType || 'movie',
@@ -2167,17 +2240,43 @@ function addFromSearch(tmdbId, title, year, genreIds, overview, mediaType, poste
     poster: posterPath || '',
     origin: origin || '',
     language: '',
+    folder,
+    director: '',
+    cast: '',
+    series: '',
+    runtime: null,
     status: 'watchlist',
     rating: null,
     added: new Date().toISOString()
-  });
+  };
+  movies.push(item);
   save();
+  fillCredits(item);
   renderList('watchlist', m => m.status === 'watchlist');
   markSearchResultAdded(tmdbId, mediaType, title);
   showToast('Added to watchlist');
   } catch (err) {
     showToast('Could not add: ' + (err.message || 'error'));
   }
+}
+
+async function fillCredits(m) {
+  const apiKey = localStorage.getItem('tmdbKey');
+  if (!apiKey || !m.tmdbId) return;
+  try {
+    const endpoint = m.mediaType === 'tv' ? 'tv' : 'movie';
+    const det = await fetch(`https://api.themoviedb.org/3/${endpoint}/${m.tmdbId}?api_key=${apiKey}&append_to_response=credits`).then(r => r.json());
+    if (det.runtime) m.runtime = det.runtime;
+    else if (det.episode_run_time && det.episode_run_time[0]) m.runtime = det.episode_run_time[0];
+    const director = (det.credits?.crew || []).find(c => c.job === 'Director' || c.job === 'Series Director');
+    if (director) m.director = director.name;
+    const created = (det.created_by || [])[0];
+    if (!m.director && created) m.director = created.name;
+    const cast = (det.credits?.cast || []).slice(0, 6).map(c => c.name);
+    if (cast.length) m.cast = cast.join(', ');
+    if (det.belongs_to_collection) m.series = det.belongs_to_collection.name;
+    save();
+  } catch {}
 }
 
 function markSearchResultAdded(tmdbId, mediaType, title) {
@@ -3103,7 +3202,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.47</p>
+    <p class="backup-note app-foot">Film Ledger v7.48</p>
   `;
 }
 
