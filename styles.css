@@ -735,7 +735,7 @@ nav button.active {
 
 .card {
   background: var(--card);
-  border-radius: var(--radius);
+  border-radius: 10px;
   padding: 12px;
   margin-bottom: 8px;
   border: 1px solid var(--border);
@@ -1052,13 +1052,12 @@ button.top-add.on {
 
 .poster-card {
   background: var(--card);
-  border-radius: 18px;
+  border-radius: 10px;
   overflow: hidden;
-  border: 2px solid #3a3328;
+  border: 1px solid var(--border);
   cursor: pointer;
   text-align: center;
   position: relative;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 .poster-card .poster,
 .poster-card .poster-placeholder {
