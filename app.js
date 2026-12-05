@@ -274,22 +274,29 @@ function saveFolders() {
   localStorage.setItem('customFolders', JSON.stringify(customFolders || []));
 }
 
-function folderSidebarHtml(scope) {
+function shortDecade(name) {
+  const m = String(name).match(/(\d{4})s/);
+  if (!m) return name;
+  const y = Number(m[1]);
+  if (y < 1920) return name;
+  return String(y).slice(2) + 's';
+}
+
+function folderBarHtml(scope) {
   const folders = allFolders();
   const active = (watchlistFilters.folder && watchlistFilters.scope === scope) ? watchlistFilters.folder : '';
-  const items = folders.map((f, i) => {
-    const count = movies.filter(m => m.status === scope && m.folder === f).length;
+  const decades = folders.filter(f => /^\d{4}s$/.test(f)).sort();
+  const custom = folders.filter(f => !/^\d{4}s$/.test(f));
+  const btn = f => {
     const on = active === f ? ' on' : '';
     const safe = escapeHtml(f.replace(/'/g, "\\'"));
-    return `<button type="button" class="folder-item${on}" onclick="setFolder('${safe}', '${scope}')">${escapeHtml(f)} <span class="folder-count">${count}</span><span class="folder-move" onclick="event.stopPropagation(); folderMenu('${safe}')">⋯</span></button>`;
-  }).join('');
-  return `<aside class="folder-side">
-    <div class="folder-head">Folders <span class="folder-move" onclick="reorderFolders()">⋯</span></div>
-    <button type="button" class="folder-item${active === '' ? ' on' : ''}" onclick="setFolder('', '${scope}')">All</button>
-    ${items}
-    <button type="button" class="folder-add" onclick="createFolder('${scope}')">+ Folder</button>
-    ${scope === 'watchlist' ? watchlistFilterBar() : ''}
-  </aside>`;
+    return `<button type="button" class="decade-chip${on}" onclick="setFolder('${safe}', '${scope}')">${escapeHtml(shortDecade(f))}</button>`;
+  };
+  return `<div class="decade-row">
+    <button type="button" class="decade-chip${active === '' ? ' on' : ''}" onclick="setFolder('', '${scope}')">All</button>
+    ${decades.map(btn).join('')}
+    ${custom.map(btn).join('')}
+  </div>`;
 }
 
 function openMenu(title, items) {
@@ -589,22 +596,21 @@ function renderList(tabId, filter) {
   if (tabId === 'watchlist') {
     const q = (window._watchQuery || '').toLowerCase();
     if (q) list = list.filter(m => (m.title || '').toLowerCase().includes(q));
-    html += `<div class="watch-layout">
-      ${leanOn() ? '' : folderSidebarHtml('watchlist')}
-      <div class="watch-main">
+    html += `<div class="watch-main">
         ${leanOn() ? '' : `<input id="watchQuery" type="text" placeholder="Search watchlist" value="${escapeHtml(window._watchQuery || '')}" oninput="window._watchQuery=this.value; renderList('watchlist', m => m.status === 'watchlist')" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
-        <div class="backup-actions sort-chips" style="margin-bottom:8px;">
+        ${folderBarHtml('watchlist')}
+        <div class="sort-chips">
           <button type="button" class="${watchSort() === 'recent' ? 'on' : ''}" onclick="setWatchSort('recent')">Recent</button>
           <button type="button" class="${watchSort() === 'oldest' ? 'on' : ''}" onclick="setWatchSort('oldest')">Oldest</button>
           <button type="button" class="${watchSort() === 'title' ? 'on' : ''}" onclick="setWatchSort('title')">Title</button>
-          <button type="button" class="${watchSort() === 'year' ? 'on' : ''}" onclick="setWatchSort('year')">Year</button>
+          ${leanOn() ? '' : `<button type="button" class="${watchSort() === 'year' ? 'on' : ''}" onclick="setWatchSort('year')">Year</button>
           <button type="button" class="${watchSort() === 'longest' ? 'on' : ''}" onclick="setWatchSort('longest')">Longest</button>
-          <button type="button" class="${watchSort() === 'shortest' ? 'on' : ''}" onclick="setWatchSort('shortest')">Shortest</button>
+          <button type="button" class="${watchSort() === 'shortest' ? 'on' : ''}" onclick="setWatchSort('shortest')">Shortest</button>`}
         </div>
         ${watchlistFilters.folder ? decadeNarrowHtml() : ''}
         <div id="${tabId}List" class="list-container ${view}">`;
     html += list.length ? list.map(m => renderItem(m, view)).join('') : '<div class="empty">Nothing here yet.</div>';
-    html += `</div></div></div>`;
+    html += `</div></div>`;
     el.innerHTML = html;
     return;
   }
@@ -919,10 +925,10 @@ function renderAllTime() {
       <button type="button" class="genre-chip${sortBy === 'recent' ? ' on' : ''}" onclick="setWatchedSort('recent')">Recent</button>
       <button type="button" class="genre-chip${sortBy === 'oldest' ? ' on' : ''}" onclick="setWatchedSort('oldest')">Oldest</button>
       <button type="button" class="genre-chip${sortBy === 'title' ? ' on' : ''}" onclick="setWatchedSort('title')">Title</button>
-      <button type="button" class="genre-chip${sortBy === 'year' ? ' on' : ''}" onclick="setWatchedSort('year')">Year</button>
+      ${leanOn() ? '' : `<button type="button" class="genre-chip${sortBy === 'year' ? ' on' : ''}" onclick="setWatchedSort('year')">Year</button>
       <button type="button" class="genre-chip${sortBy === 'longest' ? ' on' : ''}" onclick="setWatchedSort('longest')">Longest</button>
       <button type="button" class="genre-chip${sortBy === 'shortest' ? ' on' : ''}" onclick="setWatchedSort('shortest')">Shortest</button>
-      <button type="button" class="genre-chip${sortBy === 'favorites' ? ' on' : ''}" onclick="setWatchedSort('favorites')">Favorites</button>
+      <button type="button" class="genre-chip${sortBy === 'favorites' ? ' on' : ''}" onclick="setWatchedSort('favorites')">Favorites</button>`}
     </div>
   </div><div id="alltimeList" class="list-container ${view}">`;
 
@@ -3238,7 +3244,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.50</p>
+    <p class="backup-note app-foot">Film Ledger v7.51</p>
   `;
 }
 

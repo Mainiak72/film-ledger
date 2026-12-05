@@ -1224,15 +1224,39 @@ button.top-add.on {
 }
 .sort-chips {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 6px;
+  flex-wrap: nowrap;
+  gap: 4px;
   margin: 6px 0 10px;
+  overflow-x: auto;
 }
 .sort-chips button, .sort-chips .genre-chip {
   flex: 1 1 0;
   text-align: center;
-  min-width: 64px;
+  min-width: 0;
+  white-space: nowrap;
+  padding: 6px 2px;
+  font-size: 0.75rem;
+}
+.decade-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 8px;
+  overflow-x: auto;
+}
+.decade-chip {
+  flex: 0 0 auto;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+}
+.decade-chip.on {
+  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 700;
 }
 
 .bullet-actions {
