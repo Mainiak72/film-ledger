@@ -983,6 +983,13 @@ nav button.active {
   flex-wrap: wrap;
   gap: 4px;
 }
+.item-actions button {
+  flex: 1 1 auto;
+  min-width: 64px;
+  text-align: center;
+  font-size: 0.78rem;
+  padding: 7px 6px;
+}
 
 button.top-add {
   border-color: var(--accent);
@@ -1036,6 +1043,12 @@ button.top-add.on {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
+@media (min-width: 800px) {
+  .list-container.large {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
 
 .poster-card {
   background: var(--card);
@@ -1050,15 +1063,17 @@ button.top-add.on {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
-  padding: 0 6px 8px;
+  padding: 4px 6px 8px;
 }
 .poster-actions button {
-  font-size: 0.68rem;
-  padding: 6px 2px;
+  font-size: 0.72rem;
+  padding: 7px 2px;
   border-radius: 6px;
   min-width: 0;
   text-align: center;
-  white-space: nowrap;
+  white-space: normal;
+  line-height: 1.15;
+  overflow: hidden;
 }
 
 .poster-card:hover {
@@ -1106,15 +1121,17 @@ button.top-add.on {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
-  padding: 0 6px 8px;
+  padding: 4px 6px 8px;
 }
 .poster-actions button {
-  font-size: 0.68rem;
-  padding: 6px 2px;
+  font-size: 0.72rem;
+  padding: 7px 2px;
   border-radius: 6px;
   min-width: 0;
   text-align: center;
-  white-space: nowrap;
+  white-space: normal;
+  line-height: 1.15;
+  overflow: hidden;
 }
 
 .poster-rank {
@@ -1230,6 +1247,7 @@ button.top-add.on {
   flex: 1;
   min-width: 0;
   line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 .bullet-rating {
   margin-left: 8px;
@@ -1247,14 +1265,22 @@ button.top-add.on {
 }
 .decade-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
   margin: 0 0 8px;
   max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 4px;
 }
-.tabs, .watch-main {
-  max-width: 100%;
-  min-width: 0;
+.decade-chip {
+  flex: 0 0 auto;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
 }
 .sort-chips button, .sort-chips .genre-chip {
   flex: 1 1 0;
@@ -1278,9 +1304,11 @@ button.top-add.on {
 }
 .decade-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
   margin: 0 0 8px;
+  max-width: 100%;
+  overflow-x: auto;
 }
 .decade-chip {
   flex: 0 0 auto;
@@ -1748,7 +1776,9 @@ nav button.active {
 }
 
 .list-container.large {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .card, .bullet-item, .poster-card, .backup-box {
