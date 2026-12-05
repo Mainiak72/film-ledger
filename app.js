@@ -118,6 +118,7 @@ function libraryButtons(m, rank) {
     + (m.status !== 'watchlist' ? `<button onclick="setStatus('${m.id}', 'watchlist')">Watchlist</button>` : '')
     + (m.status !== 'watching' ? `<button onclick="setStatus('${m.id}', 'watching')">Watching</button>` : '')
     + (m.status === 'watchlist' ? `<button onclick="assignFolder('${m.id}')">Folder</button>` : '')
+    + (m.status === 'watchlist' && watchlistFilters.folder ? `<button onclick="removeFromThisFolder('${m.id}', '${escapeHtml(watchlistFilters.folder)}')">Remove</button>` : '')
     + rate + del;
 }
 function viewToggle(tabId) {
@@ -213,7 +214,7 @@ function renderItem(m, view, rank) {
   const titleHtml = `<span>${rank ? rank + '. ' : ''}${title}</span>`;
   const year = (m.year || '') + languageLabel(m);
   const rating = m.rating != null ? `<span class="rating">${m.rating}%</span>` : '';
-  const folderLabel = m.folder ? `<span class="folder-tag">${escapeHtml(m.folder)}</span>` : '';
+  const folderLabel = m.folders && m.folders.length ? `<span class="folder-tag">${escapeHtml(m.folders.filter(f => !/^\d{4}s$/.test(f)).join(', ') || '')}</span>` : '';
   const posterUrl = m.poster ? `https://image.tmdb.org/t/p/w342${m.poster}` : '';
   const posterImg = posterUrl
     ? `<img src="${posterUrl}" alt="" class="poster">`
@@ -263,7 +264,7 @@ function renderItem(m, view, rank) {
 
 
 function allFolders() {
-  const fromMovies = movies.filter(m => m.folder).map(m => m.folder);
+  const fromMovies = movies.flatMap(m => Array.isArray(m.folders) ? m.folders : (m.folder ? [m.folder] : []));
   const known = [...new Set([...(customFolders || []), ...fromMovies])].filter(Boolean);
   const ordered = (customFolders || []).filter(f => known.includes(f));
   const extra = known.filter(f => !ordered.includes(f));
@@ -283,14 +284,11 @@ function shortDecade(name) {
 }
 
 function folderBarHtml(scope) {
-  movies.filter(m => m.status === scope && m.year && !m.folder).forEach(m => {
-    const folder = decadeFolder(m.year);
-    if (folder) { m.folder = folder; ensureFolder(folder); }
-  });
-  const folders = allFolders();
+  movies.filter(m => m.status === scope && m.year).forEach(m => movieFolders(m));
   const active = (watchlistFilters.folder && watchlistFilters.scope === scope) ? watchlistFilters.folder : '';
-  const decades = folders.filter(f => /^\d{4}s$/.test(f)).sort();
-  const custom = folders.filter(f => !/^\d{4}s$/.test(f));
+  const decades = [];
+  for (let y = 2020; y >= 1890; y -= 10) decades.push(y + 's');
+  const custom = allFolders().filter(f => !/^\d{4}s$/.test(f));
   const btn = f => {
     const on = active === f ? ' on' : '';
     const safe = escapeHtml(f.replace(/'/g, "\\'"));
@@ -388,13 +386,13 @@ function setFolder(name, scope) {
 
 function deleteFolder(name) {
   if (!name) return;
-  const used = movies.some(m => m.folder === name);
-  if (used) { alert('Folder still has movies. Remove them first.'); return; }
   if (!confirm('Delete folder "' + name + '"?')) return;
   pushUndo();
+  movies.forEach(m => { if (Array.isArray(m.folders)) m.folders = m.folders.filter(f => f !== name); if (m.folder === name) m.folder = ''; });
   customFolders = customFolders.filter(f => f !== name);
   saveFolders();
   if (watchlistFilters.folder === name) watchlistFilters.folder = '';
+  save();
   render();
   showToast('Folder deleted. <button onclick="undo()">Undo</button>');
 }
@@ -405,7 +403,10 @@ function renameFolder(name) {
   const clean = next.trim();
   if (!clean || clean === name) return;
   pushUndo();
-  movies.forEach(m => { if (m.folder === name) m.folder = clean; });
+  movies.forEach(m => {
+    if (Array.isArray(m.folders)) m.folders = m.folders.map(f => f === name ? clean : f);
+    if (m.folder === name) m.folder = clean;
+  });
   const idx = customFolders.indexOf(name);
   if (idx >= 0) customFolders[idx] = clean;
   else if (!customFolders.includes(clean)) customFolders.push(clean);
@@ -420,11 +421,15 @@ function assignFolder(id) {
   const m = movies.find(x => x.id === id);
   if (!m) return;
   document.querySelectorAll('.sheet').forEach(el => el.remove());
-  const folders = allFolders();
-  const options = folders.map(f => {
+  const mine = movieFolders(m);
+  const decades = [];
+  for (let y = 2020; y >= 1890; y -= 10) decades.push(y + 's');
+  const custom = allFolders().filter(f => !/^\d{4}s$/.test(f));
+  const all = [...decades, ...custom];
+  const options = all.map(f => {
     const safe = escapeHtml(f.replace(/'/g, "\\'"));
-    const on = m.folder === f ? ' on' : '';
-    return `<button type="button" class="folder-item${on}" onclick="setMovieFolder('${m.id}', '${safe}')">${escapeHtml(f)}</button>`;
+    const on = mine.includes(f) ? ' on' : '';
+    return `<button type="button" class="folder-item${on}" onclick="toggleFolder('${m.id}', '${safe}')">${escapeHtml(shortDecade(f))}${on ? ' ✓' : ''}</button>`;
   }).join('');
   const modal = document.createElement('div');
   modal.className = 'sheet';
@@ -432,7 +437,7 @@ function assignFolder(id) {
   modal.innerHTML = `
     <div style="background:var(--card); border:1px solid #2e2820; border-radius:12px; max-width:360px; width:100%; padding:18px; max-height:80vh; overflow-y:auto;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <h3 style="font-size:1.05rem; color:#d4af37;">Folder</h3>
+        <h3 style="font-size:1.05rem; color:#d4af37;">Folders</h3>
         <button type="button" onclick="this.closest('.sheet').remove()" style="background:none; border:none; color:#a89880; font-size:1.4rem; cursor:pointer;">×</button>
       </div>
       <div class="folder-pick">
@@ -446,14 +451,7 @@ function assignFolder(id) {
 }
 
 function setMovieFolder(id, name) {
-  const m = movies.find(x => x.id === id);
-  if (!m) return;
-  m.folder = name || '';
-  if (name && !customFolders.includes(name)) customFolders.push(name);
-  saveFolders();
-  save();
-  document.querySelectorAll('.sheet').forEach(el => el.remove());
-  render();
+  toggleFolder(id, name);
 }
 
 function createFolderAndAssign(id) {
@@ -466,11 +464,8 @@ function createFolderAndAssign(id) {
 }
 
 function removeFromFolder(id) {
-  const m = movies.find(x => x.id === id);
-  if (!m) return;
-  m.folder = '';
-  save();
-  render();
+  const name = watchlistFilters.folder;
+  if (name) removeFromThisFolder(id, name);
 }
 
 function setSearchSub(which) {
@@ -539,6 +534,43 @@ function decadeFolder(year) {
   return (Math.floor(y / 10) * 10) + 's';
 }
 
+function movieFolders(m) {
+  if (!Array.isArray(m.folders)) m.folders = m.folder ? [m.folder] : [];
+  const decade = decadeFolder(m.year);
+  if (decade && m.folders.length === 0) m.folders.push(decade);
+  return m.folders;
+}
+
+function inFolder(m, name) {
+  return movieFolders(m).includes(name);
+}
+
+function toggleFolder(id, name) {
+  const m = movies.find(x => x.id === id);
+  if (!m || !name) return;
+  const list = movieFolders(m);
+  const i = list.indexOf(name);
+  if (i >= 0) list.splice(i, 1);
+  else list.push(name);
+  m.folder = list[0] || '';
+  if (name && !customFolders.includes(name)) customFolders.push(name);
+  saveFolders();
+  save();
+  assignFolder(id);
+  render();
+}
+
+function removeFromThisFolder(id, name) {
+  const m = movies.find(x => x.id === id);
+  if (!m || !name) return;
+  const list = movieFolders(m);
+  m.folders = list.filter(f => f !== name);
+  m.folder = m.folders[0] || '';
+  save();
+  render();
+  showToast('Removed from folder');
+}
+
 function ensureFolder(name) {
   if (!name) return;
   if (!customFolders.includes(name)) {
@@ -552,6 +584,7 @@ function watchSort() {
 
 function setWatchSort(mode) {
   localStorage.setItem('watchSort', mode);
+  if (mode === 'longest' || mode === 'shortest') backfillRuntime();
   renderList('watchlist', m => m.status === 'watchlist');
 }
 
@@ -561,9 +594,28 @@ function watchedSort() {
 
 function setWatchedSort(mode) {
   localStorage.setItem('watchedSort', mode);
+  if (mode === 'longest' || mode === 'shortest') backfillRuntime();
   renderAllTime();
 }
 
+async function backfillRuntime() {
+  const apiKey = localStorage.getItem('tmdbKey');
+  if (!apiKey) { showToast('Need a TMDB key for runtime'); return; }
+  const missing = movies.filter(m => !m.runtime && m.tmdbId);
+  if (!missing.length) return;
+  showToast('Loading runtimes…');
+  for (const m of missing.slice(0, 40)) {
+    try {
+      const endpoint = m.mediaType === 'tv' ? 'tv' : 'movie';
+      const det = await fetch(`https://api.themoviedb.org/3/${endpoint}/${m.tmdbId}?api_key=${apiKey}`).then(r => r.json());
+      if (det.runtime) m.runtime = det.runtime;
+      else if (det.episode_run_time && det.episode_run_time[0]) m.runtime = det.episode_run_time[0];
+    } catch {}
+  }
+  save();
+  render();
+  showToast('Runtimes loaded');
+}
 function sortByMode(list, mode) {
   const stamp = m => Date.parse(m.added || '') || m.addedAt || 0;
   const copy = [...list];
@@ -588,7 +640,7 @@ function renderList(tabId, filter) {
   else list = list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
   if (tabId === 'watchlist') {
     if (watchlistFilters.genres.length) list = list.filter(m => watchlistFilters.genres.every(g => (m.genre || '').split(',').map(x => x.trim()).includes(g)));
-    if (watchlistFilters.folder) list = list.filter(m => (m.folder || '') === watchlistFilters.folder);
+    if (watchlistFilters.folder) list = list.filter(m => inFolder(m, watchlistFilters.folder));
     if (watchlistFilters.folder && watchlistFilters.narrow) {
       const n = watchlistFilters.narrow.toLowerCase();
       list = list.filter(m => [m.title, m.genre, m.director, m.cast, m.series].filter(Boolean).join(' ').toLowerCase().includes(n));
@@ -634,8 +686,8 @@ let watchlistFilters = { genres: [], folder: '', narrow: '', narrowGenre: '' };
 let customFolders = JSON.parse(localStorage.getItem('customFolders') || '[]');
 
 function decadeNarrowHtml() {
-  const inFolder = movies.filter(m => m.status === 'watchlist' && m.folder === watchlistFilters.folder);
-  const genres = [...new Set(inFolder.flatMap(m => (m.genre || '').split(',').map(g => g.trim()).filter(Boolean)))].sort();
+  const inFolderList = movies.filter(m => m.status === 'watchlist' && inFolder(m, watchlistFilters.folder));
+  const genres = [...new Set(inFolderList.flatMap(m => (m.genre || '').split(',').map(g => g.trim()).filter(Boolean)))].sort();
   return `<div class="narrow-row">
     <input type="text" placeholder="Genre, actor, series, director" value="${escapeHtml(watchlistFilters.narrow || '')}" oninput="watchlistFilters.narrow=this.value; renderList('watchlist', m => m.status === 'watchlist')" style="width:100%; margin-bottom:6px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:8px; border-radius:8px;">
     <div class="sort-chips">${genres.map(g => `<button type="button" class="genre-chip${watchlistFilters.narrowGenre === g ? ' on' : ''}" onclick="watchlistFilters.narrowGenre = watchlistFilters.narrowGenre === '${escapeHtml(g)}' ? '' : '${escapeHtml(g)}'; renderList('watchlist', m => m.status === 'watchlist')">${escapeHtml(g)}</button>`).join('')}</div>
@@ -2249,7 +2301,8 @@ function addFromSearch(tmdbId, title, year, genreIds, overview, mediaType, poste
     poster: posterPath || '',
     origin: origin || '',
     language: '',
-    folder,
+    folder: decadeFolder(year) || '',
+    folders: decadeFolder(year) ? [decadeFolder(year)] : [],
     director: '',
     cast: '',
     series: '',
@@ -3248,7 +3301,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.54</p>
+    <p class="backup-note app-foot">Film Ledger v7.55</p>
   `;
 }
 
