@@ -3293,7 +3293,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.66</p>
+    <p class="backup-note app-foot">Film Ledger v7.67</p>
   `;
 }
 
@@ -3364,11 +3364,20 @@ async function loadFriends() {
   const people = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=in.(' + ids.join(',') + ')&select=id,username', { headers: sbHeaders(true) });
   const list = people.ok ? await people.json() : [];
   box.innerHTML = list.map(p => `
-    <div class="backup-box">
+    <div class="backup-box" style="display:flex; justify-content:space-between; align-items:center;">
       <div class="stat-label">${escapeHtml(p.username || 'Friend')}</div>
-      <button type="button" onclick="showFriendMovies('${p.id}', '${jsArg(p.username || 'Friend')}')">See movies</button>
-      <div id="friend-${p.id}"></div>
+      <button type="button" onclick="removeFriend('${p.id}')">Remove</button>
     </div>`).join('');
+}
+
+async function removeFriend(id) {
+  const session = await ensureSession();
+  if (!session?.user?.id) return;
+  await fetch(SUPABASE_URL + '/rest/v1/friendships?or=(and(requester.eq.' + session.user.id + ',addressee.eq.' + id + '),and(requester.eq.' + id + ',addressee.eq.' + session.user.id + '))', {
+    method: 'DELETE',
+    headers: sbHeaders(true)
+  });
+  loadFriends();
 }
 
 async function showFriendMovies(id, name) {
