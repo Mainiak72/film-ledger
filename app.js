@@ -1,5 +1,5 @@
 let movies = JSON.parse(localStorage.getItem('movies') || '[]');
-let currentMode = 'movie'; // 'movie' or 'tv'
+let currentMode = localStorage.getItem('currentMode') || 'movie'; // 'movie' or 'tv'
 let suggestTimer = null;
 
 function languageCode(details) {
@@ -59,12 +59,13 @@ function undo() {
 }
 
 function setMode(mode) {
-  currentMode = mode;
-  document.getElementById('btnMovies').classList.toggle('active', mode === 'movie');
-  document.getElementById('btnTV').classList.toggle('active', mode === 'tv');
-  renderList('watchlist', m => m.status === 'watchlist');
-  renderList('watching', m => m.status === 'watching');
-  renderAllTime();
+  currentMode = mode === 'tv' ? 'tv' : 'movie';
+  localStorage.setItem('currentMode', currentMode);
+  document.getElementById('btnMovies').classList.toggle('active', currentMode === 'movie');
+  document.getElementById('btnTV').classList.toggle('active', currentMode === 'tv');
+  render();
+  const q = document.getElementById('searchQuery');
+  if (q && q.value.trim()) searchMovies(1);
 }
 
 function filtered() {
@@ -3301,7 +3302,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.57</p>
+    <p class="backup-note app-foot">Film Ledger v7.58</p>
   `;
 }
 
@@ -3665,6 +3666,8 @@ function startLedger() {
   applyFontPreset();
   applyFont();
   document.body.classList.toggle('lean', leanOn());
+  document.getElementById('btnMovies')?.classList.toggle('active', currentMode === 'movie');
+  document.getElementById('btnTV')?.classList.toggle('active', currentMode === 'tv');
   applyDisplayName();
   sizeTop();
   window.addEventListener('resize', sizeTop);
