@@ -1302,13 +1302,9 @@ button.top-add.on {
   padding: 7px 2px;
   min-width: 0;
 }
-.decade-row {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 6px;
-  margin: 0 0 8px;
+.tabs, .watch-main {
   max-width: 100%;
-  overflow-x: auto;
+  min-width: 0;
 }
 .decade-chip {
   flex: 0 0 auto;

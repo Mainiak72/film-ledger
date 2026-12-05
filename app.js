@@ -118,7 +118,7 @@ function libraryButtons(m, rank) {
     + (m.status !== 'watchlist' ? `<button onclick="setStatus('${m.id}', 'watchlist')">Watchlist</button>` : '')
     + (m.status !== 'watching' ? `<button onclick="setStatus('${m.id}', 'watching')">Watching</button>` : '')
     + (m.status === 'watchlist' ? `<button onclick="assignFolder('${m.id}')">Folder</button>` : '')
-    + (m.status === 'watchlist' && watchlistFilters.folder ? `<button onclick="removeFromThisFolder('${m.id}', ${JSON.stringify(watchlistFilters.folder)})">Remove</button>` : '')
+    + (m.status === 'watchlist' && watchlistFilters.folder ? `<button onclick="removeFromThisFolder('${m.id}', ${escapeHtml(JSON.stringify(watchlistFilters.folder))})">Remove</button>` : '')
     + rate + del;
 }
 function viewToggle(tabId) {
@@ -3301,7 +3301,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.56</p>
+    <p class="backup-note app-foot">Film Ledger v7.57</p>
   `;
 }
 
