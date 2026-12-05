@@ -18,6 +18,8 @@
 html, body {
   height: 100%;
   overflow: hidden;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 body, button, input, select, textarea, .brand-title {
@@ -712,7 +714,13 @@ nav button.active {
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
+.container {
+  flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
+  touch-action: pan-y;
+  max-width: 100%;
+}
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: #3a3328 transparent;
@@ -1239,6 +1247,19 @@ button.top-add.on {
   gap: 4px;
   margin: 6px 0 10px;
   overflow-x: auto;
+  max-width: 100%;
+}
+.decade-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 8px;
+  max-width: 100%;
+}
+.tabs, .watch-main {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
 }
 .sort-chips button, .sort-chips .genre-chip {
   flex: 1 1 0;
