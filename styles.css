@@ -1029,19 +1029,32 @@ button.top-add.on {
 
 .list-container.large {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
 .poster-card {
   background: var(--card);
   border-radius: 14px;
-  overflow: hidden;
+  overflow: visible;
   border: 1px solid var(--border);
   cursor: pointer;
   text-align: center;
   position: relative;
-  transition: transform 0.15s, box-shadow 0.15s;
+}
+.poster-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 0 6px 8px;
+}
+.poster-actions button {
+  font-size: 0.68rem;
+  padding: 6px 2px;
+  border-radius: 6px;
+  min-width: 0;
+  text-align: center;
+  white-space: nowrap;
 }
 
 .poster-card:hover {
@@ -1086,20 +1099,18 @@ button.top-add.on {
 }
 
 .poster-actions {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 6px;
-  padding: 0 8px 10px;
-  justify-content: stretch;
-  align-items: stretch;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 0 6px 8px;
 }
 .poster-actions button {
-  flex: 1 1 0;
-  font-size: 0.7rem;
-  padding: 8px 4px;
+  font-size: 0.68rem;
+  padding: 6px 2px;
   border-radius: 6px;
   min-width: 0;
   text-align: center;
+  white-space: nowrap;
 }
 
 .poster-rank {
@@ -1237,12 +1248,23 @@ button.top-add.on {
   padding: 6px 2px;
   font-size: 0.75rem;
 }
+.sort-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+.sort-grid button {
+  text-align: center;
+  font-size: 0.75rem;
+  padding: 7px 2px;
+  min-width: 0;
+}
 .decade-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin: 0 0 8px;
-  overflow-x: auto;
 }
 .decade-chip {
   flex: 0 0 auto;

@@ -283,6 +283,10 @@ function shortDecade(name) {
 }
 
 function folderBarHtml(scope) {
+  movies.filter(m => m.status === scope && m.year && !m.folder).forEach(m => {
+    const folder = decadeFolder(m.year);
+    if (folder) { m.folder = folder; ensureFolder(folder); }
+  });
   const folders = allFolders();
   const active = (watchlistFilters.folder && watchlistFilters.scope === scope) ? watchlistFilters.folder : '';
   const decades = folders.filter(f => /^\d{4}s$/.test(f)).sort();
@@ -296,6 +300,7 @@ function folderBarHtml(scope) {
     <button type="button" class="decade-chip${active === '' ? ' on' : ''}" onclick="setFolder('', '${scope}')">All</button>
     ${decades.map(btn).join('')}
     ${custom.map(btn).join('')}
+    <button type="button" class="decade-chip" onclick="createFolder('${scope}')">+ Folder</button>
   </div>`;
 }
 
@@ -919,16 +924,15 @@ function renderAllTime() {
   let html = tabHead(`<span class="tab-count">${list.length} watched${avg != null ? ' · avg ' + avg + '%' : ''}${favs ? ' · ' + favs + ' favorites' : ''}</span>`, 'alltime');
   html += `<div class="watch-main">
     <input id="watchedQuery" type="text" placeholder="Search watched" value="${escapeHtml(window._watchedQuery || '')}" oninput="window._watchedQuery=this.value; renderAllTime()" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">
-    <div class="sort-chips">
+    <div class="sort-grid">
       <button type="button" class="genre-chip${sortBy === 'best' || sortBy === 'rating' ? ' on' : ''}" onclick="setWatchedSort('best')">Best</button>
       <button type="button" class="genre-chip${sortBy === 'least' ? ' on' : ''}" onclick="setWatchedSort('least')">Least</button>
       <button type="button" class="genre-chip${sortBy === 'recent' ? ' on' : ''}" onclick="setWatchedSort('recent')">Recent</button>
       <button type="button" class="genre-chip${sortBy === 'oldest' ? ' on' : ''}" onclick="setWatchedSort('oldest')">Oldest</button>
       <button type="button" class="genre-chip${sortBy === 'title' ? ' on' : ''}" onclick="setWatchedSort('title')">Title</button>
-      ${leanOn() ? '' : `<button type="button" class="genre-chip${sortBy === 'year' ? ' on' : ''}" onclick="setWatchedSort('year')">Year</button>
+      <button type="button" class="genre-chip${sortBy === 'year' ? ' on' : ''}" onclick="setWatchedSort('year')">Year</button>
       <button type="button" class="genre-chip${sortBy === 'longest' ? ' on' : ''}" onclick="setWatchedSort('longest')">Longest</button>
       <button type="button" class="genre-chip${sortBy === 'shortest' ? ' on' : ''}" onclick="setWatchedSort('shortest')">Shortest</button>
-      <button type="button" class="genre-chip${sortBy === 'favorites' ? ' on' : ''}" onclick="setWatchedSort('favorites')">Favorites</button>`}
     </div>
   </div><div id="alltimeList" class="list-container ${view}">`;
 
@@ -3244,7 +3248,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.51</p>
+    <p class="backup-note app-foot">Film Ledger v7.52</p>
   `;
 }
 
