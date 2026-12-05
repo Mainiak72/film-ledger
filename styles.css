@@ -1052,12 +1052,17 @@ button.top-add.on {
 
 .poster-card {
   background: var(--card);
-  border-radius: 14px;
-  overflow: visible;
-  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  border: 2px solid #3a3328;
   cursor: pointer;
   text-align: center;
   position: relative;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.poster-card .poster,
+.poster-card .poster-placeholder {
+  border-radius: 0;
 }
 .poster-actions {
   display: grid;
@@ -1068,12 +1073,13 @@ button.top-add.on {
 .poster-actions button {
   font-size: 0.72rem;
   padding: 7px 2px;
-  border-radius: 6px;
+  border-radius: 10px;
   min-width: 0;
   text-align: center;
   white-space: normal;
   line-height: 1.15;
   overflow: hidden;
+  border: 1px solid #3a3328;
 }
 
 .poster-card:hover {
@@ -1126,12 +1132,13 @@ button.top-add.on {
 .poster-actions button {
   font-size: 0.72rem;
   padding: 7px 2px;
-  border-radius: 6px;
+  border-radius: 10px;
   min-width: 0;
   text-align: center;
   white-space: normal;
   line-height: 1.15;
   overflow: hidden;
+  border: 1px solid #3a3328;
 }
 
 .poster-rank {
