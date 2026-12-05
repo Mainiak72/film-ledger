@@ -557,7 +557,9 @@ function sortByMode(list, mode) {
   const copy = [...list];
   if (mode === 'title') return copy.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
   if (mode === 'oldest') return copy.sort((a, b) => stamp(a) - stamp(b));
-  if (mode === 'runtime') return copy.sort((a, b) => (b.runtime || 0) - (a.runtime || 0));
+  if (mode === 'longest') return copy.sort((a, b) => (b.runtime || 0) - (a.runtime || 0));
+  if (mode === 'shortest') return copy.sort((a, b) => (a.runtime || 9999) - (b.runtime || 9999));
+  if (mode === 'year') return copy.sort((a, b) => (b.year || 0) - (a.year || 0));
   if (mode === 'least') return copy.sort((a, b) => (a.rating ?? 101) - (b.rating ?? 101));
   if (mode === 'best') return copy.sort((a, b) => (b.rating || 0) - (a.rating || 0));
   return copy.sort((a, b) => stamp(b) - stamp(a));
@@ -595,7 +597,9 @@ function renderList(tabId, filter) {
           <button type="button" class="${watchSort() === 'recent' ? 'on' : ''}" onclick="setWatchSort('recent')">Recent</button>
           <button type="button" class="${watchSort() === 'oldest' ? 'on' : ''}" onclick="setWatchSort('oldest')">Oldest</button>
           <button type="button" class="${watchSort() === 'title' ? 'on' : ''}" onclick="setWatchSort('title')">Title</button>
-          <button type="button" class="${watchSort() === 'runtime' ? 'on' : ''}" onclick="setWatchSort('runtime')">Runtime</button>
+          <button type="button" class="${watchSort() === 'year' ? 'on' : ''}" onclick="setWatchSort('year')">Year</button>
+          <button type="button" class="${watchSort() === 'longest' ? 'on' : ''}" onclick="setWatchSort('longest')">Longest</button>
+          <button type="button" class="${watchSort() === 'shortest' ? 'on' : ''}" onclick="setWatchSort('shortest')">Shortest</button>
         </div>
         ${watchlistFilters.folder ? decadeNarrowHtml() : ''}
         <div id="${tabId}List" class="list-container ${view}">`;
@@ -915,7 +919,9 @@ function renderAllTime() {
       <button type="button" class="genre-chip${sortBy === 'recent' ? ' on' : ''}" onclick="setWatchedSort('recent')">Recent</button>
       <button type="button" class="genre-chip${sortBy === 'oldest' ? ' on' : ''}" onclick="setWatchedSort('oldest')">Oldest</button>
       <button type="button" class="genre-chip${sortBy === 'title' ? ' on' : ''}" onclick="setWatchedSort('title')">Title</button>
-      <button type="button" class="genre-chip${sortBy === 'runtime' ? ' on' : ''}" onclick="setWatchedSort('runtime')">Runtime</button>
+      <button type="button" class="genre-chip${sortBy === 'year' ? ' on' : ''}" onclick="setWatchedSort('year')">Year</button>
+      <button type="button" class="genre-chip${sortBy === 'longest' ? ' on' : ''}" onclick="setWatchedSort('longest')">Longest</button>
+      <button type="button" class="genre-chip${sortBy === 'shortest' ? ' on' : ''}" onclick="setWatchedSort('shortest')">Shortest</button>
       <button type="button" class="genre-chip${sortBy === 'favorites' ? ' on' : ''}" onclick="setWatchedSort('favorites')">Favorites</button>
     </div>
   </div><div id="alltimeList" class="list-container ${view}">`;
@@ -1068,7 +1074,12 @@ function renderWorst10() {
   const view = getViewMode('worst');
   let html = tabHead('<h3>Worst 10</h3>', 'worst');
   if (!sorted.length) html += '<div class="empty">Rate some first.</div>';
-  else if (view === 'large') html += `<div class="list-container large">` + sorted.map((m, i) => renderItem(m, 'large', i + 1)).join('') + '</div>';
+  else if (view === 'large') {
+    const first = sorted[0];
+    const rest = sorted.slice(1);
+    html += `<div class="top10-pedestal">${renderItem(first, 'large', 1)}</div>`;
+    if (rest.length) html += `<div class="list-container large" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2)).join('') + '</div>';
+  }
   else if (view === 'bullet') html += sorted.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
   else html += sorted.map((m, i) => renderItem(m, 'medium', i + 1)).join('');
   el.innerHTML = html;
@@ -2468,18 +2479,68 @@ function renderStats() {
   loadFavoritePeople(rated);
 }
 
+function favOverrides() {
+  return JSON.parse(localStorage.getItem('favOverrides') || '{}');
+}
+
+function setFavOverride(key) {
+  const cur = favOverrides()[key] || '';
+  const next = prompt('Set your favorite ' + key + ':', cur);
+  if (next == null) return;
+  const all = favOverrides();
+  all[key] = next.trim();
+  localStorage.setItem('favOverrides', JSON.stringify(all));
+  window._favPeople = null;
+  renderStats();
+}
+
+function favLine(label, key, item) {
+  const override = favOverrides()[key];
+  const name = override || (item && item.name) || '';
+  const extra = !override && item ? ` <span style="color:#d4af37;">${item.avg}%</span> <span class="meta">· ${item.n}</span>` : '';
+  return `<div style="margin-bottom:10px;">
+    <div class="stat-label" style="margin-bottom:4px;">${label}</div>
+    <div style="display:flex; align-items:center; gap:8px;">
+      <div style="font-weight:600; flex:1;">${name ? escapeHtml(name) + extra : '<span class="meta">None yet</span>'}</div>
+      <button type="button" onclick="setFavOverride('${key}')">${name ? 'Edit' : 'Set'}</button>
+    </div>
+  </div>`;
+}
 function loadFavoritePeople(rated) {
   const el = document.getElementById('favPeople');
   const apiKey = localStorage.getItem('tmdbKey');
   if (!el) return;
-  if (!apiKey) { el.innerHTML = '<div class="meta">Add a TMDB key in Settings to see favorite director, actor, and studio.</div>'; return; }
   const pool = rated
     .filter(m => m.tmdbId && (m.favorite || m.rating >= 70))
     .sort((a, b) => (b.rating || 0) - (a.rating || 0))
     .slice(0, 12);
-  if (!pool.length) { el.innerHTML = ''; return; }
-  const key = pool.map(m => m.tmdbId + ':' + m.rating).join(',');
-  if (window._favPeople && window._favPeople.key === key) { el.innerHTML = window._favPeople.html; return; }
+  const dirs = {}, actors = {}, studios = {}, genres = {}, decades = {};
+  const bump = (bag, name, rating) => {
+    if (!name) return;
+    if (!bag[name]) bag[name] = { sum: 0, n: 0 };
+    bag[name].sum += rating;
+    bag[name].n += 1;
+  };
+  pool.forEach(m => {
+    const rating = m.rating || 0;
+    bump(dirs, m.director, rating);
+    (m.cast || '').split(',').slice(0, 2).forEach(c => bump(actors, c.trim(), rating));
+    (m.genre || '').split(',').forEach(g => bump(genres, g.trim(), rating));
+    if (m.year) bump(decades, Math.floor(m.year / 10) * 10 + 's', rating);
+  });
+  const best = bag => Object.entries(bag).map(([name, v]) => ({ name, avg: Math.round(v.sum / v.n), n: v.n })).sort((a, b) => b.avg - a.avg || b.n - a.n)[0];
+  const paint = () => {
+    const html = `<div style="margin-top:8px;">
+      ${favLine('Favorite Director', 'director', best(dirs))}
+      ${favLine('Favorite Actor', 'actor', best(actors))}
+      ${favLine('Favorite Studio', 'studio', best(studios))}
+      ${favLine('Favorite Genre', 'genre', best(genres))}
+      ${favLine('Favorite Decade', 'decade', best(decades))}
+    </div>`;
+    if (document.getElementById('favPeople')) document.getElementById('favPeople').innerHTML = html;
+  };
+  paint();
+  if (!apiKey || !pool.length) return;
   Promise.all(pool.map(m => {
     const endpoint = m.mediaType === 'tv' ? 'tv' : 'movie';
     return fetch(`https://api.themoviedb.org/3/${endpoint}/${m.tmdbId}?api_key=${apiKey}&append_to_response=credits`)
@@ -2487,27 +2548,14 @@ function loadFavoritePeople(rated) {
       .then(d => ({ m, d }))
       .catch(() => null);
   })).then(rows => {
-    const dirs = {}, actors = {}, studios = {};
-    const bump = (bag, name, rating) => {
-      if (!name) return;
-      if (!bag[name]) bag[name] = { sum: 0, n: 0 };
-      bag[name].sum += rating;
-      bag[name].n += 1;
-    };
     rows.filter(Boolean).forEach(({ m, d }) => {
       const rating = m.rating || 0;
-      const crew = d.credits?.crew || [];
-      const cast = d.credits?.cast || [];
-      const director = crew.find(c => c.job === 'Director');
-      bump(dirs, director?.name, rating);
-      cast.slice(0, 3).forEach(c => bump(actors, c.name, rating));
+      const director = (d.credits?.crew || []).find(c => c.job === 'Director');
+      bump(dirs, director?.name || m.director, rating);
+      (d.credits?.cast || []).slice(0, 3).forEach(c => bump(actors, c.name, rating));
       (d.production_companies || []).slice(0, 2).forEach(c => bump(studios, c.name, rating));
     });
-    const best = bag => Object.entries(bag).map(([name, v]) => ({ name, avg: Math.round(v.sum / v.n), n: v.n })).sort((a, b) => b.avg - a.avg || b.n - a.n)[0];
-    const line = (label, item) => item ? `<div style="margin-bottom:10px;"><div class="stat-label" style="margin-bottom:4px;">${label}</div><div style="font-weight:600;">${escapeHtml(item.name)} <span style="color:#d4af37;">${item.avg}%</span> <span class="meta">· ${item.n} film${item.n === 1 ? '' : 's'}</span></div></div>` : '';
-    const html = `<div style="margin-top:8px;">${line('Favorite Director', best(dirs))}${line('Favorite Actor', best(actors))}${line('Favorite Studio', best(studios))}</div>`;
-    window._favPeople = { key, html };
-    if (document.getElementById('favPeople')) document.getElementById('favPeople').innerHTML = html;
+    paint();
   });
 }
 
@@ -3190,7 +3238,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.49</p>
+    <p class="backup-note app-foot">Film Ledger v7.50</p>
   `;
 }
 

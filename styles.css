@@ -1225,8 +1225,14 @@ button.top-add.on {
 .sort-chips {
   display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
   gap: 6px;
   margin: 6px 0 10px;
+}
+.sort-chips button, .sort-chips .genre-chip {
+  flex: 1 1 0;
+  text-align: center;
+  min-width: 64px;
 }
 
 .bullet-actions {
