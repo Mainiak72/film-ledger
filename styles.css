@@ -714,13 +714,9 @@ nav button.active {
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
-.container {
-  flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  touch-action: pan-y;
-  max-width: 100%;
-}
+  -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: #3a3328 transparent;
@@ -1259,7 +1255,6 @@ button.top-add.on {
 .tabs, .watch-main {
   max-width: 100%;
   min-width: 0;
-  overflow-x: hidden;
 }
 .sort-chips button, .sort-chips .genre-chip {
   flex: 1 1 0;
