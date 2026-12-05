@@ -1064,21 +1064,25 @@ button.top-add.on {
   border-radius: 0;
 }
 .poster-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 4px 6px 8px;
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: space-evenly;
+  align-items: center;
+  gap: 0;
+  padding: 6px 4px 10px;
 }
 .poster-actions button {
-  font-size: 0.72rem;
-  padding: 7px 2px;
-  border-radius: 10px;
+  flex: 1 1 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  color: var(--text);
+  font-size: 0.75rem;
+  padding: 4px 2px;
   min-width: 0;
   text-align: center;
-  white-space: normal;
-  line-height: 1.15;
-  overflow: hidden;
-  border: 1px solid #3a3328;
+  white-space: nowrap;
+  line-height: 1;
 }
 
 .poster-card:hover {
@@ -1123,21 +1127,25 @@ button.top-add.on {
 }
 
 .poster-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 4px 6px 8px;
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: space-evenly;
+  align-items: center;
+  gap: 0;
+  padding: 6px 4px 10px;
 }
 .poster-actions button {
-  font-size: 0.72rem;
-  padding: 7px 2px;
-  border-radius: 10px;
+  flex: 1 1 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  color: var(--text);
+  font-size: 0.75rem;
+  padding: 4px 2px;
   min-width: 0;
   text-align: center;
-  white-space: normal;
-  line-height: 1.15;
-  overflow: hidden;
-  border: 1px solid #3a3328;
+  white-space: nowrap;
+  line-height: 1;
 }
 
 .poster-rank {
@@ -1789,7 +1797,7 @@ img, .poster {
 
 .backup-box {
   margin-bottom: 8px;
-  padding: 10px;
+  padding: 8px 10px;
 }
 
 .set-grid {
@@ -1839,8 +1847,19 @@ body, .sticky-top, .container, .tab-head, .tab-tools, .tab-tools-row,
   padding-bottom: calc(20px + env(safe-area-inset-bottom));
 }
 
-body.lean #genreChips,
-body.lean .lean-extra { display: none; }
+body.lean .sort-chips,
+body.lean .sort-grid {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+body.lean .sort-chips button,
+body.lean .sort-grid button {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  text-align: center;
+}
 
 body.font-medium { font-size: 18px; }
 body.font-medium nav button,

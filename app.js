@@ -1164,20 +1164,8 @@ function renderDecades() {
   });
   let html = tabHead('<h3>Top by Decade</h3>', 'decades');
   Object.keys(decades).sort((a, b) => b - a).forEach(dec => {
-    const narrow = (window._decadeNarrow || {})[dec] || { q: '', genre: '' };
-    let pool = decades[dec];
-    if (narrow.genre) pool = pool.filter(m => (m.genre || '').toLowerCase().includes(narrow.genre.toLowerCase()));
-    if (narrow.q) {
-      const q = narrow.q.toLowerCase();
-      pool = pool.filter(m => [m.title, m.genre, m.director, m.cast, m.series].filter(Boolean).join(' ').toLowerCase().includes(q));
-    }
-    const top = buildTop(pool, 'pinDecade');
-    const genres = [...new Set(decades[dec].flatMap(m => (m.genre || '').split(',').map(g => g.trim()).filter(Boolean)))].sort();
-    html += `<div class="decade-header">${dec}s</div>
-      <div class="narrow-row">
-        <input type="text" placeholder="Actor, series, director" value="${escapeHtml(narrow.q || '')}" oninput="setDecadeNarrow('${dec}', 'q', this.value)" style="width:100%; margin-bottom:6px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:8px; border-radius:8px;">
-        <div class="sort-chips">${genres.map(g => `<button type="button" class="genre-chip${narrow.genre === g ? ' on' : ''}" onclick="setDecadeNarrow('${dec}', 'genre', '${escapeHtml(g)}')">${escapeHtml(g)}</button>`).join('')}</div>
-      </div>`;
+    const top = buildTop(decades[dec], 'pinDecade');
+    html += `<div class="decade-header">${dec}s</div>`;
     if (view === 'large') {
       html += `<div class="list-container large">` + top.map((m, i) => renderItem(m, 'large', i + 1)).join('') + '</div>';
     } else if (view === 'bullet') {
@@ -3238,7 +3226,7 @@ function renderSettings() {
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Library Backup</div>
-      <p class="backup-note">Export saves a JSON file of your whole library — every movie and show, ratings, watched status, favorites, top 10 pins, notes, and your TMDB key. Import asks: merge keeps yours and adds new, or replace everything.</p>
+      <p class="backup-note">Saves a JSON file of your whole library. That includes every movie and show, ratings, watched status, favorites, top 10 pins, notes, folders, and your TMDB key. It also saves each tab’s view preset on its own, so Watchlist can stay on posters while Watched stays on the list. Import asks: merge keeps yours and adds new, or replace everything.</p>
       <div class="backup-actions">
         <button type="button" onclick="exportData()">Export</button>
         <label class="import-label">Import<input type="file" accept="application/json,.json,text/json" onchange="importData(event)"></label>
@@ -3246,7 +3234,7 @@ function renderSettings() {
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Reminders</div>
-      <p class="backup-note">Optional. A daily nudge to watch something, after dinner by default. Fires when the app is open, and as a notification if you allow it. Full background reminders come with the App Store version.</p>
+      <p class="backup-note">Optional. A daily nudge after dinner to watch something. It fires when the app is open. Allow notifications if you want a ping. Full background reminders come with the App Store version.</p>
       <button type="button" class="tab-toggle${randomRemindOn() ? ' on' : ''}" onclick="toggleRandomRemind()">${randomRemindOn() ? 'Daily reminder on' : 'Daily reminder off'}</button>
       <label class="meta" style="display:block; margin:10px 0;">Default time
         <input type="time" value="${String(reminderHour()).padStart(2,'0')}:00" onchange="setReminderHour(this.value.slice(0,2)); renderSettings();" style="margin-left:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:6px; border-radius:8px;">
@@ -3275,7 +3263,7 @@ function renderSettings() {
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Lean</div>
-      <p class="backup-note">Lean hides genre chips, folders, extra sorts, list search, and the look settings. Full shows all of it.</p>
+      <p class="backup-note">Lean puts the sort chips on one line and hides genre chips, folders, extra sorts, list search, and the look settings. Full shows all of it.</p>
       <div class="backup-actions">
         <button type="button" class="${leanOn() ? 'on' : ''}" onclick="setLean(true)">Lean</button>
         <button type="button" class="${leanOn() ? '' : 'on'}" onclick="setLean(false)">Full</button>
@@ -3303,7 +3291,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.63</p>
+    <p class="backup-note app-foot">Film Ledger v7.64</p>
   `;
 }
 
