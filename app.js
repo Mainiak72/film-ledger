@@ -656,7 +656,7 @@ function renderList(tabId, filter) {
     if (q) list = list.filter(m => (m.title || '').toLowerCase().includes(q));
     html += `<div class="watch-main">
         ${leanOn() ? '' : `<input id="watchQuery" type="text" placeholder="Search watchlist" value="${escapeHtml(window._watchQuery || '')}" oninput="window._watchQuery=this.value; renderList('watchlist', m => m.status === 'watchlist')" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
-        ${folderBarHtml('watchlist')}
+        ${leanOn() ? '' : folderBarHtml('watchlist')}
         <div class="sort-chips">
           <button type="button" class="${watchSort() === 'recent' ? 'on' : ''}" onclick="setWatchSort('recent')">Recent</button>
           <button type="button" class="${watchSort() === 'oldest' ? 'on' : ''}" onclick="setWatchSort('oldest')">Oldest</button>
@@ -665,7 +665,7 @@ function renderList(tabId, filter) {
           <button type="button" class="${watchSort() === 'longest' ? 'on' : ''}" onclick="setWatchSort('longest')">Longest</button>
           <button type="button" class="${watchSort() === 'shortest' ? 'on' : ''}" onclick="setWatchSort('shortest')">Shortest</button>`}
         </div>
-        ${watchlistFilters.folder ? decadeNarrowHtml() : ''}
+        ${!leanOn() && watchlistFilters.folder ? decadeNarrowHtml() : ''}
         <div id="${tabId}List" class="list-container ${view}">`;
     html += list.length ? list.map(m => renderItem(m, view)).join('') : '<div class="empty">Nothing here yet.</div>';
     html += `</div></div>`;
@@ -976,16 +976,16 @@ function renderAllTime() {
 
   let html = tabHead(`<span class="tab-count">${list.length} watched${avg != null ? ' · avg ' + avg + '%' : ''}${favs ? ' · ' + favs + ' favorites' : ''}</span>`, 'alltime');
   html += `<div class="watch-main">
-    <input id="watchedQuery" type="text" placeholder="Search watched" value="${escapeHtml(window._watchedQuery || '')}" oninput="window._watchedQuery=this.value; renderAllTime()" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">
+    ${leanOn() ? '' : `<input id="watchedQuery" type="text" placeholder="Search watched" value="${escapeHtml(window._watchedQuery || '')}" oninput="window._watchedQuery=this.value; renderAllTime()" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
     <div class="sort-grid">
       <button type="button" class="genre-chip${sortBy === 'best' || sortBy === 'rating' ? ' on' : ''}" onclick="setWatchedSort('best')">Best</button>
       <button type="button" class="genre-chip${sortBy === 'least' ? ' on' : ''}" onclick="setWatchedSort('least')">Least</button>
       <button type="button" class="genre-chip${sortBy === 'recent' ? ' on' : ''}" onclick="setWatchedSort('recent')">Recent</button>
       <button type="button" class="genre-chip${sortBy === 'oldest' ? ' on' : ''}" onclick="setWatchedSort('oldest')">Oldest</button>
       <button type="button" class="genre-chip${sortBy === 'title' ? ' on' : ''}" onclick="setWatchedSort('title')">Title</button>
-      <button type="button" class="genre-chip${sortBy === 'year' ? ' on' : ''}" onclick="setWatchedSort('year')">Year</button>
+      ${leanOn() ? '' : `<button type="button" class="genre-chip${sortBy === 'year' ? ' on' : ''}" onclick="setWatchedSort('year')">Year</button>
       <button type="button" class="genre-chip${sortBy === 'longest' ? ' on' : ''}" onclick="setWatchedSort('longest')">Longest</button>
-      <button type="button" class="genre-chip${sortBy === 'shortest' ? ' on' : ''}" onclick="setWatchedSort('shortest')">Shortest</button>
+      <button type="button" class="genre-chip${sortBy === 'shortest' ? ' on' : ''}" onclick="setWatchedSort('shortest')">Shortest</button>`}
     </div>
   </div><div id="alltimeList" class="list-container ${view}">`;
 
@@ -3274,7 +3274,7 @@ function renderSettings() {
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Lean</div>
-      <p class="backup-note">Hides genres, folders, extra search, and the look settings.</p>
+      <p class="backup-note">Lean hides genre chips, folders, extra sorts, list search, and the look settings. Full shows all of it.</p>
       <div class="backup-actions">
         <button type="button" class="${leanOn() ? 'on' : ''}" onclick="setLean(true)">Lean</button>
         <button type="button" class="${leanOn() ? '' : 'on'}" onclick="setLean(false)">Full</button>
@@ -3302,7 +3302,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.60</p>
+    <p class="backup-note app-foot">Film Ledger v7.61</p>
   `;
 }
 
