@@ -1077,12 +1077,14 @@ button.top-add.on {
   border: none;
   border-radius: 0;
   color: var(--text);
-  font-size: 0.75rem;
-  padding: 4px 2px;
+  font-size: 0.72rem;
+  padding: 4px 1px;
   min-width: 0;
   text-align: center;
   white-space: nowrap;
   line-height: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .poster-card:hover {
@@ -1140,12 +1142,14 @@ button.top-add.on {
   border: none;
   border-radius: 0;
   color: var(--text);
-  font-size: 0.75rem;
-  padding: 4px 2px;
+  font-size: 0.72rem;
+  padding: 4px 1px;
   min-width: 0;
   text-align: center;
   white-space: nowrap;
   line-height: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .poster-rank {
@@ -1847,6 +1851,8 @@ body, .sticky-top, .container, .tab-head, .tab-tools, .tab-tools-row,
   padding-bottom: calc(20px + env(safe-area-inset-bottom));
 }
 
+body.lean #genreChips,
+body.lean .lean-extra { display: none; }
 body.lean .sort-chips,
 body.lean .sort-grid {
   display: flex;
