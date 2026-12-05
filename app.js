@@ -2759,12 +2759,12 @@ function saveReminders(list) {
   localStorage.setItem('reminders', JSON.stringify(list));
 }
 
-function reminderHour() {
-  return Number(localStorage.getItem('remindHour') || 20);
+function reminderTime() {
+  return localStorage.getItem('remindTime') || '20:00';
 }
 
-function setReminderHour(value) {
-  localStorage.setItem('remindHour', String(value));
+function setReminderTime(value) {
+  if (/^\d{2}:\d{2}$/.test(value)) localStorage.setItem('remindTime', value);
 }
 
 function randomRemindOn() {
@@ -2785,7 +2785,7 @@ function askNotify() {
 function remindMovie(id) {
   const m = movies.find(x => x.id === id);
   if (!m) return;
-  const time = prompt('Time to remind you (HH:MM), or leave blank for ' + String(reminderHour()).padStart(2, '0') + ':00');
+  const time = prompt('Time to remind you (HH:MM), or leave blank for ' + reminderTime());
   if (time === null) return;
   const at = nextRemindTime(time.trim());
   const list = getReminders().filter(r => r.movieId !== id);
@@ -2798,7 +2798,7 @@ function remindMovie(id) {
 
 function nextRemindTime(hhmm) {
   const now = new Date();
-  const [h, min] = (hhmm && /^\d{1,2}:\d{2}$/.test(hhmm) ? hhmm : String(reminderHour()).padStart(2, '0') + ':00').split(':').map(Number);
+  const [h, min] = (hhmm && /^\d{1,2}:\d{2}$/.test(hhmm) ? hhmm : reminderTime()).split(':').map(Number);
   const when = new Date(now);
   when.setHours(h, min || 0, 0, 0);
   if (when <= now) when.setDate(when.getDate() + 1);
@@ -2816,7 +2816,9 @@ function checkReminders() {
   const due = list.filter(r => r.at <= now);
   if (randomRemindOn()) {
     const last = Number(localStorage.getItem('lastRandomRemind') || 0);
-    const today = new Date(); today.setHours(reminderHour(), 0, 0, 0);
+    const today = new Date();
+    const [h, min] = reminderTime().split(':').map(Number);
+    today.setHours(h, min || 0, 0, 0);
     if (now >= today.getTime() && last < today.getTime()) {
       const pool = movies.filter(m => m.status === 'watchlist');
       if (pool.length) {
@@ -3237,7 +3239,7 @@ function renderSettings() {
       <p class="backup-note">Optional. A daily nudge after dinner to watch something. It fires when the app is open. Allow notifications if you want a ping. Full background reminders come with the App Store version.</p>
       <button type="button" class="tab-toggle${randomRemindOn() ? ' on' : ''}" onclick="toggleRandomRemind()">${randomRemindOn() ? 'Daily reminder on' : 'Daily reminder off'}</button>
       <label class="meta" style="display:block; margin:10px 0;">Default time
-        <input type="time" value="${String(reminderHour()).padStart(2,'0')}:00" onchange="setReminderHour(this.value.slice(0,2)); renderSettings();" style="margin-left:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:6px; border-radius:8px;">
+        <input type="time" value="${reminderTime()}" onchange="setReminderTime(this.value); renderSettings();" style="margin-left:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:6px; border-radius:8px;">
       </label>
       ${getReminders().length ? getReminders().map(r => `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #2a2a2a;"><span>${escapeHtml(r.title)} · ${new Date(r.at).toLocaleString()}</span><button type="button" onclick="removeReminder('${r.id}')">Remove</button></div>`).join('') : '<p class="backup-note">No movie reminders yet. Open a movie and tap Remind me.</p>'}
     </div>
@@ -3291,7 +3293,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.65</p>
+    <p class="backup-note app-foot">Film Ledger v7.66</p>
   `;
 }
 
