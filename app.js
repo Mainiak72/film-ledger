@@ -1302,7 +1302,7 @@ function renderSeasonal(page = 1) {
         const posterPath = m.poster_path || '';
         const existing = movies.find(x => x.tmdbId === m.id && (x.mediaType || 'movie') === endpoint);
         const statusLabel = existing ? `<span style="color:#d4af37; font-size:0.7rem;"> · ${existing.status}</span>` : '';
-        const addBtn = existing ? `<button type="button" class="added-btn" disabled>Added</button>` : `<button type="button" onclick="addFromSearch(${m.id}, '${jsArg(title)}', '${year}', '', '', '${endpoint}', '${posterPath}', 'streaming')">Add</button>`;
+        const addBtn = existing ? `<button type="button" class="added-btn" disabled>Added</button>` : `<button type="button" onclick="confirmAdd('rec-${m.id}-${endpoint}', () => addFromSearch(${m.id}, '${jsArg(title)}', '${year}', '', '', '${endpoint}', '${posterPath}', 'streaming'))">Add</button>`;
         const poster = posterPath ? `<img src="https://image.tmdb.org/t/p/w342${posterPath}" class="poster">` : '<div class="poster poster-placeholder"></div>';
         const small = posterPath ? `<img src="https://image.tmdb.org/t/p/w92${posterPath}" style="width:36px; height:54px; border-radius:4px; object-fit:cover; margin-right:8px;">` : '<div style="width:36px; height:54px; background:#222; border-radius:4px; margin-right:8px;"></div>';
         if (view === 'bullet') return `<div class="bullet-item" onclick="showSearchDetails(${m.id}, '${endpoint}')"><span class="bullet-title">${escapeHtml(title)}${statusLabel}</span><span class="bullet-actions" onclick="event.stopPropagation()">${addBtn}</span></div>`;
@@ -1384,7 +1384,7 @@ function paintRecommendations(el, items, page, seed, seeds, watched, pick, decad
     const small = posterPath ? `<img src="https://image.tmdb.org/t/p/w92${posterPath}" style="width:36px; height:54px; border-radius:4px; object-fit:cover; margin-right:8px;">` : '<div style="width:36px; height:54px; background:#222; border-radius:4px; margin-right:8px;"></div>';
     const addBtn = already
       ? `<button type="button" class="added-btn" disabled>Added</button>`
-      : `<button type="button" onclick="addFromSearch(${m.id}, '${jsArg(title)}', '${year}', '', '', '${m.endpoint}', '${posterPath}', 'streaming')">Add</button>`;
+      : `<button type="button" onclick="confirmAdd('idea-${m.id}-${m.endpoint}', () => addFromSearch(${m.id}, '${jsArg(title)}', '${year}', '', '', '${m.endpoint}', '${posterPath}', 'streaming'))">Add</button>`;
     if (view === 'bullet') return `<div class="bullet-item${halo}" onclick="showSearchDetails(${m.id}, '${m.endpoint}')"><span class="bullet-title">${escapeHtml(title)}</span><span class="bullet-actions" onclick="event.stopPropagation()">${addBtn}</span></div>`;
     if (view === 'large') return `<div class="poster-card${halo}"><div onclick="showSearchDetails(${m.id}, '${m.endpoint}')" style="cursor:pointer;">${poster}<div class="poster-title">${escapeHtml(title)}</div><div class="poster-meta">${year}</div></div><div class="poster-actions">${addBtn}</div></div>`;
     return `<div class="card${halo}" style="display:flex; align-items:center; padding:8px;"><div style="display:flex; align-items:center; cursor:pointer; flex:1;" onclick="showSearchDetails(${m.id}, '${m.endpoint}')">${small}<div style="flex:1;"><div class="title">${escapeHtml(title)}</div><div class="meta">${year}</div></div></div><div onclick="event.stopPropagation()">${addBtn}</div></div>`;
@@ -1990,9 +1990,10 @@ function renderSearchItem(m, idx, endpoint, view) {
   const small = m.poster_path
     ? `<img src="https://image.tmdb.org/t/p/w92${m.poster_path}" style="width:42px; height:63px; border-radius:4px; object-fit:cover; margin-right:8px;">`
     : '<div style="width:42px; height:63px; background:#222; border-radius:4px; margin-right:8px;"></div>';
-  const add = existing
+  const fresh = justAdded && justAdded.key === ('btn:' + idx + ':' + endpoint) && Date.now() - justAdded.at < 10000;
+  const add = existing && !fresh
     ? `<button type="button" class="added-btn" disabled>Added</button>`
-    : `<button type="button" class="add-btn" onclick="event.stopPropagation(); addFromSearchIndex(${idx}, '${endpoint}')">Add</button>`;
+    : `<button type="button" class="add-btn" onclick="event.stopPropagation(); confirmAdd('btn:${idx}:${endpoint}', () => addFromSearchIndex(${idx}, '${endpoint}'))">Add</button>`;
   const details = `<button onclick="showSearchDetails(${m.id}, '${endpoint}')">Details</button>`;
 
   if (view === 'bullet') {
@@ -2358,11 +2359,11 @@ function markSearchResultAdded(tmdbId, mediaType, title) {
     }
     if (!hit) return;
 
-    btn.textContent = 'Added';
-    btn.disabled = true;
-    btn.style.background = '#166534';
-    btn.style.borderColor = '#166534';
-    btn.style.color = '#fff';
+    btn.textContent = 'Add';
+    btn.disabled = false;
+    btn.style.background = '';
+    btn.style.borderColor = '';
+    btn.style.color = '';
 
     const card = btn.closest('.card') || btn.closest('.poster-card');
     if (card) {
@@ -3302,7 +3303,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.62</p>
+    <p class="backup-note app-foot">Film Ledger v7.63</p>
   `;
 }
 
@@ -3539,7 +3540,7 @@ let justAdded = null;
 
 function confirmAdd(key, fn) {
   const now = Date.now();
-  if (justAdded && justAdded.key === key && now - justAdded.at < 10000 && addArm.key === key && now - addArm.at < 3000) {
+  if (justAdded && justAdded.key === key && now - justAdded.at < 10000) {
     const item = movies.find(m => String(m.tmdbId) === String(justAdded.tmdbId) && (m.mediaType || 'movie') === (justAdded.mediaType || 'movie'));
     if (item) {
       movies = movies.filter(m => m.id !== item.id);
@@ -3548,22 +3549,15 @@ function confirmAdd(key, fn) {
       showToast('Removed');
     }
     justAdded = null;
-    addArm = { key: '', at: 0 };
     return;
   }
-  if (addArm.key === key && now - addArm.at < 3000) {
-    addArm = { key: '', at: 0 };
-    const before = movies.length;
-    fn();
-    if (movies.length > before) {
-      const added = movies[movies.length - 1];
-      justAdded = { key, tmdbId: added.tmdbId, mediaType: added.mediaType, at: Date.now() };
-      showToast('Added. Double-tap to undo');
-    }
-    return;
+  const before = movies.length;
+  fn();
+  if (movies.length > before) {
+    const added = movies[movies.length - 1];
+    justAdded = { key, tmdbId: added.tmdbId, mediaType: added.mediaType, at: Date.now() };
+    showToast('Added. Double-tap Add within 10 seconds to undo');
   }
-  addArm = { key, at: now };
-  showToast('Tap again to add');
 }
 
 function toggleSearchResult(idx, media) {
@@ -3586,31 +3580,16 @@ function toggleSearchResult(idx, media) {
 }
 
 let resultTap = { key: '', at: 0 };
-document.addEventListener('click', (e) => {
-  if (e.target.closest('button')) return;
-  const item = e.target.closest('[data-result]');
-  if (!item) return;
-  const idx = Number(item.dataset.result);
-  const media = item.dataset.media || '';
-  const key = idx + ':' + media;
-  const now = Date.now();
-  if (resultTap.key === key && now - resultTap.at < 400) {
-    resultTap = { key: '', at: 0 };
-    toggleSearchResult(idx, media);
-    return;
-  }
-  resultTap = { key, at: now };
-});
 
 const TOUR = [
   ['Movies and TV', 'Two libraries. Movies and TV Shows at the top choose which one you are in.', '', '.mode-switch'],
   ['Three views', 'Bullet(S), list(M), and posters(L). The choice is saved on that tab alone. Watchlist can be posters while Watched stays on the list. Search, Recommended, and Seasonal each keep their own. Movies and TV remember theirs separately.', 'watchlist', '#watchlist .view-toggle, #subnav button[data-tab="watchlist"]'],
-  ['Search', 'Type a title, actor, director, studio etc. Tap twice to add it.', 'search', '#search .search-bar, #subnav button[data-tab="search"]'],
-  ['Undo', 'Within 10 seconds, double-tap that same Movie/Show to take it back.', 'search', '#searchResults, #search .search-bar'],
+  ['Search', 'Type a title, actor, director, studio etc. Tap Add to put it on your list.', 'search', '#search .search-bar, #subnav button[data-tab="search"]'],
+  ['Undo', 'Within 10 seconds, double-tap the Add button to take it back.', 'search', '#searchResults, #search .search-bar'],
   ['Your lists', 'Watchlist, Watching, and Watched are where a title lives. Movies/Shows Movie as you go.', 'watchlist', '#subnav button[data-tab="watchlist"], #subnav button[data-tab="watching"], #subnav button[data-tab="alltime"]'],
   ['Rate', 'Tap Rate on any watchlist/watching title and give it a score. That is what builds your rankings.', 'alltime', '#subnav button[data-tab="alltime"], #alltime'],
   ['Rankings', 'Your scores make three lists. Top 10, the best of each decade, and the Worst 10.', 'you', '#you .search-sub, #subnav button[data-tab="you"]'],
-  ['Ideas', 'Recommended and Seasonal are places to find something new. Two taps add it. Each tab keeps its own view.', 'search', '#search .search-sub'],
+  ['Ideas', 'Recommended and Seasonal are places to find something new. Tap Add to put it on your list. Each tab keeps its own view.', 'search', '#search .search-sub'],
   ['Account', 'Log in if you want this list on another device. Add a friend to see their lists.', 'settings', '#subnav button[data-tab="settings"], #settings .backup-box']
 ];
 
