@@ -3293,7 +3293,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.67</p>
+    <p class="backup-note app-foot">Film Ledger v7.68</p>
   `;
 }
 
@@ -3364,10 +3364,33 @@ async function loadFriends() {
   const people = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=in.(' + ids.join(',') + ')&select=id,username', { headers: sbHeaders(true) });
   const list = people.ok ? await people.json() : [];
   box.innerHTML = list.map(p => `
-    <div class="backup-box" style="display:flex; justify-content:space-between; align-items:center;">
-      <div class="stat-label">${escapeHtml(p.username || 'Friend')}</div>
-      <button type="button" onclick="removeFriend('${p.id}')">Remove</button>
+    <div class="backup-box">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <button type="button" onclick="showFriendProfile('${p.id}')" style="background:none; border:none; color:var(--text); padding:0; font-weight:600;">${escapeHtml(p.username || 'Friend')}</button>
+        <button type="button" onclick="removeFriend('${p.id}')">Remove</button>
+      </div>
+      <div id="friend-${p.id}"></div>
     </div>`).join('');
+}
+
+async function showFriendProfile(id) {
+  const el = document.getElementById('friend-' + id);
+  if (!el) return;
+  if (el.dataset.open === '1') { el.innerHTML = ''; el.dataset.open = ''; return; }
+  el.dataset.open = '1';
+  el.innerHTML = '<p class="backup-note">Loading...</p>';
+  const person = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=eq.' + id + '&select=id,username,created_at', { headers: sbHeaders(true) });
+  const rows = person.ok ? await person.json() : [];
+  const name = rows[0]?.username || 'Friend';
+  const since = rows[0]?.created_at ? new Date(rows[0].created_at).toLocaleDateString() : '';
+  const friends = await fetch(SUPABASE_URL + '/rest/v1/friendships?or=(requester.eq.' + id + ',addressee.eq.' + id + ')&select=id', { headers: sbHeaders(true) });
+  const count = friends.ok ? (await friends.json()).length : null;
+  el.innerHTML = `
+    <div style="margin-top:10px;">
+      <div class="stat-label">${escapeHtml(name)}</div>
+      <p class="backup-note">${count == null ? 'Friend count hidden' : count + ' friend' + (count === 1 ? '' : 's')}</p>
+      ${since ? '<p class="backup-note">Joined ' + since + '</p>' : ''}
+    </div>`;
 }
 
 async function removeFriend(id) {

@@ -59,6 +59,9 @@ create policy "own friendships" on public.friendships
   for all using (auth.uid() = requester or auth.uid() = addressee)
   with check (auth.uid() = requester or auth.uid() = addressee);
 
+create policy "read friend counts" on public.friendships
+  for select using (true);
+
 create policy "read usernames" on public.profiles
   for select using (true);
 
