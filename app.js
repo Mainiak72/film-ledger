@@ -85,6 +85,7 @@ function setViewMode(tabId, mode) {
   const views = JSON.parse(localStorage.getItem('viewModes') || '{}');
   views[tabId] = mode;
   localStorage.setItem('viewModes', JSON.stringify(views));
+  if (accountReady) saveLibrary();
   if (tabId === 'alltime') renderAllTime();
   else if (tabId === 'top10') renderTop10();
   else if (tabId === 'decades') renderDecades();
@@ -1030,22 +1031,6 @@ function renderTop10() {
         <div class="item-actions" onclick="event.stopPropagation()" style="margin:0;">${libraryButtons(m, i + 1)}</div>
       </div>
     `).join('');
-  }
-  const worst = filtered()
-    .filter(m => m.rating != null && m.status === 'watched' && !allTime.some(t => t.id === m.id))
-    .sort((a, b) => a.rating - b.rating)[0];
-  if (worst) {
-    html += `<div class="worst-title">Absolute Worst Movie Ever</div>
-    <div class="top10-row least-mark">
-      <div class="rank-num">11</div>
-      <div class="least-tag">Worst</div>
-      ${worst.poster ? `<img src="https://image.tmdb.org/t/p/w92${worst.poster}" style="width:36px; height:54px; border-radius:4px; object-fit:cover;">` : '<div style="width:36px; height:54px; background:#222; border-radius:4px;"></div>'}
-      <div style="flex:1; cursor:pointer;" onclick="showDetails('${worst.id}')">
-        <div class="title">${escapeHtml(worst.title)}</div>
-        <div class="meta">${(worst.year || '') + languageLabel(worst)}</div>
-      </div>
-      <span class="rating">${worst.rating}%</span>
-    </div>`;
   }
   el.innerHTML = html;
 }
@@ -2073,6 +2058,7 @@ function libraryPayload() {
     },
     movies,
     folders: customFolders,
+    views: JSON.parse(localStorage.getItem('viewModes') || '{}'),
     tmdbKey: localStorage.getItem('tmdbKey') || '',
     exportedAt: new Date().toISOString()
   };
@@ -2147,12 +2133,14 @@ function importData(event) {
           if (!have.has(key)) { movies.push(m); have.add(key); added++; }
         });
         if (parsed && parsed.tmdbKey && !localStorage.getItem('tmdbKey')) localStorage.setItem('tmdbKey', parsed.tmdbKey);
+        if (parsed && parsed.views) localStorage.setItem('viewModes', JSON.stringify(parsed.views));
         save();
         render();
         showToast('Merged ' + added + ' new items. <button onclick="undo()">Undo</button>');
       } else {
         movies = list;
         if (parsed && parsed.tmdbKey) localStorage.setItem('tmdbKey', parsed.tmdbKey);
+        if (parsed && parsed.views) localStorage.setItem('viewModes', JSON.stringify(parsed.views));
         save();
         render();
         showToast('Replaced with ' + movies.length + ' items. <button onclick="undo()">Undo</button>');
@@ -3202,7 +3190,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.48</p>
+    <p class="backup-note app-foot">Film Ledger v7.49</p>
   `;
 }
 
@@ -3311,6 +3299,7 @@ async function pullMovies() {
           movies = data.movies;
           localStorage.setItem('movies', JSON.stringify(movies));
           if (Array.isArray(data.folders)) { customFolders = data.folders; localStorage.setItem('customFolders', JSON.stringify(customFolders)); }
+          if (data.views) localStorage.setItem('viewModes', JSON.stringify(data.views));
           if (data.profile?.username) { localStorage.setItem('ledgerName', data.profile.username); localStorage.removeItem('ledgerHidden'); }
           if (data.profile?.phone) localStorage.setItem('ledgerPhone', data.profile.phone);
           accountReady = true;
