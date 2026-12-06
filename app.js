@@ -2474,10 +2474,10 @@ function deleteMovie(id) {
 function escapeHtml(str) {
   if (!str) return '';
   return String(str)
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"')
+    .replace(/&/g, '\u0026amp;')
+    .replace(/</g, '\u0026lt;')
+    .replace(/>/g, '\u0026gt;')
+    .replace(/"/g, '\u0026quot;')
     .replace(/'/g, '&#39;');
 }
 
@@ -3297,7 +3297,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.73</p>
+    <p class="backup-note app-foot">Film Ledger v7.74</p>
   `;
 }
 
@@ -3731,7 +3731,7 @@ function startLedger() {
     const idx = add.dataset.add;
     const type = add.dataset.type;
     confirmAdd("btn:" + idx + ":" + type, () => addFromSearchIndex(idx, type));
-  });
+  }, true);
   if (!window.__filmLedgerTabs) {
     window.__filmLedgerTabs = true;
     document.querySelectorAll("#subnav button").forEach((btn) => {
