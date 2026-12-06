@@ -109,8 +109,8 @@ function tabHead(titleHtml, tabId, refreshKind) {
 }
 
 function libraryButtons(m, rank) {
-  const del = rank ? '' : `<button onclick="deleteMovie('${m.id}')" class="del">Del</button>`;
-  const rate = rank ? '' : `<button onclick="editRating('${m.id}')">${m.rating != null ? 'Re-rate' : 'Rate'}</button>`;
+  const del = `<button onclick="deleteMovie('${m.id}')" class="del">Del</button>`;
+  const rate = `<button onclick="editRating('${m.id}')">${m.rating != null ? 'Re-rate' : 'Rate'}</button>`;
   if (m.status === 'watched') {
     const fav = `<button onclick="toggleFavorite('${m.id}')">${m.favorite ? 'Unfav' : 'Fav'}</button>`;
     return `<button onclick="showDetails('${m.id}')">Details</button>${rate}${fav}${del}`;
@@ -280,11 +280,7 @@ function saveFolders() {
 }
 
 function shortDecade(name) {
-  const m = String(name).match(/(\d{4})s/);
-  if (!m) return name;
-  const y = Number(m[1]);
-  if (y < 1920) return name;
-  return String(y).slice(2) + 's';
+  return name;
 }
 
 function folderBarHtml(scope) {
@@ -3302,7 +3298,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.69</p>
+    <p class="backup-note app-foot">Film Ledger v7.70</p>
   `;
 }
 
@@ -3550,8 +3546,11 @@ function showTab(tab) {
 
 function sizeTop() {
   const top = document.querySelector('.sticky-top');
-  if (!top) return;
-  document.documentElement.style.setProperty('--top-h', top.offsetHeight + 'px');
+  if (top) document.documentElement.style.setProperty('--top-h', top.offsetHeight + 'px');
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  document.body.classList.toggle('ipad', w >= 1024 || (w >= 768 && w > h));
+  document.body.classList.toggle('iphone', w < 768);
 }
 
 async function backfillPosters() {
@@ -3683,6 +3682,7 @@ function startLedger() {
   applyDisplayName();
   sizeTop();
   window.addEventListener('resize', sizeTop);
+  window.addEventListener('orientationchange', sizeTop);
   const input = document.getElementById("searchQuery");
   if (input && !input.dataset.bound) {
     input.dataset.bound = "1";

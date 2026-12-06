@@ -1043,11 +1043,19 @@ button.top-add.on {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
-@media (min-width: 800px) {
+@media (min-width: 700px) {
   .list-container.large {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 14px;
   }
+}
+@media (min-width: 1024px) {
+  .list-container.large {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+  }
+  .container { padding: 24px 32px 100px; max-width: 1100px; }
+  nav { justify-content: center; }
 }
 
 .poster-card {
@@ -1065,26 +1073,24 @@ button.top-add.on {
 }
 .poster-actions {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   justify-content: space-evenly;
   align-items: center;
-  gap: 0;
+  gap: 2px 0;
   padding: 6px 4px 10px;
 }
 .poster-actions button {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   background: transparent;
   border: none;
   border-radius: 0;
   color: var(--text);
-  font-size: 0.72rem;
-  padding: 4px 1px;
-  min-width: 0;
+  font-size: 0.78rem;
+  padding: 6px 4px;
+  min-width: 44px;
   text-align: center;
   white-space: nowrap;
   line-height: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .poster-card:hover {
@@ -1130,26 +1136,24 @@ button.top-add.on {
 
 .poster-actions {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   justify-content: space-evenly;
   align-items: center;
-  gap: 0;
+  gap: 2px 0;
   padding: 6px 4px 10px;
 }
 .poster-actions button {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   background: transparent;
   border: none;
   border-radius: 0;
   color: var(--text);
-  font-size: 0.72rem;
-  padding: 4px 1px;
-  min-width: 0;
+  font-size: 0.78rem;
+  padding: 6px 4px;
+  min-width: 44px;
   text-align: center;
   white-space: nowrap;
   line-height: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .poster-rank {
