@@ -212,10 +212,13 @@ function addToTop(id, which) {
 
 function renderItem(m, view, rank) {
   const title = escapeHtml(m.title || '');
-  const titleHtml = `<span>${rank ? rank + '. ' : ''}${title}</span>`;
   const year = (m.year || '') + languageLabel(m);
   const rating = m.rating != null ? `<span class="rating">${m.rating}%</span>` : '';
-  const folderLabel = m.folders && m.folders.length ? `<span class="folder-tag">${escapeHtml(m.folders.filter(f => !/^\d{4}s$/.test(f)).join(', ') || '')}</span>` : '';
+  const folders = movieFolders(m);
+  const folderLabel = view === 'large' && m.status === 'watchlist' && folders.length
+    ? ` <span class="folder-tag">${escapeHtml(folders.join(', '))}</span>`
+    : '';
+  const titleHtml = `<span>${rank ? rank + '. ' : ''}${title}</span>${view === 'large' && m.status === 'watchlist' ? folderLabel : ''}`;
   const posterUrl = m.poster ? `https://image.tmdb.org/t/p/w342${m.poster}` : '';
   const posterImg = posterUrl
     ? `<img src="${posterUrl}" alt="" class="poster">`
@@ -237,7 +240,7 @@ function renderItem(m, view, rank) {
         ${rank ? `<div class="poster-rank ${isFirst ? 'gold' : ''}">${rank}</div>` : ''}
         ${posterImg}
         <div class="poster-title">${titleHtml}</div>
-        <div class="poster-meta">${year} ${rating} ${folderLabel}</div>
+        <div class="poster-meta">${year} ${rating}</div>
         ${shortDesc ? `<div class="poster-desc">${escapeHtml(shortDesc)}${shortDesc.length >= 80 ? '…' : ''}</div>` : ''}
       </div>
       <div class="poster-actions" onclick="event.stopPropagation()">${libraryButtons(m, rank)}</div>
@@ -2122,6 +2125,8 @@ function libraryPayload() {
     movies,
     folders: customFolders,
     views: JSON.parse(localStorage.getItem('viewModes') || '{}'),
+    reminders: getReminders(),
+    remindTime: reminderTime(),
     tmdbKey: localStorage.getItem('tmdbKey') || '',
     exportedAt: new Date().toISOString()
   };
@@ -2197,6 +2202,8 @@ function importData(event) {
         });
         if (parsed && parsed.tmdbKey && !localStorage.getItem('tmdbKey')) localStorage.setItem('tmdbKey', parsed.tmdbKey);
         if (parsed && parsed.views) localStorage.setItem('viewModes', JSON.stringify(parsed.views));
+        if (parsed && Array.isArray(parsed.reminders)) localStorage.setItem('reminders', JSON.stringify(parsed.reminders));
+        if (parsed && parsed.remindTime) localStorage.setItem('remindTime', parsed.remindTime);
         save();
         render();
         showToast('Merged ' + added + ' new items. <button onclick="undo()">Undo</button>');
@@ -2204,6 +2211,8 @@ function importData(event) {
         movies = list;
         if (parsed && parsed.tmdbKey) localStorage.setItem('tmdbKey', parsed.tmdbKey);
         if (parsed && parsed.views) localStorage.setItem('viewModes', JSON.stringify(parsed.views));
+        if (parsed && Array.isArray(parsed.reminders)) localStorage.setItem('reminders', JSON.stringify(parsed.reminders));
+        if (parsed && parsed.remindTime) localStorage.setItem('remindTime', parsed.remindTime);
         save();
         render();
         showToast('Replaced with ' + movies.length + ' items. <button onclick="undo()">Undo</button>');
@@ -2622,7 +2631,7 @@ const ALL_TABS = [
 ];
 
 const THEME_COLORS = {
-  gold: '#d4af37', silver: '#c0c0c0', platinum: '#e5e4e2', copper: '#b87333', bronze: '#cd7f32',
+  gold: '#d4af37', silver: '#c0c0c0', copper: '#b87333', bronze: '#cd7f32',
   tyrian: '#66023c', ruby: '#9b111e', emerald: '#50c878', sapphire: '#0f52ba', amber: '#ffbf00', teal: '#008080'
 };
 
@@ -3228,7 +3237,7 @@ function renderSettings() {
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Library Backup</div>
-      <p class="backup-note">Saves a JSON file of your whole library. That includes every movie and show, ratings, watched status, favorites, top 10 pins, notes, folders, and your TMDB key. It also saves each tab’s view preset on its own, so Watchlist can stay on posters while Watched stays on the list. Import asks: merge keeps yours and adds new, or replace everything.</p>
+      <p class="backup-note">Saves a JSON file of your whole library. That includes every movie and show, ratings, watched status, favorites, top 10 pins, notes, folders, reminders, the daily reminder time, and your TMDB key. It also saves each tab’s view preset on its own, so Watchlist can stay on posters while Watched stays on the list. Import asks: merge keeps yours and adds new, or replace everything.</p>
       <div class="backup-actions">
         <button type="button" onclick="exportData()">Export</button>
         <label class="import-label">Import<input type="file" accept="application/json,.json,text/json" onchange="importData(event)"></label>
@@ -3293,7 +3302,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.68</p>
+    <p class="backup-note app-foot">Film Ledger v7.69</p>
   `;
 }
 
@@ -3435,6 +3444,8 @@ async function pullMovies() {
           localStorage.setItem('movies', JSON.stringify(movies));
           if (Array.isArray(data.folders)) { customFolders = data.folders; localStorage.setItem('customFolders', JSON.stringify(customFolders)); }
           if (data.views) localStorage.setItem('viewModes', JSON.stringify(data.views));
+          if (Array.isArray(data.reminders)) localStorage.setItem('reminders', JSON.stringify(data.reminders));
+          if (data.remindTime) localStorage.setItem('remindTime', data.remindTime);
           if (data.profile?.username) { localStorage.setItem('ledgerName', data.profile.username); localStorage.removeItem('ledgerHidden'); }
           if (data.profile?.phone) localStorage.setItem('ledgerPhone', data.profile.phone);
           accountReady = true;
