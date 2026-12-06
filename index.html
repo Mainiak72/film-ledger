@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=7720">
+  <link rel="stylesheet" href="styles.css?v=7730">
 </head>
 <body>
   <div class="sticky-top">
@@ -44,8 +44,8 @@
     <div id="search" class="tabs">
       <div class="search-bar" style="margin-bottom:8px;">
         <div class="search-row">
-          <input id="searchQuery" type="search" enterkeyhint="search" placeholder="Search title, actor, director, year..." oninput="onSearchInput()" onkeydown="if(event.key==='Enter'){ event.preventDefault(); searchMovies(); }" style="flex:1;">
-          <button type="button" onclick="searchMovies()">Search</button>
+          <input id="searchQuery" type="search" enterkeyhint="search" placeholder="Search title, actor, director, year..." oninput="onSearchInput()" style="flex:1;">
+          <button type="button" id="searchBtn">Search</button>
         </div>
       </div>
       <div id="genreChips" class="genre-row"></div>
@@ -78,6 +78,6 @@
     <div id="least" class="tabs"></div>
   </div>
 
-  <script src="app.js?v=7720"></script>
+  <script src="app.js?v=7730"></script>
 </body>
 </html>

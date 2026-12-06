@@ -1897,11 +1897,15 @@ body.font-large .genre-chip { font-size: 0.95rem; }
 body.font-large .list-container.large { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 body.font-large .container { padding-left: 8px; padding-right: 8px; }
 
+input, select, textarea, button, .add-btn {
+  touch-action: manipulation;
+}
 .add-btn, .poster-actions button, .bullet-actions button {
   min-height: 44px;
   min-width: 72px;
   padding: 10px 16px;
-  touch-action: manipulation;
+  position: relative;
+  z-index: 2;
 }
 
 .tour {

@@ -654,7 +654,7 @@ function renderList(tabId, filter) {
     const q = (window._watchQuery || '').toLowerCase();
     if (q) list = list.filter(m => (m.title || '').toLowerCase().includes(q));
     html += `<div class="watch-main">
-        ${leanOn() ? '' : `<input id="watchQuery" type="text" placeholder="Search watchlist" value="${escapeHtml(window._watchQuery || '')}" oninput="window._watchQuery=this.value; renderList('watchlist', m => m.status === 'watchlist')" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
+        ${leanOn() ? '' : `<input id="watchQuery" type="text" placeholder="Search watchlist" value="${escapeHtml(window._watchQuery || '')}" oninput="setWatchQuery(this.value)" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
         ${leanOn() ? '' : folderBarHtml('watchlist')}
         <div class="sort-chips">
           <button type="button" class="${watchSort() === 'recent' ? 'on' : ''}" onclick="setWatchSort('recent')">Recent</button>
@@ -689,7 +689,7 @@ function decadeNarrowHtml() {
   const inFolderList = movies.filter(m => m.status === 'watchlist' && inFolder(m, watchlistFilters.folder));
   const genres = [...new Set(inFolderList.flatMap(m => (m.genre || '').split(',').map(g => g.trim()).filter(Boolean)))].sort();
   return `<div class="narrow-row">
-    <input type="text" placeholder="Genre, actor, series, director" value="${escapeHtml(watchlistFilters.narrow || '')}" oninput="watchlistFilters.narrow=this.value; renderList('watchlist', m => m.status === 'watchlist')" style="width:100%; margin-bottom:6px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:8px; border-radius:8px;">
+    <input id="narrowQuery" type="text" placeholder="Genre, actor, series, director" value="${escapeHtml(watchlistFilters.narrow || '')}" oninput="setNarrowQuery(this.value)" style="width:100%; margin-bottom:6px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:8px; border-radius:8px;">
     <div class="sort-chips">${genres.map(g => `<button type="button" class="genre-chip${watchlistFilters.narrowGenre === g ? ' on' : ''}" onclick="watchlistFilters.narrowGenre = watchlistFilters.narrowGenre === '${escapeHtml(g)}' ? '' : '${escapeHtml(g)}'; renderList('watchlist', m => m.status === 'watchlist')">${escapeHtml(g)}</button>`).join('')}</div>
   </div>`;
 }
@@ -975,7 +975,7 @@ function renderAllTime() {
 
   let html = tabHead(`<span class="tab-count">${list.length} watched${avg != null ? ' · avg ' + avg + '%' : ''}${favs ? ' · ' + favs + ' favorites' : ''}</span>`, 'alltime');
   html += `<div class="watch-main">
-    ${leanOn() ? '' : `<input id="watchedQuery" type="text" placeholder="Search watched" value="${escapeHtml(window._watchedQuery || '')}" oninput="window._watchedQuery=this.value; renderAllTime()" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
+    ${leanOn() ? '' : `<input id="watchedQuery" type="text" placeholder="Search watched" value="${escapeHtml(window._watchedQuery || '')}" oninput="setWatchedQuery(this.value)" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
     <div class="sort-grid">
       <button type="button" class="genre-chip${sortBy === 'best' || sortBy === 'rating' ? ' on' : ''}" onclick="setWatchedSort('best')">Best</button>
       <button type="button" class="genre-chip${sortBy === 'least' ? ' on' : ''}" onclick="setWatchedSort('least')">Least</button>
@@ -1980,7 +1980,7 @@ function renderSearchItem(m, idx, endpoint, view) {
   const fresh = justAdded && justAdded.key === ('btn:' + idx + ':' + endpoint) && Date.now() - justAdded.at < 10000;
   const add = existing && !fresh
     ? `<button type="button" class="added-btn" disabled>Added</button>`
-    : `<button type="button" class="add-btn" onclick="event.stopPropagation(); confirmAdd('btn:${idx}:${endpoint}', () => addFromSearchIndex(${idx}, '${endpoint}'))">Add</button>`;
+    : `<button type="button" class="add-btn" data-add="${idx}" data-type="${endpoint}">Add</button>`;
   const details = `<button onclick="showSearchDetails(${m.id}, '${endpoint}')">Details</button>`;
 
   if (view === 'bullet') {
@@ -2473,13 +2473,12 @@ function deleteMovie(id) {
 
 function escapeHtml(str) {
   if (!str) return '';
-  return String(str).replace(/[&<>"']/g, c => ({
-    '&': '&',
-    '<': '<',
-    '>': '>',
-    '"': '"',
-    "'": '&#39;'
-  }[c]));
+  return String(str)
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"')
+    .replace(/'/g, '&#39;');
 }
 
 function jsArg(str) {
@@ -3298,7 +3297,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.72</p>
+    <p class="backup-note app-foot">Film Ledger v7.73</p>
   `;
 }
 
@@ -3570,6 +3569,34 @@ async function backfillPosters() {
 let addArm = { key: '', at: 0 };
 let justAdded = null;
 
+function keepField(id) {
+  requestAnimationFrame(() => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.focus();
+    const end = el.value.length;
+    try { el.setSelectionRange(end, end); } catch {}
+  });
+}
+
+function setWatchQuery(value) {
+  window._watchQuery = value;
+  renderList('watchlist', m => m.status === 'watchlist');
+  keepField('watchQuery');
+}
+
+function setWatchedQuery(value) {
+  window._watchedQuery = value;
+  renderAllTime();
+  keepField('watchedQuery');
+}
+
+function setNarrowQuery(value) {
+  watchlistFilters.narrow = value;
+  renderList('watchlist', m => m.status === 'watchlist');
+  keepField('narrowQuery');
+}
+
 function confirmAdd(key, fn) {
   const now = Date.now();
   if (justAdded && justAdded.key === key && now - justAdded.at < 10000) {
@@ -3687,7 +3714,24 @@ function startLedger() {
   if (input && !input.dataset.bound) {
     input.dataset.bound = "1";
     input.addEventListener("focus", showRecentSearches);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); searchMovies(); }
+    });
   }
+  const searchBtn = document.getElementById("searchBtn");
+  if (searchBtn && !searchBtn.dataset.bound) {
+    searchBtn.dataset.bound = "1";
+    searchBtn.addEventListener("click", () => searchMovies());
+  }
+  document.addEventListener("click", (e) => {
+    const add = e.target.closest(".add-btn[data-add]");
+    if (!add) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const idx = add.dataset.add;
+    const type = add.dataset.type;
+    confirmAdd("btn:" + idx + ":" + type, () => addFromSearchIndex(idx, type));
+  });
   if (!window.__filmLedgerTabs) {
     window.__filmLedgerTabs = true;
     document.querySelectorAll("#subnav button").forEach((btn) => {
