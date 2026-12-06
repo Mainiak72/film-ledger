@@ -1066,9 +1066,14 @@ button.top-add.on {
   cursor: pointer;
   text-align: center;
   position: relative;
+  box-sizing: border-box;
 }
 .poster-card .poster,
 .poster-card .poster-placeholder {
+  width: 100%;
+  aspect-ratio: 2/3;
+  object-fit: cover;
+  display: block;
   border-radius: 0;
 }
 .poster-actions {
@@ -1285,20 +1290,23 @@ button.top-add.on {
   max-width: 100%;
 }
 .decade-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
   margin: 0 0 8px;
   max-width: 100%;
 }
 .decade-chip {
-  flex: 0 0 auto;
   background: transparent;
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 6px 12px;
-  font-size: 0.8rem;
+  border-radius: 10px;
+  padding: 4px 0;
+  font-size: 0.62rem;
+  text-align: center;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
 }
 .sort-chips button, .sort-chips .genre-chip {
   flex: 1 1 0;
@@ -1325,13 +1333,16 @@ button.top-add.on {
   min-width: 0;
 }
 .decade-chip {
-  flex: 0 0 auto;
   background: transparent;
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 6px 12px;
-  font-size: 0.8rem;
+  border-radius: 10px;
+  padding: 4px 0;
+  font-size: 0.62rem;
+  text-align: center;
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
 }
 .decade-chip.on {
   color: var(--accent);
