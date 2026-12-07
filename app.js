@@ -115,7 +115,7 @@ function languageLabel(m) {
 
 function getViewMode(tabId) {
   const views = JSON.parse(localStorage.getItem('viewModes') || '{}');
-  return views[tabId] || 'medium';
+  return views[tabId] || 'large';
 }
 
 function setViewMode(tabId, mode) {
@@ -3385,27 +3385,41 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.89</p>
+    <div class="backup-box">
+      <div class="stat-label" style="margin-bottom:6px;">Reset</div>
+      <div class="backup-actions">
+        <button type="button" onclick="restoreDefaults()">Restore default settings</button>
+        ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
+      </div>
+    </div>
+    <p class="backup-note app-foot">Film Ledger v7.90</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
 }
 
-function saveApiKey() {
-  const input = document.getElementById('settingsKey');
-  if (!input) return;
-  const key = input.value.trim();
-  if (!key) {
-    localStorage.removeItem('tmdbKey');
-    showToast('API key cleared');
-  } else {
-    localStorage.setItem('tmdbKey', key);
-    showToast('API key saved');
-  }
+function restoreDefaults() {
+  ['appColor', 'appMode', 'appBg', 'appFont', 'fontPreset', 'lean', 'viewModes', 'recDecade', 'seasonalDecade'].forEach(k => localStorage.removeItem(k));
+  applyTheme();
+  applyFontPreset();
+  applyFont();
+  document.body.classList.toggle('lean', false);
+  showToast('Settings restored');
   renderSettings();
-  renderSearchTab();
+  render();
 }
 
+function resetMovies() {
+  if (sbSession()?.user) return;
+  askConfirm('This clears every movie and show on this device. It cannot be undone.', () => {
+    movies = [];
+    customFolders = [];
+    localStorage.setItem('movies', '[]');
+    localStorage.setItem('customFolders', '[]');
+    showToast('Movies cleared');
+    render();
+  });
+}
 function renderFriends() {
   const el = document.getElementById('friends');
   if (!el) return;
