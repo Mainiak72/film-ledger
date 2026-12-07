@@ -2172,7 +2172,9 @@ function libraryPayload() {
     profile: {
       email: session?.user?.email || savedLogin().email || '',
       username: localStorage.getItem('ledgerName') || '',
-      phone: localStorage.getItem('ledgerPhone') || ''
+      phone: localStorage.getItem('ledgerPhone') || '',
+      bio: localStorage.getItem('ledgerBio') || '',
+      avatar: localStorage.getItem('ledgerAvatar') || ''
     },
     movies,
     folders: customFolders,
@@ -2969,12 +2971,12 @@ function displayName() {
 function requireAccount() {
   const on = !!sbSession()?.user || exploring();
   document.querySelectorAll('#subnav button').forEach(btn => {
-    if (btn.dataset.tab === 'profile') return;
+    if (btn.dataset.tab === 'settings') return;
     btn.hidden = !on && btn.dataset.tab !== 'settings';
   });
   const profile = document.querySelector('#subnav button[data-tab="profile"]');
   if (profile) profile.hidden = false;
-  if (!on) showTab('profile');
+  if (!on) showTab('settings');
 }
 
 function applyDisplayName() {
@@ -3215,6 +3217,8 @@ async function saveProfile() {
     applyDisplayName();
   }
   if (phone) localStorage.setItem('ledgerPhone', phone);
+  const bio = document.getElementById('profileBio')?.value.trim() || '';
+  localStorage.setItem('ledgerBio', bio);
   await fetch(SUPABASE_URL + '/auth/v1/user', {
     method: 'PUT',
     headers: sbHeaders(true),
@@ -3240,6 +3244,23 @@ async function saveProfile() {
   renderSettings();
 }
 
+function avatarSrc() {
+  return localStorage.getItem('ledgerAvatar') || '';
+}
+
+function setAvatar(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  if (file.size > 1500000) { showToast('Pick a smaller picture'); return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    localStorage.setItem('ledgerAvatar', reader.result);
+    renderSettings();
+    saveProfile();
+  };
+  reader.readAsDataURL(file);
+}
+
 function profileBox() {
   const session = sbSession();
   const login = savedLogin();
@@ -3256,7 +3277,6 @@ function profileBox() {
         <div class="backup-actions">
           <button type="button" data-auth="signup" onclick="signUpAccount()">Sign up</button>
           <button type="button" data-auth="login" onclick="logInAccount()">Log in</button>
-          <button type="button" onclick="fillFromKeychain()">Face ID</button>
           <button type="button" onclick="recoverAccount()">Forgot password</button>
           <button type="button" onclick="startExplore()">Explore</button>
         </div>
@@ -3266,7 +3286,12 @@ function profileBox() {
   return `
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:8px;">Profile</div>
+      <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
+        ${avatarSrc() ? `<img src="${avatarSrc()}" alt="" style="width:64px; height:64px; border-radius:50%; object-fit:cover; border:1px solid var(--border);">` : `<div style="width:64px; height:64px; border-radius:50%; background:var(--surface); border:1px solid var(--border);"></div>`}
+        <label class="import-label">Picture<input type="file" accept="image/*" onchange="setAvatar(event)"></label>
+      </div>
       <input id="profileName" type="text" placeholder="Username" value="${localStorage.getItem('ledgerHidden') === '1' ? '' : escapeHtml(localStorage.getItem('ledgerName') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <input id="profileBio" type="text" placeholder="Bio" value="${escapeHtml(localStorage.getItem('ledgerBio') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <input id="profilePhone" type="tel" placeholder="Phone" value="${escapeHtml(localStorage.getItem('ledgerPhone') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <input id="savedEmail" type="email" value="${escapeHtml(login.email || session.user.email || '')}" readonly style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <div style="display:flex; gap:6px; margin-bottom:10px;">
@@ -3301,18 +3326,7 @@ function renderSettings() {
   if (!el) return;
   const key = tmdbKey() || '';
   const recent = JSON.parse(localStorage.getItem('recentSearches') || '[]');
-  el.innerHTML = `
-    <div class="backup-box">
-      <div class="stat-label" style="margin-bottom:6px;">Profile</div>
-      <p class="backup-note">${escapeHtml(displayName() === 'You' ? 'No username yet. Open profile to set one.' : displayName())}</p>
-      <div class="backup-actions">
-        <button type="button" onclick="showTab('profile')">Open profile</button>
-        <button type="button" onclick="shareProfile()">Share profile</button>
-        <button type="button" onclick="startTour(true)">Replay tutorial</button>
-        ${sbSession()?.user ? `<button type="button" onclick="logOutAccount()">Log out</button>` : ''}
-      </div>
-    </div>
-    <div class="backup-box">
+  el.innerHTML = profileBox() + `
       <div class="stat-label" style="margin-bottom:6px;">TMDB API Key</div>
       <p class="backup-note">Search and recommendations need a free key from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>.</p>
       <input id="settingsKey" type="text" value="${escapeHtml(key)}" placeholder="Paste your TMDB key" autocomplete="off" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:10px;">
@@ -3376,8 +3390,10 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.86</p>
+    <p class="backup-note app-foot">Film Ledger v7.87</p>
   `;
+  bindAuth();
+  if (sbSession()?.user) loadProfile();
 }
 
 function saveApiKey() {
@@ -3597,6 +3613,8 @@ async function pullMovies() {
         if (data.remindTime) localStorage.setItem('remindTime', data.remindTime);
         if (data.profile?.username) { localStorage.setItem('ledgerName', data.profile.username); localStorage.removeItem('ledgerHidden'); }
         if (data.profile?.phone) localStorage.setItem('ledgerPhone', data.profile.phone);
+        if (data.profile?.bio) localStorage.setItem('ledgerBio', data.profile.bio);
+        if (data.profile?.avatar) localStorage.setItem('ledgerAvatar', data.profile.avatar);
         accountReady = true;
         render();
         showToast('Loaded ' + movies.length + ' from the account');
@@ -3646,8 +3664,8 @@ function renderProfile() {
 
 function showTab(tab) {
   if (!tab) return;
-  if (!sbSession()?.user && !exploring() && tab !== 'profile' && tab !== 'settings') {
-    showTab('profile');
+  if (!sbSession()?.user && !exploring() && tab !== 'settings') {
+    showTab('settings');
     return;
   }
   document.querySelectorAll('.tabs').forEach(t => t.classList.remove('active'));
@@ -3783,7 +3801,7 @@ const TOUR = [
   ['Rate', 'Tap Rate on a title and give it a score. That builds your rankings.', 'alltime', '#subnav button[data-tab="alltime"], #alltime'],
   ['Rankings', 'Your scores make three lists. Top 10, the best of each decade, and the Worst 10.', 'you', '#you .search-sub, #subnav button[data-tab="you"]'],
   ['Ideas', 'Recommended and Seasonal sit under Search. Tap Add to put one on your list.', 'search', '#search .search-sub'],
-  ['This device', 'You are exploring. The list stays on this device. Make an account in Profile to keep it and add friends.', 'profile', '#subnav button[data-tab="profile"]']
+  ['This device', 'You are exploring. The list stays on this device. Make an account in Settings to keep it and add friends.', 'settings', '#subnav button[data-tab="settings"]']
 ];
 
 function clearTourMarks() {
