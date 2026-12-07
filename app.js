@@ -33,7 +33,7 @@ function exploring() {
 function startExplore() {
   localStorage.setItem('exploring', '1');
   applyDisplayName();
-  showTab('watchlist');
+  showTab('search');
   showToast('Exploring. Your list stays on this device until you make an account.');
   setTimeout(() => startTour(false), 400);
 }
