@@ -2930,11 +2930,21 @@ function displayName() {
   return localStorage.getItem('ledgerName') || 'You';
 }
 
+function requireAccount() {
+  const on = !!sbSession()?.user;
+  document.querySelectorAll('#subnav button').forEach(btn => {
+    if (btn.dataset.tab === 'profile') return;
+    btn.hidden = !on && btn.dataset.tab !== 'settings';
+  });
+  const friends = document.querySelector('#subnav button[data-tab="friends"]');
+  if (friends) friends.hidden = !on;
+  if (!on) showTab('profile');
+}
+
 function applyDisplayName() {
   const btn = document.querySelector('#subnav button[data-tab="you"]');
   if (btn) btn.textContent = displayName();
-  const friends = document.querySelector('#subnav button[data-tab="friends"]');
-  if (friends) friends.hidden = !sbSession()?.user;
+  requireAccount();
 }
 
 function sbSession() {
@@ -3198,7 +3208,7 @@ function profileBox() {
     return `
       <div class="backup-box">
         <div class="stat-label" style="margin-bottom:6px;">Profile</div>
-        <p class="backup-note">Make an account to add friends and keep your lists on more than one device.</p>
+        <p class="backup-note">An account is required. Log in to use Film Ledger.</p>
         <input id="acctEmail" type="email" placeholder="Email" value="${escapeHtml(login.email || '')}" autocomplete="username" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
         <div style="display:flex; gap:6px; margin-bottom:10px;">
           <input id="acctPassword" type="password" placeholder="Password" value="${escapeHtml(login.password || '')}" autocomplete="current-password" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
@@ -3228,6 +3238,12 @@ function profileBox() {
         <button type="button" onclick="saveLibrary()">Save list</button>
         <button type="button" onclick="pullMovies()">Load list</button>
         <button type="button" onclick="logOutAccount()">Log out</button>
+      </div>
+      <div class="stat-label" style="margin:14px 0 6px;">Account list</div>
+      <p class="backup-note">This is your list. It lives on the account.</p>
+      <div class="backup-actions">
+        <button type="button" onclick="exportData()">Export</button>
+        <label class="import-label">Import<input type="file" accept="application/json,.json,text/json" onchange="importData(event)"></label>
       </div>
     </div>`;
 }
@@ -3261,14 +3277,6 @@ function renderSettings() {
       <p class="backup-note">Search and recommendations need a free key from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>.</p>
       <input id="settingsKey" type="text" value="${escapeHtml(key)}" placeholder="Paste your TMDB key" autocomplete="off" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:10px;">
       <button type="button" onclick="saveApiKey()">Save Key</button>
-    </div>
-    <div class="backup-box">
-      <div class="stat-label" style="margin-bottom:6px;">Library Backup</div>
-      <p class="backup-note">Saves your lists, ratings, folders, views, and reminders.</p>
-      <div class="backup-actions">
-        <button type="button" onclick="exportData()">Export</button>
-        <label class="import-label">Import<input type="file" accept="application/json,.json,text/json" onchange="importData(event)"></label>
-      </div>
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Reminders</div>
@@ -3328,7 +3336,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.80</p>
+    <p class="backup-note app-foot">Film Ledger v7.81</p>
   `;
 }
 
@@ -3598,6 +3606,10 @@ function renderProfile() {
 
 function showTab(tab) {
   if (!tab) return;
+  if (!sbSession()?.user && tab !== 'profile' && tab !== 'settings') {
+    showTab('profile');
+    return;
+  }
   document.querySelectorAll('.tabs').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('#subnav button').forEach(b => b.classList.remove('active'));
   const panel = document.getElementById(tab);
