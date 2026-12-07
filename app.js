@@ -3225,6 +3225,8 @@ function profileBox() {
       </div>
       <div class="backup-actions">
         <button type="button" onclick="saveProfile()">Save</button>
+        <button type="button" onclick="saveLibrary()">Save list</button>
+        <button type="button" onclick="pullMovies()">Load list</button>
         <button type="button" onclick="logOutAccount()">Log out</button>
       </div>
     </div>`;
@@ -3326,7 +3328,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.79</p>
+    <p class="backup-note app-foot">Film Ledger v7.80</p>
   `;
 }
 
@@ -3349,20 +3351,50 @@ function renderFriends() {
   const el = document.getElementById('friends');
   if (!el) return;
   if (!sbSession()?.user) {
-    el.innerHTML = `<div class="backup-box"><p class="backup-note">Log in to add friends.</p></div>`;
+    el.innerHTML = `<div class="backup-box"><p class="backup-note">Log in to use Community.</p></div>`;
     return;
   }
+  const sub = localStorage.getItem('communitySub') || 'friends';
   el.innerHTML = `
-    <div class="backup-box">
-      <div class="stat-label" style="margin-bottom:6px;">Add a friend</div>
-      <p class="backup-note">Type their username. They have to have saved one in Profile.</p>
-      <div style="display:flex; gap:6px;">
-        <input id="friendName" type="text" placeholder="Username" style="flex:1;">
-        <button type="button" onclick="addFriend()">Add</button>
-      </div>
-      <p id="friendNote" class="backup-note" style="margin-top:8px;"></p>
+    <div class="sub-row">
+      <button type="button" class="sub-tab${sub === 'requests' ? ' on' : ''}" onclick="setCommunity('requests')">Requests</button>
+      <button type="button" class="sub-tab${sub === 'friends' ? ' on' : ''}" onclick="setCommunity('friends')">Friends</button>
+      <button type="button" class="sub-tab${sub === 'find' ? ' on' : ''}" onclick="setCommunity('find')">Find</button>
+      <button type="button" class="sub-tab${sub === 'clan' ? ' on' : ''}" onclick="setCommunity('clan')">Clan</button>
     </div>
-    <div id="friendList"></div>`;
+    <div id="communityBody"></div>`;
+  paintCommunity(sub);
+}
+
+function setCommunity(which) {
+  localStorage.setItem('communitySub', which);
+  renderFriends();
+}
+
+function paintCommunity(sub) {
+  const box = document.getElementById('communityBody');
+  if (!box) return;
+  if (sub === 'find') {
+    box.innerHTML = `
+      <div class="backup-box">
+        <div class="stat-label" style="margin-bottom:6px;">Find</div>
+        <div style="display:flex; gap:6px;">
+          <input id="friendName" type="text" placeholder="Username" style="flex:1;">
+          <button type="button" onclick="addFriend()">Request</button>
+        </div>
+        <p id="friendNote" class="backup-note" style="margin-top:8px;"></p>
+      </div>`;
+    return;
+  }
+  if (sub === 'clan') {
+    box.innerHTML = `
+      <div class="backup-box">
+        <div class="stat-label" style="margin-bottom:6px;">Clan</div>
+        <p class="backup-note">A named group. Members share a list of movies they love and recommend. Needs its own table. Not live yet.</p>
+      </div>`;
+    return;
+  }
+  if (sub === 'requests') { loadRequests(); return; }
   loadFriends();
 }
 
@@ -3379,21 +3411,66 @@ async function addFriend() {
   const res = await fetch(SUPABASE_URL + '/rest/v1/friendships', {
     method: 'POST',
     headers: { ...sbHeaders(true), Prefer: 'return=minimal' },
-    body: JSON.stringify({ requester: session.user.id, addressee: rows[0].id, status: 'accepted' })
+    body: JSON.stringify({ requester: session.user.id, addressee: rows[0].id, status: 'pending' })
   });
-  if (!res.ok) { if (note) note.textContent = 'Could not add. They may already be added.'; return; }
-  if (note) note.textContent = 'Added ' + name;
-  loadFriends();
+  if (!res.ok) { if (note) note.textContent = 'Could not send. They may already be added.'; return; }
+  if (note) note.textContent = 'Request sent to ' + name;
 }
 
-async function loadFriends() {
-  const box = document.getElementById('friendList');
+async function loadRequests() {
+  const box = document.getElementById('communityBody');
   const session = await ensureSession();
   if (!box || !session?.user?.id) return;
-  const res = await fetch(SUPABASE_URL + '/rest/v1/friendships?or=(requester.eq.' + session.user.id + ',addressee.eq.' + session.user.id + ')&select=requester,addressee', { headers: sbHeaders(true) });
+  const res = await fetch(SUPABASE_URL + '/rest/v1/friendships?or=(requester.eq.' + session.user.id + ',addressee.eq.' + session.user.id + ')&status=eq.pending&select=id,requester,addressee,status', { headers: sbHeaders(true) });
+  const rows = res.ok ? await res.json() : [];
+  const incoming = rows.filter(r => r.addressee === session.user.id);
+  const outgoing = rows.filter(r => r.requester === session.user.id);
+  const ids = [...new Set(rows.flatMap(r => [r.requester, r.addressee]).filter(id => id !== session.user.id))];
+  const names = {};
+  if (ids.length) {
+    const people = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=in.(' + ids.join(',') + ')&select=id,username', { headers: sbHeaders(true) });
+    (people.ok ? await people.json() : []).forEach(p => { names[p.id] = p.username || 'No name'; });
+  }
+  const inHtml = incoming.length ? incoming.map(r => `
+    <div class="card" style="display:flex; align-items:center; justify-content:space-between; padding:10px;">
+      <span>${escapeHtml(names[r.requester] || 'Someone')}</span>
+      <span>
+        <button type="button" onclick="answerRequest('${r.id}', 'accepted')">Accept</button>
+        <button type="button" onclick="answerRequest('${r.id}', 'declined')">Decline</button>
+      </span>
+    </div>`).join('') : '<p class="backup-note">No requests waiting.</p>';
+  const outHtml = outgoing.length ? outgoing.map(r => `
+    <div class="card" style="display:flex; align-items:center; justify-content:space-between; padding:10px;">
+      <span>${escapeHtml(names[r.addressee] || 'Someone')}</span>
+      <button type="button" onclick="answerRequest('${r.id}', 'cancelled')">Cancel</button>
+    </div>`).join('') : '';
+  box.innerHTML = `
+    <div class="backup-box"><div class="stat-label" style="margin-bottom:6px;">Waiting on you</div>${inHtml}</div>
+    ${outHtml ? `<div class="backup-box"><div class="stat-label" style="margin-bottom:6px;">Sent</div>${outHtml}</div>` : ''}`;
+}
+
+async function answerRequest(id, status) {
+  const session = await ensureSession();
+  if (!session?.user?.id) return;
+  if (status === 'declined' || status === 'cancelled') {
+    await fetch(SUPABASE_URL + '/rest/v1/friendships?id=eq.' + id, { method: 'DELETE', headers: sbHeaders(true) });
+  } else {
+    await fetch(SUPABASE_URL + '/rest/v1/friendships?id=eq.' + id, {
+      method: 'PATCH',
+      headers: { ...sbHeaders(true), Prefer: 'return=minimal' },
+      body: JSON.stringify({ status })
+    });
+  }
+  loadRequests();
+}
+async function loadFriends() {
+  const box = document.getElementById('communityBody');
+  const session = await ensureSession();
+  if (!box || !session?.user?.id) return;
+  const res = await fetch(SUPABASE_URL + '/rest/v1/friendships?or=(requester.eq.' + session.user.id + ',addressee.eq.' + session.user.id + ')&status=eq.accepted&select=requester,addressee,status', { headers: sbHeaders(true) });
   const rows = res.ok ? await res.json() : [];
   const ids = [...new Set(rows.flatMap(r => [r.requester, r.addressee]).filter(id => id !== session.user.id))];
-  if (!ids.length) { box.innerHTML = `<div class="backup-box"><p class="backup-note">No friends yet.</p></div>`; return; }
+  if (!ids.length) { box.innerHTML = `<div class="backup-box"><p class="backup-note">No friends yet. Use Find to send a request.</p></div>`; return; }
   const people = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=in.(' + ids.join(',') + ')&select=id,username', { headers: sbHeaders(true) });
   const list = people.ok ? await people.json() : [];
   box.innerHTML = list.map(p => `
@@ -3405,7 +3482,6 @@ async function loadFriends() {
       <div id="friend-${p.id}"></div>
     </div>`).join('');
 }
-
 async function showFriendProfile(id) {
   const el = document.getElementById('friend-' + id);
   if (!el) return;
