@@ -3664,6 +3664,7 @@ function renderProfile() {
 
 function showTab(tab) {
   if (!tab) return;
+  if (tab === 'profile') tab = 'settings';
   if (!sbSession()?.user && !exploring() && tab !== 'settings') {
     showTab('settings');
     return;
@@ -3676,7 +3677,6 @@ function showTab(tab) {
   if (btn) btn.classList.add('active');
   if (tab === 'search') { renderSearchTab(); }
   else if (tab === 'you') setYouSub(localStorage.getItem('youSub') || 'top10');
-  else if (tab === 'profile') renderProfile();
   else if (tab === 'friends') renderFriends();
   else if (tab === 'settings') renderSettings();
   else if (tab === 'watchlist') renderList('watchlist', m => m.status === 'watchlist');
