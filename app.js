@@ -2685,7 +2685,7 @@ const ALL_TABS = [
 
 const THEME_COLORS = {
   gold: '#d4af37', silver: '#c0c0c0', copper: '#b87333',
-  ruby: '#9b111e', emerald: '#50c878', sapphire: '#0f52ba',
+  ruby: '#9b111e', emerald: '#50c878', cobalt: '#0047AB',
   tyrian: '#66023c', teal: '#008080'
 };
 
@@ -2767,14 +2767,14 @@ function setLean(on) {
 }
 
 const APP_FONTS = [
+  ['Cinzel', "'Cinzel', serif"],
+  ['Cormorant', "'Cormorant Garamond', serif"],
+  ['Cardo', "'Cardo', serif"],
   ['Oswald', "'Oswald', sans-serif"],
   ['Georgia', 'Georgia, serif'],
-  ['Courier', "'Courier New', monospace"],
-  ['Arial', 'Arial, sans-serif'],
+  ['Palatino', 'Palatino, serif'],
   ['Times', "'Times New Roman', serif"],
-  ['Impact', 'Impact, sans-serif'],
-  ['Verdana', 'Verdana, sans-serif'],
-  ['Palatino', 'Palatino, serif']
+  ['Courier', "'Courier New', monospace"]
 ];
 
 function appFont() {
@@ -2974,8 +2974,8 @@ function requireAccount() {
     if (btn.dataset.tab === 'settings') return;
     btn.hidden = !on && btn.dataset.tab !== 'settings';
   });
-  const profile = document.querySelector('#subnav button[data-tab="profile"]');
-  if (profile) profile.hidden = false;
+  const friends = document.querySelector('#subnav button[data-tab="friends"]');
+  if (friends) friends.hidden = !sbSession()?.user;
   if (!on) showTab('settings');
 }
 
@@ -3337,6 +3337,7 @@ function renderSettings() {
       ${getReminders().length ? getReminders().map(r => `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #2a2a2a;"><span>${escapeHtml(r.title)} · ${new Date(r.at).toLocaleString()}</span><button type="button" onclick="removeReminder('${r.id}')">Remove</button></div>`).join('') : '<p class="backup-note">No movie reminders yet. Open a movie and tap Remind me.</p>'}
     </div>
     <div class="backup-box lean-extra">
+      <div class="stat-label" style="margin-bottom:8px;">Look</div>
       <div class="stat-label" style="margin-bottom:6px;">Background</div>
       <div class="set-grid">
         <button type="button" class="${themeMode() === 'dark' ? 'on' : ''}" onclick="setThemeMode('dark')">Dark</button>
@@ -3345,15 +3346,19 @@ function renderSettings() {
           <input type="color" value="${localStorage.getItem('appBg') || '#1a1714'}" oninput="setCustomBg(this.value)" onchange="setCustomBg(this.value)">
         </label>
       </div>
-    </div>
-    <div class="backup-box lean-extra">
-      <div class="stat-label" style="margin-bottom:6px;">Color</div>
+      <div class="stat-label" style="margin:12px 0 6px;">Color</div>
       <div class="set-grid">
         ${Object.entries(THEME_COLORS).map(([name, hex]) => `<button type="button" class="${themeColor() === hex ? 'on' : ''}" onclick="setThemeColor('${hex}')" style="color:${hex}">${name[0].toUpperCase() + name.slice(1)}</button>`).join('')}
         <label class="set-swatch">Custom
           <input type="color" value="${themeColor()}" oninput="setThemeColor(this.value, true)" onchange="setThemeColor(this.value, true)">
         </label>
       </div>
+      <div class="stat-label" style="margin:12px 0 6px;">Font</div>
+      <div class="set-grid">
+        ${APP_FONTS.map(([name]) => `<button type="button" class="${appFont() === name ? 'on' : ''}" onclick="setAppFont('${name}')" style="font-family:${APP_FONTS.find(f => f[0] === name)[1]}">${name}</button>`).join('')}
+        <button type="button" onclick="document.getElementById('fontFile').click()">Import</button>
+      </div>
+      <input id="fontFile" type="file" accept=".ttf,.otf,.woff,.woff2" hidden onchange="importFont(event)">
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Lean</div>
@@ -3365,20 +3370,11 @@ function renderSettings() {
     </div>
     <div class="backup-box lean-extra">
       <div class="stat-label" style="margin-bottom:6px;">Font size</div>
-      <p class="backup-note">Large keeps 7 genres. The header stays the same size.</p>
       <div class="set-grid">
         <button type="button" class="${fontPreset() === 'small' ? 'on' : ''}" onclick="setFontPreset('small')">Small</button>
         <button type="button" class="${fontPreset() === 'medium' ? 'on' : ''}" onclick="setFontPreset('medium')">Medium</button>
         <button type="button" class="${fontPreset() === 'large' ? 'on' : ''}" onclick="setFontPreset('large')">Large</button>
       </div>
-    </div>
-    <div class="backup-box lean-extra">
-      <div class="stat-label" style="margin-bottom:6px;">Font</div>
-      <div class="set-grid">
-        ${APP_FONTS.map(([name]) => `<button type="button" class="${appFont() === name ? 'on' : ''}" onclick="setAppFont('${name}')">${name}</button>`).join('')}
-        <button type="button" onclick="document.getElementById('fontFile').click()">Import font</button>
-      </div>
-      <input id="fontFile" type="file" accept=".ttf,.otf,.woff,.woff2" hidden onchange="importFont(event)">
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Search History</div>
@@ -3392,7 +3388,7 @@ function renderSettings() {
         ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.90</p>
+    <p class="backup-note app-foot">Film Ledger v7.91</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
