@@ -1281,7 +1281,7 @@ function renderSeasonal(page = 1) {
   seasonalPage = page;
   const el = document.getElementById('searchSeasonal');
   const apiKey = tmdbKey();
-  if (!apiKey) { el.innerHTML = '<div class="empty">Add your TMDB API key in Settings to load seasonal titles.</div>'; return; }
+  if (!apiKey) { el.innerHTML = '<div class="empty">Search is not available right now.</div>'; return; }
   el.innerHTML = '<div class="empty">Loading seasonal...</div>';
   const month = new Date().getMonth();
   let theme = seasonalChoice();
@@ -1345,7 +1345,7 @@ function renderRecommendations(page = 1) {
   const el = document.getElementById('searchRecs');
   if (!el) return;
   const apiKey = tmdbKey();
-  if (!apiKey) { el.innerHTML = '<div class="empty">Add your TMDB API key in Settings first.</div>'; return; }
+  if (!apiKey) { el.innerHTML = '<div class="empty">Recommendations are not available right now.</div>'; return; }
   const seeds = buildTop(filtered(), 'pinAllTime').filter(m => m.tmdbId);
   const watched = filtered().filter(m => m.status === 'watched' && m.tmdbId && !seeds.some(s => s.id === m.id)).sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 20);
   const added = filtered().filter(m => m.tmdbId && !seeds.some(s => s.id === m.id) && !watched.some(s => s.id === m.id)).slice(0, 20);
@@ -1484,7 +1484,7 @@ function onSearchInput() {
 function fetchSuggestions(q) {
   const apiKey = tmdbKey() || '';
   const box = document.getElementById('suggestions');
-  if (!apiKey) { box.innerHTML = '<div class="empty">Add your TMDB API key in Settings to search.</div>'; return; }
+  if (!apiKey) { box.innerHTML = '<div class="empty">Search is not available right now.</div>'; return; }
   const variants = [q, ...titleVariants(q)];
   const fetches = variants.slice(0, 3).flatMap(v => [
     tmdbFetch(`search/multi&query=${encodeURIComponent(v)}&language=en-US&page=1`).then(r => r.json()).catch(() => ({ results: [] })),
@@ -3327,11 +3327,6 @@ function renderSettings() {
   const key = tmdbKey() || '';
   const recent = JSON.parse(localStorage.getItem('recentSearches') || '[]');
   el.innerHTML = profileBox() + `
-      <div class="stat-label" style="margin-bottom:6px;">TMDB API Key</div>
-      <p class="backup-note">Search and recommendations need a free key from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>.</p>
-      <input id="settingsKey" type="text" value="${escapeHtml(key)}" placeholder="Paste your TMDB key" autocomplete="off" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:10px;">
-      <button type="button" onclick="saveApiKey()">Save Key</button>
-    </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Reminders</div>
       <p class="backup-note">Fires while the app is open. Closed-app reminders wait for the real app.</p>
@@ -3390,7 +3385,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.88</p>
+    <p class="backup-note app-foot">Film Ledger v7.89</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
