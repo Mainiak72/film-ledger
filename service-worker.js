@@ -1,9 +1,9 @@
-const CACHE_NAME = 'film-ledger-v7.83';
+const CACHE_NAME = 'film-ledger-v7.84';
 const urlsToCache = [
   './',
   './index.html',
   './styles.css?v=7800',
-  './app.js?v=7830',
+  './app.js?v=7840',
   './manifest.json',
   './film-ledger-title.png?v=614',
   './touch736.png'
