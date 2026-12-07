@@ -2,6 +2,25 @@ let movies = JSON.parse(localStorage.getItem('movies') || '[]');
 let currentMode = localStorage.getItem('currentMode') || 'movie'; // 'movie' or 'tv'
 let suggestTimer = null;
 
+// Drop a commercial TMDB key here. Leave it empty to use the key in Settings.
+// When the paid key is ready, this should come from the backend, not the app.
+const APP_TMDB_KEY = '';
+
+function tmdbKey() {
+  return APP_TMDB_KEY || tmdbKey() || '';
+}
+
+function exploring() {
+  return localStorage.getItem('exploring') === '1' && !sbSession()?.user;
+}
+
+function startExplore() {
+  localStorage.setItem('exploring', '1');
+  applyDisplayName();
+  showTab('watchlist');
+  showToast('Exploring. Your list stays on this device until you make an account.');
+}
+
 function languageCode(details) {
   const map = {
     en: 'ENG', fr: 'FRA', es: 'SPA', de: 'GER', it: 'ITA', ja: 'JPN', ko: 'KOR',
@@ -15,7 +34,7 @@ function languageCode(details) {
 }
 
 function backfillLanguages() {
-  const apiKey = localStorage.getItem('tmdbKey');
+  const apiKey = tmdbKey();
   if (!apiKey) return;
   const missing = movies.filter(m => m.tmdbId && !m.language).slice(0, 8);
   missing.forEach(m => {
@@ -599,7 +618,7 @@ function setWatchedSort(mode) {
 }
 
 async function backfillRuntime() {
-  const apiKey = localStorage.getItem('tmdbKey');
+  const apiKey = tmdbKey();
   if (!apiKey) { showToast('Need a TMDB key for runtime'); return; }
   const missing = movies.filter(m => !m.runtime && m.tmdbId);
   if (!missing.length) return;
@@ -763,7 +782,7 @@ function movieCard(m, rank) {
 }
 
 function showSearchDetails(tmdbId, mediaType) {
-  const apiKey = localStorage.getItem('tmdbKey');
+  const apiKey = tmdbKey();
   if (!apiKey) return alert('Add your TMDB key first.');
   const endpoint = mediaType === 'tv' ? 'tv' : 'movie';
   Promise.all([
@@ -787,7 +806,7 @@ function showDetails(id) {
     alert('No details available for this entry.');
     return;
   }
-  const apiKey = localStorage.getItem('tmdbKey');
+  const apiKey = tmdbKey();
   if (!apiKey) {
     alert('Add your TMDB API key first.');
     return;
@@ -1011,7 +1030,7 @@ function lookupSeries() {
   const watched = filtered().filter(m => m.status === 'watched');
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const local = watched.filter(m => words.every(w => (m.title || '').toLowerCase().includes(w)));
-  const apiKey = localStorage.getItem('tmdbKey');
+  const apiKey = tmdbKey();
   const finish = ids => {
     const extra = ids ? watched.filter(m => ids.has(m.tmdbId) && !local.some(x => x.id === m.id)) : [];
     const found = [...local, ...extra].sort((a, b) => (b.rating || 0) - (a.rating || 0) || (a.title || '').localeCompare(b.title || ''));
@@ -1244,7 +1263,7 @@ function setSeasonalTheme(id) {
 function renderSeasonal(page = 1) {
   seasonalPage = page;
   const el = document.getElementById('searchSeasonal');
-  const apiKey = localStorage.getItem('tmdbKey');
+  const apiKey = tmdbKey();
   if (!apiKey) { el.innerHTML = '<div class="empty">Add your TMDB API key in Settings to load seasonal titles.</div>'; return; }
   el.innerHTML = '<div class="empty">Loading seasonal...</div>';
   const month = new Date().getMonth();
@@ -1308,7 +1327,7 @@ function renderRecommendations(page = 1) {
   recsPage = page;
   const el = document.getElementById('searchRecs');
   if (!el) return;
-  const apiKey = localStorage.getItem('tmdbKey');
+  const apiKey = tmdbKey();
   if (!apiKey) { el.innerHTML = '<div class="empty">Add your TMDB API key in Settings first.</div>'; return; }
   const seeds = buildTop(filtered(), 'pinAllTime').filter(m => m.tmdbId);
   const watched = filtered().filter(m => m.status === 'watched' && m.tmdbId && !seeds.some(s => s.id === m.id)).sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 20);
@@ -1356,7 +1375,7 @@ function renderRecommendations(page = 1) {
 }
 
 function loadPopularRecs(el, page) {
-  const apiKey = localStorage.getItem('tmdbKey');
+  const apiKey = tmdbKey();
   const decade = localStorage.getItem('recDecade') || 'all';
   const endpoint = currentMode === 'tv' ? 'tv' : 'movie';
   const dateQ = decade === 'all' ? '' : (endpoint === 'tv'
@@ -1446,7 +1465,7 @@ function onSearchInput() {
 }
 
 function fetchSuggestions(q) {
-  const apiKey = localStorage.getItem('tmdbKey') || '';
+  const apiKey = tmdbKey() || '';
   const box = document.getElementById('suggestions');
   if (!apiKey) { box.innerHTML = '<div class="empty">Add your TMDB API key in Settings to search.</div>'; return; }
   const variants = [q, ...titleVariants(q)];
@@ -1514,7 +1533,7 @@ function pickSuggestion(i) {
   const item = (window._suggestions || [])[i];
   if (!item) return;
   document.getElementById('suggestions').innerHTML = '';
-  const apiKey = localStorage.getItem('tmdbKey') || '';
+  const apiKey = tmdbKey() || '';
   const resultsEl = document.getElementById('searchResults');
   if (item.kind === 'person') {
     document.getElementById('searchQuery').value = item.data.name;
@@ -1578,7 +1597,7 @@ function searchMovies(page = 1) {
   if (sugg) sugg.innerHTML = '';
   const queryEl = document.getElementById('searchQuery');
   const query = queryEl ? queryEl.value.trim() : '';
-  const apiKey = localStorage.getItem('tmdbKey') || '';
+  const apiKey = tmdbKey() || '';
   if (!query && !searchGenres.length) {
     showRecentSearches();
     return;
@@ -1919,11 +1938,11 @@ function searchBoxesHtml(query, genre, person, company) {
 function openPersonBox() {
   const person = window._searchBoxes && window._searchBoxes.person;
   if (!person) return;
-  showPersonCredits(person, localStorage.getItem('tmdbKey') || '', document.getElementById('searchResults'), person.name);
+  showPersonCredits(person, tmdbKey() || '', document.getElementById('searchResults'), person.name);
 }
 
 function showGenreResults(genreId, name, page = 1) {
-  const apiKey = localStorage.getItem('tmdbKey') || '';
+  const apiKey = tmdbKey() || '';
   const resultsEl = document.getElementById('searchResults');
   const endpoint = currentMode === 'tv' ? 'tv' : 'movie';
   window._discover = { type: 'genre', genreId, name, page };
@@ -1935,7 +1954,7 @@ function showGenreResults(genreId, name, page = 1) {
 }
 
 function showCompanyResults(companyId, name, page = 1) {
-  const apiKey = localStorage.getItem('tmdbKey') || '';
+  const apiKey = tmdbKey() || '';
   const resultsEl = document.getElementById('searchResults');
   const endpoint = currentMode === 'tv' ? 'tv' : 'movie';
   window._discover = { type: 'company', companyId, name, page };
@@ -1948,7 +1967,7 @@ function showCompanyResults(companyId, name, page = 1) {
 
 function discoverPage(n) {
   const d = window._discover || {};
-  if (d.type === 'genres') searchByGenres(n, localStorage.getItem('tmdbKey') || '', document.getElementById('searchResults'));
+  if (d.type === 'genres') searchByGenres(n, tmdbKey() || '', document.getElementById('searchResults'));
   else if (d.type === 'company') showCompanyResults(d.companyId, d.name, n);
   else showGenreResults(d.genreId, d.name, n);
 }
@@ -2143,7 +2162,7 @@ function libraryPayload() {
     views: JSON.parse(localStorage.getItem('viewModes') || '{}'),
     reminders: getReminders(),
     remindTime: reminderTime(),
-    tmdbKey: localStorage.getItem('tmdbKey') || '',
+    tmdbKey: tmdbKey() || '',
     exportedAt: new Date().toISOString()
   };
 }
@@ -2216,7 +2235,7 @@ function importData(event) {
           const key = (m.mediaType || 'movie') + ':' + m.tmdbId;
           if (!have.has(key)) { movies.push(m); have.add(key); added++; }
         });
-        if (parsed && parsed.tmdbKey && !localStorage.getItem('tmdbKey')) localStorage.setItem('tmdbKey', parsed.tmdbKey);
+        if (parsed && parsed.tmdbKey && !tmdbKey()) localStorage.setItem('tmdbKey', parsed.tmdbKey);
         if (parsed && parsed.views) localStorage.setItem('viewModes', JSON.stringify(parsed.views));
         if (parsed && Array.isArray(parsed.reminders)) localStorage.setItem('reminders', JSON.stringify(parsed.reminders));
         if (parsed && parsed.remindTime) localStorage.setItem('remindTime', parsed.remindTime);
@@ -2338,7 +2357,7 @@ function addFromSearch(tmdbId, title, year, genreIds, overview, mediaType, poste
 }
 
 async function fillCredits(m) {
-  const apiKey = localStorage.getItem('tmdbKey');
+  const apiKey = tmdbKey();
   if (!apiKey || !m.tmdbId) return;
   try {
     const endpoint = m.mediaType === 'tv' ? 'tv' : 'movie';
@@ -2585,7 +2604,7 @@ function favLine(label, key, item) {
 }
 function loadFavoritePeople(rated) {
   const el = document.getElementById('favPeople');
-  const apiKey = localStorage.getItem('tmdbKey');
+  const apiKey = tmdbKey();
   if (!el) return;
   const pool = rated
     .filter(m => m.tmdbId && (m.favorite || m.rating >= 70))
@@ -2931,13 +2950,13 @@ function displayName() {
 }
 
 function requireAccount() {
-  const on = !!sbSession()?.user;
+  const on = !!sbSession()?.user || exploring();
   document.querySelectorAll('#subnav button').forEach(btn => {
     if (btn.dataset.tab === 'profile') return;
     btn.hidden = !on && btn.dataset.tab !== 'settings';
   });
   const friends = document.querySelector('#subnav button[data-tab="friends"]');
-  if (friends) friends.hidden = !on;
+  if (friends) friends.hidden = !sbSession()?.user;
   if (!on) showTab('profile');
 }
 
@@ -3045,6 +3064,7 @@ async function logInAccount() {
     const data = await sbAuth('/auth/v1/token?grant_type=password', { email, password });
     rememberLogin(email, password);
     saveSession(data);
+    localStorage.removeItem('exploring');
     saveToKeychain(email, password);
     localStorage.removeItem('ledgerHidden');
     const fresh = await fetch(SUPABASE_URL + '/auth/v1/user', { headers: sbHeaders(true) }).then(r => r.json()).catch(() => ({}));
@@ -3073,6 +3093,7 @@ async function logInAccount() {
 function logOutAccount() {
   localStorage.removeItem('sbSession');
   localStorage.removeItem('ledgerName');
+  localStorage.removeItem('exploring');
   applyDisplayName();
   showToast('Logged out');
   renderProfile();
@@ -3208,7 +3229,7 @@ function profileBox() {
     return `
       <div class="backup-box">
         <div class="stat-label" style="margin-bottom:6px;">Profile</div>
-        <p class="backup-note">An account is required. Log in to use Film Ledger.</p>
+        <p class="backup-note">Log in to keep your list. Or explore on this device only.</p>
         <input id="acctEmail" type="email" placeholder="Email" value="${escapeHtml(login.email || '')}" autocomplete="username" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
         <div style="display:flex; gap:6px; margin-bottom:10px;">
           <input id="acctPassword" type="password" placeholder="Password" value="${escapeHtml(login.password || '')}" autocomplete="current-password" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
@@ -3219,6 +3240,7 @@ function profileBox() {
           <button type="button" data-auth="login" onclick="logInAccount()">Log in</button>
           <button type="button" onclick="fillFromKeychain()">Face ID</button>
           <button type="button" onclick="recoverAccount()">Forgot password</button>
+          <button type="button" onclick="startExplore()">Explore</button>
         </div>
         <p id="authNote" class="backup-note" style="margin-top:10px;"></p>
       </div>`;
@@ -3259,7 +3281,7 @@ function toggleSecret(id, btn) {
 function renderSettings() {
   const el = document.getElementById('settings');
   if (!el) return;
-  const key = localStorage.getItem('tmdbKey') || '';
+  const key = tmdbKey() || '';
   const recent = JSON.parse(localStorage.getItem('recentSearches') || '[]');
   el.innerHTML = `
     <div class="backup-box">
@@ -3336,7 +3358,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.81</p>
+    <p class="backup-note app-foot">Film Ledger v7.82</p>
   `;
 }
 
@@ -3606,7 +3628,7 @@ function renderProfile() {
 
 function showTab(tab) {
   if (!tab) return;
-  if (!sbSession()?.user && tab !== 'profile' && tab !== 'settings') {
+  if (!sbSession()?.user && !exploring() && tab !== 'profile' && tab !== 'settings') {
     showTab('profile');
     return;
   }
@@ -3647,7 +3669,7 @@ function sizeTop() {
 }
 
 async function backfillPosters() {
-  const apiKey = localStorage.getItem('tmdbKey');
+  const apiKey = tmdbKey();
   if (!apiKey) return;
   const missing = movies.filter(m => m.tmdbId && !m.poster).slice(0, 12);
   for (const m of missing) {
