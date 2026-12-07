@@ -35,6 +35,7 @@ function startExplore() {
   applyDisplayName();
   showTab('watchlist');
   showToast('Exploring. Your list stays on this device until you make an account.');
+  setTimeout(() => startTour(false), 400);
 }
 
 function languageCode(details) {
@@ -2971,8 +2972,8 @@ function requireAccount() {
     if (btn.dataset.tab === 'profile') return;
     btn.hidden = !on && btn.dataset.tab !== 'settings';
   });
-  const friends = document.querySelector('#subnav button[data-tab="friends"]');
-  if (friends) friends.hidden = !sbSession()?.user;
+  const profile = document.querySelector('#subnav button[data-tab="profile"]');
+  if (profile) profile.hidden = false;
   if (!on) showTab('profile');
 }
 
@@ -3081,6 +3082,7 @@ async function logInAccount() {
     rememberLogin(email, password);
     saveSession(data);
     localStorage.removeItem('exploring');
+    localStorage.setItem('tourDone', '1');
     saveToKeychain(email, password);
     localStorage.removeItem('ledgerHidden');
     const fresh = await fetch(SUPABASE_URL + '/auth/v1/user', { headers: sbHeaders(true) }).then(r => r.json()).catch(() => ({}));
@@ -3374,7 +3376,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.85</p>
+    <p class="backup-note app-foot">Film Ledger v7.86</p>
   `;
 }
 
@@ -3774,14 +3776,14 @@ let resultTap = { key: '', at: 0 };
 
 const TOUR = [
   ['Movies and TV', 'Two libraries. Movies and TV Shows at the top choose which one you are in.', '', '.mode-switch'],
-  ['Three views', 'Bullet(S), list(M), and posters(L). The choice is saved on that tab alone. Watchlist can be posters while Watched stays on the list. Search, Recommended, and Seasonal each keep their own. Movies and TV remember theirs separately.', 'watchlist', '#watchlist .view-toggle, #subnav button[data-tab="watchlist"]'],
-  ['Search', 'Type a title, actor, director, studio etc. Tap Add to put it on your list.', 'search', '#search .search-bar, #subnav button[data-tab="search"]'],
+  ['Three views', 'Bullet, list, and posters. The choice is saved on that tab alone. Watchlist can be posters while Watched stays on the list.', 'watchlist', '#watchlist .view-toggle, #subnav button[data-tab="watchlist"]'],
+  ['Search', 'Type a title, actor, director, or studio. Tap Add to put it on your list.', 'search', '#search .search-bar, #subnav button[data-tab="search"]'],
   ['Undo', 'Within 10 seconds, double-tap the Add button to take it back.', 'search', '#searchResults, #search .search-bar'],
-  ['Your lists', 'Watchlist, Watching, and Watched are where a title lives. Movies/Shows Movie as you go.', 'watchlist', '#subnav button[data-tab="watchlist"], #subnav button[data-tab="watching"], #subnav button[data-tab="alltime"]'],
-  ['Rate', 'Tap Rate on any watchlist/watching title and give it a score. That is what builds your rankings.', 'alltime', '#subnav button[data-tab="alltime"], #alltime'],
+  ['Your lists', 'Watchlist, Watching, and Watched are where a title lives. Move it as you go.', 'watchlist', '#subnav button[data-tab="watchlist"], #subnav button[data-tab="watching"], #subnav button[data-tab="alltime"]'],
+  ['Rate', 'Tap Rate on a title and give it a score. That builds your rankings.', 'alltime', '#subnav button[data-tab="alltime"], #alltime'],
   ['Rankings', 'Your scores make three lists. Top 10, the best of each decade, and the Worst 10.', 'you', '#you .search-sub, #subnav button[data-tab="you"]'],
-  ['Ideas', 'Recommended and Seasonal are places to find something new. Tap Add to put it on your list. Each tab keeps its own view.', 'search', '#search .search-sub'],
-  ['Account', 'Log in if you want this list on another device. Add a friend to see their lists.', 'settings', '#subnav button[data-tab="settings"], #settings .backup-box']
+  ['Ideas', 'Recommended and Seasonal sit under Search. Tap Add to put one on your list.', 'search', '#search .search-sub'],
+  ['This device', 'You are exploring. The list stays on this device. Make an account in Profile to keep it and add friends.', 'profile', '#subnav button[data-tab="profile"]']
 ];
 
 function clearTourMarks() {
@@ -3881,8 +3883,8 @@ function startLedger() {
   if (sbSession()?.user) {
     loadProfile();
     pullMovies();
+    localStorage.setItem('tourDone', '1');
   }
-  setTimeout(() => startTour(false), 400);
 }
 
 if (document.readyState === "loading") {
