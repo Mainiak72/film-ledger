@@ -12,6 +12,11 @@ function tmdbKey() {
   return APP_TMDB_KEY || localStorage.getItem('tmdbKey') || '';
 }
 
+function tmdbFetch(path) {
+  const headers = USE_BACKEND_KEY ? { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY } : {};
+  return fetch(tmdbUrl(path), { headers });
+}
+
 function tmdbUrl(path) {
   if (path.includes('&') && !path.includes('?')) path = path.replace('&', '?');
   if (USE_BACKEND_KEY) {
@@ -50,7 +55,7 @@ function backfillLanguages() {
   const missing = movies.filter(m => m.tmdbId && !m.language).slice(0, 8);
   missing.forEach(m => {
     const endpoint = m.mediaType === 'tv' ? 'tv' : 'movie';
-    fetch(tmdbUrl(`${endpoint}/${m.tmdbId}&language=en-US`))
+    tmdbFetch(`${endpoint}/${m.tmdbId}&language=en-US`)
       .then(r => r.json())
       .then(data => {
         const code = languageCode(data);
@@ -637,7 +642,7 @@ async function backfillRuntime() {
   for (const m of missing.slice(0, 40)) {
     try {
       const endpoint = m.mediaType === 'tv' ? 'tv' : 'movie';
-      const det = await fetch(tmdbUrl(`${endpoint}/${m.tmdbId}`)).then(r => r.json());
+      const det = await tmdbFetch(`${endpoint}/${m.tmdbId}`).then(r => r.json());
       if (det.runtime) m.runtime = det.runtime;
       else if (det.episode_run_time && det.episode_run_time[0]) m.runtime = det.episode_run_time[0];
     } catch {}
@@ -797,8 +802,8 @@ function showSearchDetails(tmdbId, mediaType) {
   if (!apiKey) return alert('Add your TMDB key first.');
   const endpoint = mediaType === 'tv' ? 'tv' : 'movie';
   Promise.all([
-    fetch(tmdbUrl(`${endpoint}/${tmdbId}&language=en-US&append_to_response=credits,release_dates,videos`)).then(r => r.json()),
-    fetch(tmdbUrl(`${endpoint}/${tmdbId}/watch/providers`)).then(r => r.json())
+    tmdbFetch(`${endpoint}/${tmdbId}&language=en-US&append_to_response=credits,release_dates,videos`).then(r => r.json()),
+    tmdbFetch(`${endpoint}/${tmdbId}/watch/providers`).then(r => r.json())
   ]).then(([details, providers]) => {
     if (!details || details.success === false) { alert('Could not load details.'); return; }
     const tempId = 'search-' + tmdbId;
@@ -826,8 +831,8 @@ function showDetails(id) {
   const endpoint = m.mediaType === 'tv' ? 'tv' : 'movie';
   
   Promise.all([
-    fetch(tmdbUrl(`${endpoint}/${m.tmdbId}&language=en-US&append_to_response=credits,release_dates,videos`)).then(r => r.json()),
-    fetch(tmdbUrl(`${endpoint}/${m.tmdbId}/watch/providers`)).then(r => r.json())
+    tmdbFetch(`${endpoint}/${m.tmdbId}&language=en-US&append_to_response=credits,release_dates,videos`).then(r => r.json()),
+    tmdbFetch(`${endpoint}/${m.tmdbId}/watch/providers`).then(r => r.json())
   ]).then(([details, providers]) => {
     const overview = details.overview || 'No description available.';
     const releaseDate = details.release_date || details.first_air_date || '—';
@@ -1052,17 +1057,17 @@ function lookupSeries() {
       : `<div class="empty">None of your watched movies match “${escapeHtml(q)}”.</div>`;
   };
   if (!apiKey) { finish(null); return; }
-  fetch(tmdbUrl(`search/movie&query=${encodeURIComponent(q)}&language=en-US`))
+  tmdbFetch(`search/movie&query=${encodeURIComponent(q)}&language=en-US`)
     .then(r => r.json())
     .then(data => {
       const hit = (data.results || [])[0];
       if (!hit) { finish(null); return; }
-      return fetch(tmdbUrl(`movie/${hit.id}`)).then(r => r.json());
+      return tmdbFetch(`movie/${hit.id}`).then(r => r.json());
     })
     .then(details => {
       const cid = details && details.belongs_to_collection && details.belongs_to_collection.id;
       if (!cid) { finish(null); return; }
-      return fetch(tmdbUrl(`collection/${cid}`)).then(r => r.json());
+      return tmdbFetch(`collection/${cid}`).then(r => r.json());
     })
     .then(col => finish(col && col.parts ? new Set(col.parts.map(p => p.id)) : null))
     .catch(() => finish(null));
@@ -1308,7 +1313,7 @@ function renderSeasonal(page = 1) {
   const decadeQ = decade === 'all' ? '' : (endpoint === 'tv'
     ? `&first_air_date.gte=${decade}-01-01&first_air_date.lte=${Number(decade)+9}-12-31`
     : `&primary_release_date.gte=${decade}-01-01&primary_release_date.lte=${Number(decade)+9}-12-31`);
-    fetch(tmdbUrl(`discover/${endpoint}&with_genres=${genreId}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false${decadeQ}`))
+    tmdbFetch(`discover/${endpoint}&with_genres=${genreId}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false${decadeQ}`)
     .then(r => r.json()).then(data => {
       const results = (data.results || []).slice(0, 20);
       if (!results.length) { el.innerHTML = `<div class="empty">No ${label} ${typeLabel.toLowerCase()} found.</div>`; return; }
@@ -1358,13 +1363,13 @@ function renderRecommendations(page = 1) {
   const genreIds = genreIdsFromText(seed.genre);
   const jobs = [];
   for (let p = 1; p <= 5; p++) {
-    jobs.push(fetch(tmdbUrl(`${endpoint}/${seed.tmdbId}/recommendations&language=en-US&page=${p}`)).then(r => r.json()).then(d => (d.results || []).map(m => ({ ...m, endpoint }))).catch(() => []));
-    jobs.push(fetch(tmdbUrl(`${endpoint}/${seed.tmdbId}/similar&language=en-US&page=${p}`)).then(r => r.json()).then(d => (d.results || []).map(m => ({ ...m, endpoint }))).catch(() => []));
+    jobs.push(tmdbFetch(`${endpoint}/${seed.tmdbId}/recommendations&language=en-US&page=${p}`).then(r => r.json()).then(d => (d.results || []).map(m => ({ ...m, endpoint }))).catch(() => []));
+    jobs.push(tmdbFetch(`${endpoint}/${seed.tmdbId}/similar&language=en-US&page=${p}`).then(r => r.json()).then(d => (d.results || []).map(m => ({ ...m, endpoint }))).catch(() => []));
   }
   if (genreIds) {
     const dateQ = decade === 'all' ? '' : `&primary_release_date.gte=${decade}-01-01&primary_release_date.lte=${Number(decade) + 9}-12-31`;
     for (let p = 1; p <= 5; p++) {
-      jobs.push(fetch(tmdbUrl(`discover/${endpoint}&with_genres=${genreIds}&language=en-US&page=${p}&sort_by=popularity.desc&include_adult=false${dateQ}`)).then(r => r.json()).then(d => (d.results || []).map(m => ({ ...m, endpoint }))).catch(() => []));
+      jobs.push(tmdbFetch(`discover/${endpoint}&with_genres=${genreIds}&language=en-US&page=${p}&sort_by=popularity.desc&include_adult=false${dateQ}`).then(r => r.json()).then(d => (d.results || []).map(m => ({ ...m, endpoint }))).catch(() => []));
     }
   }
   Promise.all(jobs).then(groups => {
@@ -1395,7 +1400,7 @@ function loadPopularRecs(el, page) {
   el.innerHTML = '<div class="empty">Loading popular titles...</div>';
   const jobs = [];
   for (let p = 1; p <= 5; p++) {
-    jobs.push(fetch(tmdbUrl(`discover/${endpoint}&language=en-US&page=${p}&sort_by=popularity.desc&include_adult=false${dateQ}`)).then(r => r.json()).then(d => (d.results || []).map(m => ({ ...m, endpoint }))).catch(() => []));
+    jobs.push(tmdbFetch(`discover/${endpoint}&language=en-US&page=${p}&sort_by=popularity.desc&include_adult=false${dateQ}`).then(r => r.json()).then(d => (d.results || []).map(m => ({ ...m, endpoint }))).catch(() => []));
   }
   Promise.all(jobs).then(groups => {
     const items = groups.flat().filter(m => !movies.some(x => String(x.tmdbId) === String(m.id)));
@@ -1481,8 +1486,8 @@ function fetchSuggestions(q) {
   if (!apiKey) { box.innerHTML = '<div class="empty">Add your TMDB API key in Settings to search.</div>'; return; }
   const variants = [q, ...titleVariants(q)];
   const fetches = variants.slice(0, 3).flatMap(v => [
-    fetch(tmdbUrl(`search/multi&query=${encodeURIComponent(v)}&language=en-US&page=1`)).then(r => r.json()).catch(() => ({ results: [] })),
-    fetch(tmdbUrl(`search/person&query=${encodeURIComponent(v)}&language=en-US&page=1`)).then(r => r.json()).catch(() => ({ results: [] }))
+    tmdbFetch(`search/multi&query=${encodeURIComponent(v)}&language=en-US&page=1`).then(r => r.json()).catch(() => ({ results: [] })),
+    tmdbFetch(`search/person&query=${encodeURIComponent(v)}&language=en-US&page=1`).then(r => r.json()).catch(() => ({ results: [] }))
   ]);
   Promise.all(fetches).then(results => {
     if (document.getElementById('searchQuery').value.trim() !== q) return;
@@ -1727,7 +1732,7 @@ function groupPersonCredits(person, credits) {
 function showPersonCredits(person, apiKey, resultsEl, query) {
   window._personView = { person, apiKey };
   resultsEl.innerHTML = '<div class="empty">Loading ' + escapeHtml(person.name) + '...</div>';
-  fetch(tmdbUrl(`person/${person.id}/combined_credits`))
+  tmdbFetch(`person/${person.id}/combined_credits`)
     .then(r => r.json())
     .then(credits => {
       window._personCredits = credits;
@@ -1771,7 +1776,7 @@ function clearPerson() {
 }
 
 function doPersonSearch(query, apiKey, resultsEl) {
-  fetch(tmdbUrl(`search/person&query=${encodeURIComponent(query)}&language=en-US&page=1`))
+  tmdbFetch(`search/person&query=${encodeURIComponent(query)}&language=en-US&page=1`)
     .then(r => r.json())
     .then(personData => {
       if (!personData.results || personData.results.length === 0) {
@@ -1879,7 +1884,7 @@ function searchByGenres(page, apiKey, resultsEl) {
   const keywords = searchGenres.map(name => MAIN_GENRES.find(([n]) => n === name)?.[2]).filter(Boolean).join(',');
   const keyQ = keywords ? `&with_keywords=${keywords}` : '';
   window._discover = { type: 'genres', name: label, page, endpoint };
-  fetch(tmdbUrl(`discover/${endpoint}&with_genres=${ids}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false${date}${anime}${keyQ}`))
+  tmdbFetch(`discover/${endpoint}&with_genres=${ids}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false${date}${anime}${keyQ}`)
     .then(r => r.json())
     .then(data => { window._discoverData = data; paintDiscover(resultsEl, data, endpoint, label, page); })
     .catch(() => resultsEl.innerHTML = '<div class="empty">Genre search failed.</div>');
@@ -1889,9 +1894,9 @@ function doTitleSearch(query, page, apiKey, resultsEl, tried = []) {
   const endpoint = currentMode === 'tv' ? 'tv' : 'movie';
   window._lastSearch = { query, page };
   const genre = matchGenre(query);
-  const personP = fetch(tmdbUrl(`search/person&query=${encodeURIComponent(query)}&language=en-US&page=1`)).then(r => r.json()).then(d => (d.results || [])[0]).catch(() => null);
-  const companyP = fetch(tmdbUrl(`search/company&query=${encodeURIComponent(query)}&page=1`)).then(r => r.json()).then(d => pickStudio(d.results || [], query)).catch(() => null);
-  const titlesP = fetch(tmdbUrl(`search/${endpoint}&query=${encodeURIComponent(query)}&language=en-US&page=${page}`)).then(r => r.json().then(data => ({ ok: r.ok, data }))).catch(err => ({ ok: false, data: { status_message: String(err) } }));
+  const personP = tmdbFetch(`search/person&query=${encodeURIComponent(query)}&language=en-US&page=1`).then(r => r.json()).then(d => (d.results || [])[0]).catch(() => null);
+  const companyP = tmdbFetch(`search/company&query=${encodeURIComponent(query)}&page=1`).then(r => r.json()).then(d => pickStudio(d.results || [], query)).catch(() => null);
+  const titlesP = tmdbFetch(`search/${endpoint}&query=${encodeURIComponent(query)}&language=en-US&page=${page}`).then(r => r.json().then(data => ({ ok: r.ok, data }))).catch(err => ({ ok: false, data: { status_message: String(err) } }));
   Promise.all([personP, companyP, titlesP]).then(([person, company, titleRes]) => {
     if (!titleRes.ok || titleRes.data.status_code) {
       resultsEl.innerHTML = '<div class="empty">Search failed: ' + escapeHtml(titleRes.data.status_message || 'TMDB rejected the key') + '. Check the API key in Settings.</div>';
@@ -1958,7 +1963,7 @@ function showGenreResults(genreId, name, page = 1) {
   const endpoint = currentMode === 'tv' ? 'tv' : 'movie';
   window._discover = { type: 'genre', genreId, name, page };
   resultsEl.innerHTML = '<div class="empty">Loading ' + escapeHtml(name) + '...</div>';
-  fetch(tmdbUrl(`discover/${endpoint}&with_genres=${genreId}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false`))
+  tmdbFetch(`discover/${endpoint}&with_genres=${genreId}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false`)
     .then(r => r.json())
     .then(data => { window._discover.endpoint = endpoint; window._discoverData = data; paintDiscover(resultsEl, data, endpoint, name, page); })
     .catch(() => resultsEl.innerHTML = '<div class="empty">Failed to load genre.</div>');
@@ -1970,7 +1975,7 @@ function showCompanyResults(companyId, name, page = 1) {
   const endpoint = currentMode === 'tv' ? 'tv' : 'movie';
   window._discover = { type: 'company', companyId, name, page };
   resultsEl.innerHTML = '<div class="empty">Loading ' + escapeHtml(name) + '...</div>';
-  fetch(tmdbUrl(`discover/${endpoint}&with_companies=${companyId}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false`))
+  tmdbFetch(`discover/${endpoint}&with_companies=${companyId}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false`)
     .then(r => r.json())
     .then(data => { window._discover.endpoint = endpoint; window._discoverData = data; paintDiscover(resultsEl, data, endpoint, name, page); })
     .catch(() => resultsEl.innerHTML = '<div class="empty">Failed to load studio.</div>');
@@ -2372,7 +2377,7 @@ async function fillCredits(m) {
   if (!apiKey || !m.tmdbId) return;
   try {
     const endpoint = m.mediaType === 'tv' ? 'tv' : 'movie';
-    const det = await fetch(tmdbUrl(`${endpoint}/${m.tmdbId}&append_to_response=credits`)).then(r => r.json());
+    const det = await tmdbFetch(`${endpoint}/${m.tmdbId}&append_to_response=credits`).then(r => r.json());
     if (det.runtime) m.runtime = det.runtime;
     else if (det.episode_run_time && det.episode_run_time[0]) m.runtime = det.episode_run_time[0];
     const director = (det.credits?.crew || []).find(c => c.job === 'Director' || c.job === 'Series Director');
@@ -2650,7 +2655,7 @@ function loadFavoritePeople(rated) {
   if (!apiKey || !pool.length) return;
   Promise.all(pool.map(m => {
     const endpoint = m.mediaType === 'tv' ? 'tv' : 'movie';
-    return fetch(tmdbUrl(`${endpoint}/${m.tmdbId}&append_to_response=credits`))
+    return tmdbFetch(`${endpoint}/${m.tmdbId}&append_to_response=credits`)
       .then(r => r.json())
       .then(d => ({ m, d }))
       .catch(() => null);
@@ -3369,7 +3374,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.84</p>
+    <p class="backup-note app-foot">Film Ledger v7.85</p>
   `;
 }
 
@@ -3686,7 +3691,7 @@ async function backfillPosters() {
   for (const m of missing) {
     try {
       const endpoint = m.mediaType === 'tv' ? 'tv' : 'movie';
-      const det = await fetch(tmdbUrl(`${endpoint}/${m.tmdbId}`)).then(r => r.json());
+      const det = await tmdbFetch(`${endpoint}/${m.tmdbId}`).then(r => r.json());
       if (det.poster_path) m.poster = det.poster_path;
     } catch {}
   }
