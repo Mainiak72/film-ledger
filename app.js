@@ -1308,14 +1308,15 @@ function renderRecommendations(page = 1) {
   recsPage = page;
   const el = document.getElementById('searchRecs');
   if (!el) return;
-  const seeds = buildTop(filtered(), 'pinAllTime').filter(m => m.tmdbId);
-  const watched = filtered().filter(m => m.status === 'watched' && m.tmdbId && !seeds.some(s => s.id === m.id)).sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 20);
-  const allSeeds = [...seeds, ...watched];
-  if (!allSeeds.length) { el.innerHTML = '<div class="empty">Rate a watched movie to get recommendations.</div>'; return; }
-  const pick = localStorage.getItem('recSeed') || seeds[0]?.id || allSeeds[0].id;
-  const seed = allSeeds.find(m => m.id === pick) || allSeeds[0];
   const apiKey = localStorage.getItem('tmdbKey');
   if (!apiKey) { el.innerHTML = '<div class="empty">Add your TMDB API key in Settings first.</div>'; return; }
+  const seeds = buildTop(filtered(), 'pinAllTime').filter(m => m.tmdbId);
+  const watched = filtered().filter(m => m.status === 'watched' && m.tmdbId && !seeds.some(s => s.id === m.id)).sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, 20);
+  const added = filtered().filter(m => m.tmdbId && !seeds.some(s => s.id === m.id) && !watched.some(s => s.id === m.id)).slice(0, 20);
+  const allSeeds = [...seeds, ...watched, ...added];
+  if (!allSeeds.length) { loadPopularRecs(el, page); return; }
+  const pick = localStorage.getItem('recSeed') || seeds[0]?.id || allSeeds[0].id;
+  const seed = allSeeds.find(m => m.id === pick) || allSeeds[0];
   const decade = localStorage.getItem('recDecade') || 'all';
   const cacheKey = seed.id + '|' + decade;
   if (window._recsCache && window._recsCache.key === cacheKey) {
@@ -1354,6 +1355,24 @@ function renderRecommendations(page = 1) {
   });
 }
 
+function loadPopularRecs(el, page) {
+  const apiKey = localStorage.getItem('tmdbKey');
+  const decade = localStorage.getItem('recDecade') || 'all';
+  const endpoint = currentMode === 'tv' ? 'tv' : 'movie';
+  const dateQ = decade === 'all' ? '' : (endpoint === 'tv'
+    ? `&first_air_date.gte=${decade}-01-01&first_air_date.lte=${Number(decade) + 9}-12-31`
+    : `&primary_release_date.gte=${decade}-01-01&primary_release_date.lte=${Number(decade) + 9}-12-31`);
+  el.innerHTML = '<div class="empty">Loading popular titles...</div>';
+  const jobs = [];
+  for (let p = 1; p <= 5; p++) {
+    jobs.push(fetch(`https://api.themoviedb.org/3/discover/${endpoint}?api_key=${apiKey}&language=en-US&page=${p}&sort_by=popularity.desc&include_adult=false${dateQ}`).then(r => r.json()).then(d => (d.results || []).map(m => ({ ...m, endpoint }))).catch(() => []));
+  }
+  Promise.all(jobs).then(groups => {
+    const items = groups.flat().filter(m => !movies.some(x => String(x.tmdbId) === String(m.id)));
+    paintRecommendations(el, items, page, { title: 'Popular' }, [], [], '', decade);
+  });
+}
+
 function paintRecommendations(el, items, page, seed, seeds, watched, pick, decade) {
   const view = getViewMode('recs');
   const per = 20;
@@ -1380,8 +1399,9 @@ function paintRecommendations(el, items, page, seed, seeds, watched, pick, decad
     <div class="pick-row">
       <label>Based on
         <select onchange="setRecSeed(this.value)">
-          <optgroup label="Top 10">${seeds.map(s => `<option value="${s.id}" ${pick===s.id?'selected':''}>${escapeHtml(s.title)}</option>`).join('')}</optgroup>
-          ${watched.map(s => `<option value="${s.id}" ${pick===s.id?'selected':''}>${escapeHtml(s.title)}</option>`).join('')}
+          ${seeds.length || watched.length
+            ? `<optgroup label="Top 10">${seeds.map(s => `<option value="${s.id}" ${pick===s.id?'selected':''}>${escapeHtml(s.title)}</option>`).join('')}</optgroup>${watched.map(s => `<option value="${s.id}" ${pick===s.id?'selected':''}>${escapeHtml(s.title)}</option>`).join('')}`
+            : `<option value="">Popular</option>`}
         </select>
       </label>
       <label>Decade
@@ -2887,6 +2907,16 @@ function rememberLogin(email, password, username) {
   }));
 }
 
+function usernameOk(name) {
+  if (name === 'Anakin Skywalker') return true;
+  return /^[A-Za-z0-9_]{2,24}$/.test(name);
+}
+
+function tidyUsername(name) {
+  if (name === 'Anakin Skywalker') return name;
+  return String(name || '').trim().replace(/\s+/g, '_').replace(/[^A-Za-z0-9_]/g, '');
+}
+
 function randomUsername() {
   const chars = 'abcdefghijkmnopqrstuvwxyz23456789';
   let out = '';
@@ -2960,10 +2990,14 @@ async function signUpAccount() {
     if (data.access_token) {
       saveSession(data);
       await ensureHiddenName();
-      authNote('Account created');
+      authNote('New email. Account created. You are in.');
       renderProfile();
+    } else if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      authNote('That email is already signed up. Press Log in.');
+    } else if (data.user) {
+      authNote('New email. Account created. Check your email to confirm, then press Log in.');
     } else {
-      authNote('Account exists or needs a confirm email. Press Log in after you confirm.');
+      authNote('Could not create the account. Try again.');
     }
   } catch (err) {
     const msg = /already|registered/i.test(err.message) ? 'That email is already signed up. Press Log in.' : err.message;
@@ -3117,8 +3151,12 @@ async function saveNameToAccount(username, phone) {
 async function saveProfile() {
   const session = await ensureSession();
   if (!session?.user?.id) { showToast('Log in first'); return; }
-  const username = document.getElementById('profileName')?.value.trim();
+  const username = tidyUsername(document.getElementById('profileName')?.value || '');
   const phone = document.getElementById('profilePhone')?.value.trim();
+  if (username && !usernameOk(username)) {
+    showToast('No spaces. Letters, numbers, and underscores only.');
+    return;
+  }
   const nameToSave = username || localStorage.getItem('ledgerName') || randomUsername();
   if (username) {
     localStorage.setItem('ledgerName', username);
@@ -3181,7 +3219,8 @@ function profileBox() {
       <div class="backup-actions" style="margin-bottom:10px;">
         <button type="button" onclick="logOutAccount()">Log out</button>
       </div>
-      <input id="profileName" type="text" placeholder="Username" value="${localStorage.getItem('ledgerHidden') === '1' ? '' : escapeHtml(localStorage.getItem('ledgerName') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <input id="profileName" type="text" placeholder="Username" value="${localStorage.getItem('ledgerHidden') === '1' ? '' : escapeHtml(localStorage.getItem('ledgerName') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:4px;">
+      <p class="backup-note">No spaces. Use an underscore. Anakin Skywalker stays as it is.</p>
       <input id="profilePhone" type="tel" placeholder="Phone, optional" value="${escapeHtml(localStorage.getItem('ledgerPhone') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <input id="savedEmail" type="email" value="${escapeHtml(login.email || session.user.email || '')}" readonly style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <div style="display:flex; gap:6px; margin-bottom:10px;">
@@ -3297,7 +3336,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.77</p>
+    <p class="backup-note app-foot">Film Ledger v7.78</p>
   `;
 }
 
