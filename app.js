@@ -3297,7 +3297,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.74</p>
+    <p class="backup-note app-foot">Film Ledger v7.75</p>
   `;
 }
 
@@ -3543,13 +3543,22 @@ function showTab(tab) {
 }
 
 
+function deviceKind() {
+  const ua = navigator.userAgent || '';
+  const touch = navigator.maxTouchPoints > 1;
+  const iPad = /iPad/.test(ua) || (touch && /Macintosh/.test(ua));
+  if (iPad) return 'ipad';
+  if (/iPhone|iPod|Android/.test(ua) || window.innerWidth < 768) return 'iphone';
+  return window.innerWidth >= 1024 ? 'ipad' : 'iphone';
+}
+
 function sizeTop() {
   const top = document.querySelector('.sticky-top');
   if (top) document.documentElement.style.setProperty('--top-h', top.offsetHeight + 'px');
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  document.body.classList.toggle('ipad', w >= 1024 || (w >= 768 && w > h));
-  document.body.classList.toggle('iphone', w < 768);
+  const kind = deviceKind();
+  document.body.classList.toggle('device-ipad', kind === 'ipad');
+  document.body.classList.toggle('device-iphone', kind === 'iphone');
+  document.body.classList.toggle('wide', window.innerWidth >= 1024);
 }
 
 async function backfillPosters() {

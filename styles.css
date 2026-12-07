@@ -1043,19 +1043,16 @@ button.top-add.on {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
-@media (min-width: 700px) {
-  .list-container.large {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px;
-  }
+body.device-ipad .list-container.large,
+body.wide .list-container.large {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
 }
-@media (min-width: 1024px) {
-  .list-container.large {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 18px;
-  }
-  .container { padding: 24px 32px 100px; max-width: 1100px; }
-  nav { justify-content: center; }
+body.font-medium.device-ipad .list-container.large,
+body.font-large.device-ipad .list-container.large,
+body.font-medium.wide .list-container.large,
+body.font-large.wide .list-container.large {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .poster-card {
@@ -1802,8 +1799,15 @@ nav button.active {
 
 .list-container.large {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+
+body.device-ipad .list-container.large,
+body.wide .list-container.large,
+body.device-ipad.font-medium .list-container.large,
+body.device-ipad.font-large .list-container.large {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
 }
 
 .card, .bullet-item, .poster-card, .backup-box {
@@ -1888,6 +1892,7 @@ body.font-medium nav button.active { font-size: 0.78rem; }
 body.font-medium .genre-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 body.font-medium .genre-chip { font-size: 0.85rem; }
 body.font-medium .list-container.large { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.device-ipad.font-medium .list-container.large { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 body.font-large { font-size: 20px; }
 body.font-large nav button,
@@ -1895,6 +1900,7 @@ body.font-large nav button.active { font-size: 0.85rem; }
 body.font-large .genre-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 body.font-large .genre-chip { font-size: 0.95rem; }
 body.font-large .list-container.large { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.device-ipad.font-large .list-container.large { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 body.font-large .container { padding-left: 8px; padding-right: 8px; }
 
 input, select, textarea, button, .add-btn {
