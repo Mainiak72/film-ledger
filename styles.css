@@ -1044,15 +1044,18 @@ button.top-add.on {
   gap: 10px;
 }
 body.device-ipad .list-container.large,
-body.wide .list-container.large {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+body.device-ipad.portrait .list-container.large,
+body.device-ipad.font-medium .list-container.large,
+body.device-ipad.font-large .list-container.large {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
 }
-body.font-medium.device-ipad .list-container.large,
-body.font-large.device-ipad .list-container.large,
-body.font-medium.wide .list-container.large,
-body.font-large.wide .list-container.large {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+body.device-ipad.landscape .list-container.large,
+body.wide.landscape .list-container.large,
+body.device-ipad.landscape.font-medium .list-container.large,
+body.device-ipad.landscape.font-large .list-container.large {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
 }
 
 .poster-card {
@@ -1802,11 +1805,16 @@ nav button.active {
   gap: 10px;
 }
 
-body.device-ipad .list-container.large,
-body.wide .list-container.large,
+body.device-ipad.portrait .list-container.large,
 body.device-ipad.font-medium .list-container.large,
 body.device-ipad.font-large .list-container.large {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+body.device-ipad.landscape .list-container.large,
+body.device-ipad.landscape.font-medium .list-container.large,
+body.device-ipad.landscape.font-large .list-container.large {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -1892,7 +1900,8 @@ body.font-medium nav button.active { font-size: 0.78rem; }
 body.font-medium .genre-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 body.font-medium .genre-chip { font-size: 0.85rem; }
 body.font-medium .list-container.large { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-body.device-ipad.font-medium .list-container.large { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+body.device-ipad.font-medium .list-container.large { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body.device-ipad.landscape.font-medium .list-container.large { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 
 body.font-large { font-size: 20px; }
 body.font-large nav button,
@@ -1900,7 +1909,8 @@ body.font-large nav button.active { font-size: 0.85rem; }
 body.font-large .genre-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 body.font-large .genre-chip { font-size: 0.95rem; }
 body.font-large .list-container.large { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-body.device-ipad.font-large .list-container.large { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+body.device-ipad.font-large .list-container.large { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body.device-ipad.landscape.font-large .list-container.large { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 body.font-large .container { padding-left: 8px; padding-right: 8px; }
 
 input, select, textarea, button, .add-btn {
