@@ -1522,9 +1522,13 @@ select:focus, input:focus, textarea:focus {
 
 .toast {
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: 28px;
-  transform: translateX(-50%) translateY(12px);
+  margin: 0 auto;
+  width: max-content;
+  max-width: 90%;
+  text-align: center;
   background: #141210;
   color: #e8c547;
   border: 1px solid #d4af37;
@@ -1534,12 +1538,10 @@ select:focus, input:focus, textarea:focus {
   z-index: 300;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition: opacity 0.2s ease;
 }
-
 .toast.show {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
 }
 
 /* One look. Buttons are off or on. */
