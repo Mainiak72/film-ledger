@@ -2801,10 +2801,12 @@ async function importFont(event) {
 }
 
 function applyFont() {
-  const pick = APP_FONTS.find(([n]) => n === appFont());
-  const family = pick ? pick[1] : appFont();
+  const name = appFont();
+  const pick = APP_FONTS.find(([n]) => n === name);
+  const family = pick ? pick[1] : name;
   document.documentElement.style.fontFamily = family;
   document.body.style.fontFamily = family;
+  document.body.dataset.font = name;
 }
 
 function setFontPreset(size) {
@@ -3388,7 +3390,7 @@ function renderSettings() {
         ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.91</p>
+    <p class="backup-note app-foot">Film Ledger v7.93</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
