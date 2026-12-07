@@ -2646,8 +2646,9 @@ const ALL_TABS = [
 ];
 
 const THEME_COLORS = {
-  gold: '#d4af37', silver: '#c0c0c0', copper: '#b87333', bronze: '#cd7f32',
-  tyrian: '#66023c', ruby: '#9b111e', emerald: '#50c878', sapphire: '#0f52ba', amber: '#ffbf00', teal: '#008080'
+  gold: '#d4af37', silver: '#c0c0c0', copper: '#b87333',
+  ruby: '#9b111e', emerald: '#50c878', sapphire: '#0f52ba',
+  tyrian: '#66023c', teal: '#008080'
 };
 
 function themeColor() {
@@ -3214,27 +3215,17 @@ function profileBox() {
   }
   return `
     <div class="backup-box">
-      <div class="stat-label" style="margin-bottom:6px;">Profile</div>
-      <p class="backup-note">${localStorage.getItem('ledgerName') && localStorage.getItem('ledgerHidden') !== '1' ? 'Change your username any time.' : 'Pick a username. This is how a friend adds you.'}</p>
-      <div class="backup-actions" style="margin-bottom:10px;">
-        <button type="button" onclick="logOutAccount()">Log out</button>
-      </div>
-      <input id="profileName" type="text" placeholder="Username" value="${localStorage.getItem('ledgerHidden') === '1' ? '' : escapeHtml(localStorage.getItem('ledgerName') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:4px;">
-      <p class="backup-note">No spaces. Use an underscore. Anakin Skywalker stays as it is.</p>
-      <input id="profilePhone" type="tel" placeholder="Phone, optional" value="${escapeHtml(localStorage.getItem('ledgerPhone') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <div class="stat-label" style="margin-bottom:8px;">Profile</div>
+      <input id="profileName" type="text" placeholder="Username" value="${localStorage.getItem('ledgerHidden') === '1' ? '' : escapeHtml(localStorage.getItem('ledgerName') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <input id="profilePhone" type="tel" placeholder="Phone" value="${escapeHtml(localStorage.getItem('ledgerPhone') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <input id="savedEmail" type="email" value="${escapeHtml(login.email || session.user.email || '')}" readonly style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <div style="display:flex; gap:6px; margin-bottom:10px;">
         <input id="savedPassword" type="password" value="${escapeHtml(login.password || '')}" readonly style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
         <button type="button" onclick="toggleSecret('savedPassword', this)">Show</button>
       </div>
       <div class="backup-actions">
-        <button type="button" onclick="saveProfile()">Save username</button>
-      </div>
-      <div class="stat-label" style="margin:14px 0 6px;">Library</div>
-      <p class="backup-note">Export saves your lists to a file. Import brings a file back into this account.</p>
-      <div class="backup-actions">
-        <button type="button" onclick="exportData()">Export</button>
-        <label class="import-label">Import<input type="file" accept="application/json,.json,text/json" onchange="importData(event)"></label>
+        <button type="button" onclick="saveProfile()">Save</button>
+        <button type="button" onclick="logOutAccount()">Log out</button>
       </div>
     </div>`;
 }
@@ -3265,13 +3256,13 @@ function renderSettings() {
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">TMDB API Key</div>
-      <p class="backup-note">Search, details, seasonal, and recommendations need a free key from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org/settings/api</a>.</p>
+      <p class="backup-note">Search and recommendations need a free key from <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>.</p>
       <input id="settingsKey" type="text" value="${escapeHtml(key)}" placeholder="Paste your TMDB key" autocomplete="off" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:10px;">
       <button type="button" onclick="saveApiKey()">Save Key</button>
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Library Backup</div>
-      <p class="backup-note">Saves a JSON file of your whole library. That includes every movie and show, ratings, watched status, favorites, top 10 pins, notes, folders, reminders, the daily reminder time, and your TMDB key. It also saves each tab’s view preset on its own, so Watchlist can stay on posters while Watched stays on the list. Import asks: merge keeps yours and adds new, or replace everything.</p>
+      <p class="backup-note">Saves your lists, ratings, folders, views, and reminders.</p>
       <div class="backup-actions">
         <button type="button" onclick="exportData()">Export</button>
         <label class="import-label">Import<input type="file" accept="application/json,.json,text/json" onchange="importData(event)"></label>
@@ -3279,7 +3270,7 @@ function renderSettings() {
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Reminders</div>
-      <p class="backup-note">Optional. A daily nudge after dinner to watch something. It fires when the app is open. Allow notifications if you want a ping. Full background reminders come with the App Store version.</p>
+      <p class="backup-note">Fires while the app is open. Closed-app reminders wait for the real app.</p>
       <button type="button" class="tab-toggle${randomRemindOn() ? ' on' : ''}" onclick="toggleRandomRemind()">${randomRemindOn() ? 'Daily reminder on' : 'Daily reminder off'}</button>
       <label class="meta" style="display:block; margin:10px 0;">Default time
         <input type="time" value="${reminderTime()}" onchange="setReminderTime(this.value); renderSettings();" style="margin-left:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:6px; border-radius:8px;">
@@ -3292,23 +3283,22 @@ function renderSettings() {
         <button type="button" class="${themeMode() === 'dark' ? 'on' : ''}" onclick="setThemeMode('dark')">Dark</button>
         <button type="button" class="${themeMode() === 'light' ? 'on' : ''}" onclick="setThemeMode('light')">Light</button>
         <label class="set-swatch">Custom
-          <input type="color" value="${localStorage.getItem('appBg') || '#1a1714'}" oninput="setCustomBg(this.value)">
+          <input type="color" value="${localStorage.getItem('appBg') || '#1a1714'}" oninput="setCustomBg(this.value)" onchange="setCustomBg(this.value)">
         </label>
       </div>
     </div>
     <div class="backup-box lean-extra">
       <div class="stat-label" style="margin-bottom:6px;">Color</div>
-      <p class="backup-note">Titles and the header use this. Mode is separate.</p>
       <div class="set-grid">
         ${Object.entries(THEME_COLORS).map(([name, hex]) => `<button type="button" class="${themeColor() === hex ? 'on' : ''}" onclick="setThemeColor('${hex}')" style="color:${hex}">${name[0].toUpperCase() + name.slice(1)}</button>`).join('')}
         <label class="set-swatch">Custom
-          <input type="color" value="${themeColor()}" oninput="setThemeColor(this.value, true)">
+          <input type="color" value="${themeColor()}" oninput="setThemeColor(this.value, true)" onchange="setThemeColor(this.value, true)">
         </label>
       </div>
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Lean</div>
-      <p class="backup-note">Lean puts the sort chips on one line and hides genre chips, folders, extra sorts, list search, and the look settings. Full shows all of it.</p>
+      <p class="backup-note">Hides extra chips, folders, and look settings.</p>
       <div class="backup-actions">
         <button type="button" class="${leanOn() ? 'on' : ''}" onclick="setLean(true)">Lean</button>
         <button type="button" class="${leanOn() ? '' : 'on'}" onclick="setLean(false)">Full</button>
@@ -3336,7 +3326,7 @@ function renderSettings() {
       <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
       <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.78</p>
+    <p class="backup-note app-foot">Film Ledger v7.79</p>
   `;
 }
 
@@ -3467,72 +3457,37 @@ async function pullMovies() {
   const libRes = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=eq.' + session.user.id + '&select=library', { headers: sbHeaders(true) });
   if (!libRes.ok) {
     const err = await libRes.json().catch(() => ({}));
-    showToast(err.message || 'Could not read the library');
-  } else {
-    const lib = await libRes.json();
-    if (lib[0]?.library) {
-      try {
-        const data = JSON.parse(lib[0].library);
-        if (Array.isArray(data.movies)) {
-          movies = data.movies;
-          localStorage.setItem('movies', JSON.stringify(movies));
-          if (Array.isArray(data.folders)) { customFolders = data.folders; localStorage.setItem('customFolders', JSON.stringify(customFolders)); }
-          if (data.views) localStorage.setItem('viewModes', JSON.stringify(data.views));
-          if (Array.isArray(data.reminders)) localStorage.setItem('reminders', JSON.stringify(data.reminders));
-          if (data.remindTime) localStorage.setItem('remindTime', data.remindTime);
-          if (data.profile?.username) { localStorage.setItem('ledgerName', data.profile.username); localStorage.removeItem('ledgerHidden'); }
-          if (data.profile?.phone) localStorage.setItem('ledgerPhone', data.profile.phone);
-          accountReady = true;
-          render();
-          showToast('Loaded ' + movies.length + ' from the account');
-          return;
-        }
-      } catch {
-        showToast('Library on the account was unreadable');
+    showToast(err.message || 'Could not read the account. Run the SQL rules.');
+    return;
+  }
+  const lib = await libRes.json();
+  if (lib[0]?.library) {
+    try {
+      const data = JSON.parse(lib[0].library);
+      if (Array.isArray(data.movies) && data.movies.length) {
+        movies = data.movies;
+        localStorage.setItem('movies', JSON.stringify(movies));
+        if (Array.isArray(data.folders)) { customFolders = data.folders; localStorage.setItem('customFolders', JSON.stringify(customFolders)); }
+        if (data.views) localStorage.setItem('viewModes', JSON.stringify(data.views));
+        if (Array.isArray(data.reminders)) localStorage.setItem('reminders', JSON.stringify(data.reminders));
+        if (data.remindTime) localStorage.setItem('remindTime', data.remindTime);
+        if (data.profile?.username) { localStorage.setItem('ledgerName', data.profile.username); localStorage.removeItem('ledgerHidden'); }
+        if (data.profile?.phone) localStorage.setItem('ledgerPhone', data.profile.phone);
+        accountReady = true;
+        render();
+        showToast('Loaded ' + movies.length + ' from the account');
+        return;
       }
-    } else {
-      showToast('No library on the account yet');
+    } catch {
+      showToast('Library on the account was unreadable');
     }
   }
   accountReady = true;
-  const res = await fetch(SUPABASE_URL + '/rest/v1/movies?user_id=eq.' + session.user.id + '&select=tmdb_id,title,year,status,rating,notes,media_type', { headers: sbHeaders(true) });
-  if (!res.ok) return;
-  const rows = await res.json();
-  const rank = { watched: 3, watching: 2, watchlist: 1 };
-  let added = 0;
-  let merged = 0;
-  rows.forEach(row => {
-    const local = movies.find(m => sameMovie(m, row));
-    if (!local) {
-      movies.push({
-        id: 'srv-' + (row.tmdb_id || Date.now()) + '-' + added,
-        tmdbId: row.tmdb_id || '',
-        title: row.title,
-        year: row.year || '',
-        status: row.status || 'watchlist',
-        rating: row.rating ?? null,
-        notes: row.notes || '',
-        mediaType: row.media_type || 'movie',
-        poster: '',
-        addedAt: Date.now()
-      });
-      added++;
-      return;
-    }
-    const localScore = Number(local.rating) || 0;
-    const remoteScore = Number(row.rating) || 0;
-    if (remoteScore > localScore) { local.rating = row.rating; merged++; }
-    if ((rank[row.status] || 0) > (rank[local.status] || 0)) local.status = row.status;
-    if (!local.notes && row.notes) local.notes = row.notes;
-    if (!local.year && row.year) local.year = row.year;
-    if (row.favorite) local.favorite = true;
-  });
-  if (added || merged) {
-    localStorage.setItem('movies', JSON.stringify(movies));
-    render();
-    showToast('Account loaded. ' + added + ' new.');
-  } else if (rows.length) {
-    showToast('Account is up to date');
+  if (movies.length) {
+    const ok = await saveLibrary();
+    showToast(ok ? 'Saved this device to the account' : 'Could not save. Run the SQL rules.');
+  } else {
+    showToast('No library on the account yet');
   }
 }
 

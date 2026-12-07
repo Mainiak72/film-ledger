@@ -1835,7 +1835,29 @@ img, .poster {
 .set-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
+  gap: 6px;
+}
+.set-grid button, .set-swatch {
+  aspect-ratio: 1.6;
+  min-height: 44px;
+  padding: 6px 4px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.78rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+}
+.set-swatch input[type="color"] {
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: none;
+  padding: 0;
 }
 
 .set-grid button, .set-swatch {
