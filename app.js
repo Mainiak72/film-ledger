@@ -2776,6 +2776,33 @@ function applyTheme() {
   document.documentElement.style.setProperty('--border', 'color-mix(in srgb, ' + bg + ' 55%, #000)');
 }
 
+function openColorPick(kind) {
+  document.querySelectorAll('.sheet').forEach(el => el.remove());
+  const current = kind === 'bg' ? (localStorage.getItem('appBg') || '#1a1714') : themeColor();
+  const modal = document.createElement('div');
+  modal.className = 'sheet';
+  modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; display:flex; align-items:center; justify-content:center; padding:20px;';
+  modal.innerHTML = `
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:12px; max-width:280px; width:100%; padding:14px;">
+      <div class="stat-label" style="margin-bottom:8px;">${kind === 'bg' ? 'Background' : 'Color'}</div>
+      <input id="pickColor" type="color" value="${current}" style="width:100%; height:60px; border:none; background:none; margin-bottom:10px;">
+      <div class="backup-actions">
+        <button type="button" onclick="applyColorPick('${kind}')">Save</button>
+        <button type="button" onclick="this.closest('.sheet').remove()">Cancel</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+}
+
+function applyColorPick(kind) {
+  const hex = document.getElementById('pickColor')?.value;
+  if (!hex) return;
+  if (kind === 'bg') setCustomBg(hex);
+  else setThemeColor(hex);
+  document.querySelectorAll('.sheet').forEach(el => el.remove());
+  renderSettings();
+}
+
 function setCustomBg(hex, rerender) {
   localStorage.setItem('appBg', hex);
   localStorage.setItem('appMode', 'custom');
@@ -2920,15 +2947,34 @@ function askNotify() {
 function remindMovie(id) {
   const m = movies.find(x => x.id === id);
   if (!m) return;
-  const time = prompt('Time to remind you (HH:MM), or leave blank for ' + reminderTime());
-  if (time === null) return;
-  const at = nextRemindTime(time.trim());
+  document.querySelectorAll('.sheet').forEach(el => el.remove());
+  const modal = document.createElement('div');
+  modal.className = 'sheet';
+  modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; display:flex; align-items:center; justify-content:center; padding:20px;';
+  modal.innerHTML = `
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:12px; max-width:320px; width:100%; padding:14px;">
+      <div class="stat-label" style="margin-bottom:8px;">Remind me</div>
+      <p class="backup-note" style="margin-bottom:8px;">${escapeHtml(m.title)}</p>
+      <input id="remindAt" type="time" value="${reminderTime()}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:10px;">
+      <div class="backup-actions">
+        <button type="button" onclick="saveRemindSheet('${m.id}')">Save</button>
+        <button type="button" onclick="this.closest('.sheet').remove()">Cancel</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+}
+
+function saveRemindSheet(id) {
+  const m = movies.find(x => x.id === id);
+  if (!m) return;
+  const time = document.getElementById('remindAt')?.value || reminderTime();
+  const at = nextRemindTime(time);
   const list = getReminders().filter(r => r.movieId !== id);
   list.push({ id: Date.now().toString(), movieId: id, title: m.title, at });
   saveReminders(list);
   askNotify();
-  showToast('Reminder set for ' + m.title);
   document.querySelectorAll('.sheet').forEach(el => el.remove());
+  showToast('Reminder set for ' + m.title);
 }
 
 function nextRemindTime(hhmm) {
@@ -3185,7 +3231,14 @@ async function logInAccount() {
 function logOutAccount() {
   localStorage.removeItem('sbSession');
   localStorage.removeItem('ledgerName');
+  localStorage.removeItem('ledgerBio');
+  localStorage.removeItem('ledgerPhone');
+  localStorage.removeItem('ledgerAvatar');
+  localStorage.removeItem('reminders');
+  localStorage.removeItem('remindTime');
+  localStorage.removeItem('remindRandom');
   localStorage.removeItem('exploring');
+  clearLook();
   applyDisplayName();
   showToast('Logged out');
   renderProfile();
@@ -3270,15 +3323,13 @@ async function saveNameToAccount(username, phone) {
 }
 
 async function saveProfile() {
-  const session = await ensureSession();
-  if (!session?.user?.id) { showToast('Log in first'); return; }
   const username = tidyUsername(document.getElementById('profileName')?.value || '');
   const phone = document.getElementById('profilePhone')?.value.trim();
+  const bio = document.getElementById('profileBio')?.value.trim() || '';
   if (username && !usernameOk(username)) {
     showToast('No spaces. Letters, numbers, and underscores only.');
     return;
   }
-  const nameToSave = username || localStorage.getItem('ledgerName') || randomUsername();
   if (username) {
     localStorage.setItem('ledgerName', username);
     localStorage.removeItem('ledgerHidden');
@@ -3286,8 +3337,10 @@ async function saveProfile() {
     applyDisplayName();
   }
   if (phone) localStorage.setItem('ledgerPhone', phone);
-  const bio = document.getElementById('profileBio')?.value.trim() || '';
   localStorage.setItem('ledgerBio', bio);
+  const nameToSave = username || localStorage.getItem('ledgerName') || randomUsername();
+  const session = await ensureSession();
+  if (!session?.user?.id) { showToast('Saved on this device'); return; }
   await fetch(SUPABASE_URL + '/auth/v1/user', {
     method: 'PUT',
     headers: sbHeaders(true),
@@ -3317,6 +3370,30 @@ function avatarSrc() {
   return localStorage.getItem('ledgerAvatar') || '';
 }
 
+function builtAvatars() {
+  const draw = (paint) => {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#1a1714';
+    ctx.beginPath(); ctx.arc(64, 64, 64, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(64, 64, 58, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#d4af37';
+    ctx.strokeStyle = '#d4af37';
+    paint(ctx);
+    return c.toDataURL('image/png');
+  };
+  return [
+    draw(ctx => { ctx.font = '700 42px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('FL', 64, 66); }),
+    draw(ctx => { ctx.beginPath(); ctx.arc(64, 64, 22, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.arc(64, 64, 8, 0, Math.PI * 2); ctx.fill(); }),
+    draw(ctx => { ctx.beginPath(); ctx.moveTo(64, 28); ctx.lineTo(76, 52); ctx.lineTo(102, 56); ctx.lineTo(82, 74); ctx.lineTo(88, 100); ctx.lineTo(64, 86); ctx.lineTo(40, 100); ctx.lineTo(46, 74); ctx.lineTo(26, 56); ctx.lineTo(52, 52); ctx.closePath(); ctx.fill(); }),
+    draw(ctx => { ctx.fillRect(40, 36, 8, 56); ctx.fillRect(58, 28, 8, 72); ctx.fillRect(76, 36, 8, 56); }),
+    draw(ctx => { ctx.beginPath(); ctx.arc(50, 58, 14, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.arc(78, 58, 14, 0, Math.PI * 2); ctx.stroke(); ctx.fillRect(60, 54, 8, 8); }),
+    draw(ctx => { ctx.beginPath(); ctx.moveTo(36, 90); ctx.lineTo(64, 30); ctx.lineTo(92, 90); ctx.closePath(); ctx.stroke(); ctx.fillRect(58, 50, 12, 28); })
+  ];
+}
+
 function setAvatar(event) {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
@@ -3324,6 +3401,37 @@ function setAvatar(event) {
   reader.onload = () => openAvatarFit(reader.result);
   reader.readAsDataURL(file);
   event.target.value = '';
+}
+
+function openAvatarPicker() {
+  document.querySelectorAll('.sheet').forEach(el => el.remove());
+  const avatars = builtAvatars();
+  const modal = document.createElement('div');
+  modal.className = 'sheet';
+  modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; display:flex; align-items:center; justify-content:center; padding:20px;';
+  modal.innerHTML = `
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:12px; max-width:320px; width:100%; padding:14px;">
+      <div class="stat-label" style="margin-bottom:8px;">Picture</div>
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:10px;">
+        ${avatars.map((src, i) => `<button type="button" onclick="pickBuiltAvatar(${i})" style="background:none; border:none; padding:0;"><img src="${src}" alt="" style="width:72px; height:72px; border-radius:50%;"></button>`).join('')}
+      </div>
+      <div class="backup-actions">
+        <label class="import-label" style="flex:1; text-align:center;">From photos<input type="file" accept="image/*" onchange="setAvatar(event)"></label>
+        <button type="button" onclick="this.closest('.sheet').remove()">Cancel</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  window._builtAvatars = avatars;
+}
+
+function pickBuiltAvatar(i) {
+  const src = (window._builtAvatars || [])[i];
+  if (!src) return;
+  localStorage.setItem('ledgerAvatar', src);
+  document.querySelectorAll('.sheet').forEach(el => el.remove());
+  renderSettings();
+  saveProfile();
+  showToast('Picture saved');
 }
 
 function openAvatarFit(src) {
@@ -3420,8 +3528,9 @@ function profileBox() {
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:8px;">Profile</div>
       <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
-        ${avatarSrc() ? `<img src="${avatarSrc()}" alt="" style="width:64px; height:64px; border-radius:50%; object-fit:cover; border:1px solid var(--border);">` : `<div style="width:64px; height:64px; border-radius:50%; background:var(--surface); border:1px solid var(--border);"></div>`}
-        <label class="import-label pic-pick">Picture<input type="file" accept="image/*" onchange="setAvatar(event)"></label>
+        <button type="button" onclick="openAvatarPicker()" style="background:none; border:none; padding:0;">
+          ${avatarSrc() ? `<img src="${avatarSrc()}" alt="" style="width:64px; height:64px; border-radius:50%; object-fit:cover; border:1px solid var(--border);">` : `<div style="width:64px; height:64px; border-radius:50%; background:var(--surface); border:1px solid var(--border);"></div>`}
+        </button>
       </div>
       <input id="profileName" type="text" placeholder="Username" value="${localStorage.getItem('ledgerHidden') === '1' ? '' : escapeHtml(localStorage.getItem('ledgerName') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <input id="profileBio" type="text" placeholder="Bio" value="${escapeHtml(localStorage.getItem('ledgerBio') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
@@ -3478,16 +3587,12 @@ function renderSettings() {
       <div class="set-grid">
         <button type="button" class="${themeMode() === 'dark' ? 'on' : ''}" onclick="setThemeMode('dark')">Dark</button>
         <button type="button" class="${themeMode() === 'light' ? 'on' : ''}" onclick="setThemeMode('light')">Light</button>
-        <label class="set-swatch">Custom
-          <input type="color" value="${localStorage.getItem('appBg') || '#1a1714'}" oninput="setCustomBg(this.value)" onchange="setCustomBg(this.value)">
-        </label>
+        <button type="button" onclick="openColorPick('bg')">Custom</button>
       </div>
       <div class="stat-label" style="margin:12px 0 6px;">Color</div>
       <div class="set-grid">
         ${Object.entries(THEME_COLORS).map(([name, hex]) => `<button type="button" class="${themeColor() === hex ? 'on' : ''}" onclick="setThemeColor('${hex}')" style="color:${hex}">${name[0].toUpperCase() + name.slice(1)}</button>`).join('')}
-        <label class="set-swatch">Custom
-          <input type="color" value="${themeColor()}" oninput="setThemeColor(this.value, true)" onchange="setThemeColor(this.value, true)">
-        </label>
+        <button type="button" onclick="openColorPick('color')">Custom</button>
       </div>
       <div class="stat-label" style="margin:12px 0 6px;">Font</div>
       <div class="set-grid">
@@ -3527,7 +3632,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.11</p>
+    <p class="backup-note app-foot">Film Ledger v8.12</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -3560,13 +3665,17 @@ function clearLook() {
 }
 
 function restoreDefaults() {
-  const personal = localStorage.getItem('personalDefaults');
-  if (sbSession()?.user && personal) {
-    try { applyLook(JSON.parse(personal)); } catch { clearLook(); }
-    showToast('Your settings restored');
-  } else {
+  if (!sbSession()?.user) {
+    localStorage.removeItem('ledgerName');
+    localStorage.removeItem('ledgerBio');
+    localStorage.removeItem('reminders');
     clearLook();
     showToast('Settings restored');
+  } else {
+    const personal = localStorage.getItem('personalDefaults');
+    if (personal) { try { applyLook(JSON.parse(personal)); } catch { clearLook(); } }
+    else clearLook();
+    showToast('Your settings restored');
   }
   renderSettings();
   render();
