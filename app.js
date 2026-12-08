@@ -52,14 +52,19 @@ function languageCode(details) {
 function backfillLanguages() {
   const apiKey = tmdbKey();
   if (!apiKey) return;
-  const missing = movies.filter(m => m.tmdbId && !m.language).slice(0, 8);
+  const missing = movies.filter(m => m.tmdbId && (!m.language || !m.country)).slice(0, 10);
   missing.forEach(m => {
     const endpoint = m.mediaType === 'tv' ? 'tv' : 'movie';
     tmdbFetch(`${endpoint}/${m.tmdbId}&language=en-US`)
       .then(r => r.json())
       .then(data => {
         const code = languageCode(data);
-        if (code) { m.language = code; save(); renderList('watchlist', x => x.status === 'watchlist'); renderList('watching', x => x.status === 'watching'); renderAllTime(); }
+        if (code) m.language = code;
+        const country = (data.production_countries && data.production_countries[0]?.name)
+          || (data.origin_country && data.origin_country[0])
+          || '';
+        if (country) m.country = country;
+        if (code || country) save();
       })
       .catch(() => {});
   });
@@ -2763,14 +2768,30 @@ function renderStats() {
     ['Under 70', rated.filter(m => m.rating < 70).length]
   ].filter(([, n]) => n);
 
-  const genreCounts = {};
-  watched.forEach(m => {
-    (m.genre || '').split(',').forEach(g => {
-      const name = g.trim();
-      if (name) genreCounts[name] = (genreCounts[name] || 0) + 1;
+  const genreOf = (items) => {
+    const bag = {};
+    items.forEach(m => {
+      (m.genre || '').split(',').forEach(g => {
+        const name = g.trim();
+        if (name) bag[name] = (bag[name] || 0) + 1;
+      });
     });
-  });
-  const topGenres = Object.entries(genreCounts).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    return Object.entries(bag).sort((a, b) => b[1] - a[1]);
+  };
+  const movieGenres = genreOf(watched.filter(m => (m.mediaType || 'movie') !== 'tv'));
+  const tvGenres = genreOf(watched.filter(m => m.mediaType === 'tv'));
+
+  const countryOf = (items) => {
+    const bag = {};
+    items.forEach(m => {
+      const name = (m.country || '').trim();
+      if (!name) return;
+      bag[name] = (bag[name] || 0) + 1;
+    });
+    return Object.entries(bag).sort((a, b) => b[1] - a[1]);
+  };
+  const movieCountries = countryOf(watched.filter(m => (m.mediaType || 'movie') !== 'tv'));
+  const tvCountries = countryOf(watched.filter(m => m.mediaType === 'tv'));
 
   const decadeBag = {};
   watched.forEach(m => {
@@ -2796,13 +2817,6 @@ function renderStats() {
       </div>`;
     });
 
-  const langCounts = {};
-  watched.forEach(m => {
-    const code = (m.language || 'UNK').toUpperCase();
-    langCounts[code] = (langCounts[code] || 0) + 1;
-  });
-  const topLangs = Object.entries(langCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
-
   const recent = [...watched].sort((a, b) => (Date.parse(b.added || '') || 0) - (Date.parse(a.added || '') || 0)).slice(0, 5);
   const row = (label, n) => `<div style="display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid #2a2a2a; font-size:0.9rem;"><span>${escapeHtml(label)}</span><span style="color:#d4af37;">${n}</span></div>`;
 
@@ -2823,9 +2837,11 @@ function renderStats() {
     ${highest ? `<div style="margin-bottom:12px;"><div class="stat-label" style="margin-bottom:4px;">Highest Rated</div><div style="font-weight:600;">${escapeHtml(highest.title)} <span style="color:#d4af37;">${highest.rating}%</span></div></div>` : ''}
     ${lowest ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:4px;">Lowest Rated</div><div style="font-weight:600;">${escapeHtml(lowest.title)} <span style="color:#d4af37;">${lowest.rating}%</span></div></div>` : ''}
     ${bands.length ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:6px;">Scores</div>${bands.map(([g, n]) => row(g, n)).join('')}</div>` : ''}
-    ${topGenres.length ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:6px;">Top Genres</div>${topGenres.map(([g, n]) => row(g, n)).join('')}</div>` : ''}
+    ${movieGenres.length ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:6px;">Movie Genres</div>${movieGenres.map(([g, n]) => row(g, n)).join('')}</div>` : ''}
+    ${tvGenres.length ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:6px;">TV Genres</div>${tvGenres.map(([g, n]) => row(g, n)).join('')}</div>` : ''}
     ${decadeRows.length ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:6px;">By Decade <span class="meta">count · avg · best</span></div>${decadeRows.join('')}</div>` : ''}
-    ${topLangs.length ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:6px;">Languages</div>${topLangs.map(([g, n]) => row(g, n)).join('')}</div>` : ''}
+    ${movieCountries.length ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:6px;">Movie Countries</div>${movieCountries.map(([g, n]) => row(g, n)).join('')}</div>` : ''}
+    ${tvCountries.length ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:6px;">TV Countries</div>${tvCountries.map(([g, n]) => row(g, n)).join('')}</div>` : ''}
     ${recent.length ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:6px;">Recently Watched</div>${recent.map(m => row(m.title, m.rating != null ? m.rating + '%' : '—')).join('')}</div>` : ''}
     <div id="favPeople"><div class="empty">Looking up favorite director, actor, and studio...</div></div>
   `;
@@ -3866,7 +3882,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.25</p>
+    <p class="backup-note app-foot">Film Ledger v8.26</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
