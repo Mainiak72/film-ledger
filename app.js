@@ -3632,7 +3632,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.12</p>
+    <p class="backup-note app-foot">Film Ledger v8.13</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -3709,10 +3709,12 @@ function renderFriends() {
   const sub = localStorage.getItem('communitySub') || 'friends';
   el.innerHTML = `
     <div class="sub-row">
-      <button type="button" class="sub-tab${sub === 'requests' ? ' on' : ''}" onclick="setCommunity('requests')">Requests</button>
-      <button type="button" class="sub-tab${sub === 'friends' ? ' on' : ''}" onclick="setCommunity('friends')">Friends</button>
-      <button type="button" class="sub-tab${sub === 'find' ? ' on' : ''}" onclick="setCommunity('find')">Find</button>
+      <button type="button" class="sub-tab${sub === 'requests' ? ' on' : ''}" onclick="setCommunity('requests')">Petitions</button>
+      <button type="button" class="sub-tab${sub === 'friends' ? ' on' : ''}" onclick="setCommunity('friends')">Allies</button>
+      <button type="button" class="sub-tab${sub === 'find' ? ' on' : ''}" onclick="setCommunity('find')">Recruit</button>
       <button type="button" class="sub-tab${sub === 'clan' ? ' on' : ''}" onclick="setCommunity('clan')">Legion</button>
+      <button type="button" class="sub-tab${sub === 'invites' ? ' on' : ''}" onclick="setCommunity('invites')">Invites</button>
+      <button type="button" class="sub-tab${sub === 'public' ? ' on' : ''}" onclick="setCommunity('public')">Public</button>
     </div>
     <div id="communityBody"></div>`;
   paintCommunity(sub);
@@ -3742,16 +3744,21 @@ function paintHouse() {
     <div class="backup-box" style="margin-bottom:8px;">
       <div class="stat-label" style="margin-bottom:6px;">${escapeHtml(h.name)}</div>
       <input id="houseName${i}" type="text" value="${escapeHtml(h.name)}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
+      ${h.id ? `<input id="inviteName${i}" type="text" placeholder="Invite username" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">` : ''}
       <div class="backup-actions">
         <button type="button" onclick="renameHouse(${i})">Rename</button>
         <button type="button" onclick="leaveHouse(${i})">Leave</button>
+        ${h.id ? `<button type="button" onclick="inviteToLegion('${h.id}', document.getElementById('inviteName${i}').value)">Invite</button>` : ''}
+        ${h.id ? `<button type="button" onclick="showMembers('${h.id}')">Members</button>` : ''}
       </div>
+      <div id="memberBox"></div>
     </div>`).join('');
   const make = list.length >= 3 ? '' : `
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">New legion</div>
-      <p class="backup-note">${list.length} of 3. A legion is a name you keep. Friends can join later. Nothing is shared yet.</p>
+      <p class="backup-note">${list.length} of 3. Invite allies, kick people, or open it to the public.</p>
       <input id="houseNameNew" type="text" placeholder="Legion name" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
+      <label class="backup-note"><input id="housePublic" type="checkbox"> Public</label>
       <button type="button" onclick="createHouse()">Create legion</button>
     </div>`;
   box.innerHTML = cards + make;
@@ -3762,9 +3769,8 @@ function createHouse() {
   if (!name) { showToast('Name the legion'); return; }
   const list = houses();
   if (list.length >= 3) { showToast('Three legions is the limit'); return; }
-  list.push({ name, made: new Date().toISOString() });
-  saveHouses(list);
-  paintHouse();
+  const isPublic = !!document.getElementById('housePublic')?.checked;
+  createLegionServer(name, isPublic);
 }
 
 function renameHouse(i) {
@@ -3781,6 +3787,130 @@ function leaveHouse(i) {
   list.splice(i, 1);
   saveHouses(list);
   paintHouse();
+}
+
+async function legionFetch(path, opts) {
+  const session = await ensureSession();
+  if (!session?.user?.id) return null;
+  const res = await fetch(SUPABASE_URL + path, { ...opts, headers: { ...sbHeaders(true), ...(opts?.headers || {}) } });
+  return res.ok ? res.json().catch(() => []) : [];
+}
+
+async function createLegionServer(name, isPublic) {
+  const session = await ensureSession();
+  if (!session?.user?.id) { showToast('Log in first'); return; }
+  const mine = await legionFetch('/rest/v1/legions?owner_id=eq.' + session.user.id + '&select=id');
+  if ((mine || []).length >= 3) { showToast('Three legions is the limit'); return; }
+  const rows = await legionFetch('/rest/v1/legions', {
+    method: 'POST',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ owner_id: session.user.id, name, public: !!isPublic })
+  });
+  const legion = Array.isArray(rows) ? rows[0] : null;
+  if (legion?.id) {
+    await legionFetch('/rest/v1/legion_members', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ legion_id: legion.id, user_id: session.user.id, role: 'owner' })
+    });
+  }
+  const list = houses();
+  list.push({ name, public: !!isPublic, id: legion?.id || '', made: new Date().toISOString() });
+  saveHouses(list);
+  showToast('Legion made');
+  paintHouse();
+}
+
+async function inviteToLegion(legionId, username) {
+  const session = await ensureSession();
+  if (!session?.user?.id || !username) { showToast('Name someone'); return; }
+  const people = await legionFetch('/rest/v1/profiles?username=eq.' + encodeURIComponent(username) + '&select=id,username');
+  const person = (people || [])[0];
+  if (!person?.id) { showToast('No one by that name'); return; }
+  await legionFetch('/rest/v1/legion_invites', {
+    method: 'POST',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ legion_id: legionId, from_id: session.user.id, to_id: person.id, status: 'pending' })
+  });
+  showToast('Invite sent to ' + username);
+}
+
+async function paintInvites() {
+  const box = document.getElementById('communityBody');
+  if (!box) return;
+  const session = await ensureSession();
+  if (!session?.user?.id) { box.innerHTML = `<div class="backup-box"><p class="backup-note">Log in first.</p></div>`; return; }
+  const rows = await legionFetch('/rest/v1/legion_invites?to_id=eq.' + session.user.id + '&status=eq.pending&select=id,legion_id,from_id');
+  if (!rows?.length) { box.innerHTML = `<div class="backup-box"><p class="backup-note">No legion invites.</p></div>`; return; }
+  box.innerHTML = rows.map(r => `
+    <div class="backup-box" style="margin-bottom:8px;">
+      <div class="stat-label">${escapeHtml(r.legion_id)}</div>
+      <div class="backup-actions">
+        <button type="button" onclick="answerInvite('${r.id}','${r.legion_id}','accepted')">Join</button>
+        <button type="button" onclick="answerInvite('${r.id}','${r.legion_id}','declined')">Decline</button>
+      </div>
+    </div>`).join('');
+}
+
+async function answerInvite(id, legionId, status) {
+  const session = await ensureSession();
+  if (!session?.user?.id) return;
+  await legionFetch('/rest/v1/legion_invites?id=eq.' + id, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ status })
+  });
+  if (status === 'accepted') {
+    await legionFetch('/rest/v1/legion_members', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ legion_id: legionId, user_id: session.user.id, role: 'member' })
+    });
+  }
+  showToast(status === 'accepted' ? 'Joined' : 'Declined');
+  paintInvites();
+}
+
+async function paintPublic() {
+  const box = document.getElementById('communityBody');
+  if (!box) return;
+  const rows = await legionFetch('/rest/v1/legions?public=eq.true&select=id,name,owner_id&limit=30');
+  if (!rows?.length) { box.innerHTML = `<div class="backup-box"><p class="backup-note">No public legions yet.</p></div>`; return; }
+  box.innerHTML = rows.map(r => `
+    <div class="backup-box" style="margin-bottom:8px;">
+      <div class="stat-label">${escapeHtml(r.name)}</div>
+      <button type="button" onclick="joinPublic('${r.id}')">Join</button>
+    </div>`).join('');
+}
+
+async function joinPublic(id) {
+  const session = await ensureSession();
+  if (!session?.user?.id) { showToast('Log in first'); return; }
+  await legionFetch('/rest/v1/legion_members', {
+    method: 'POST',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ legion_id: id, user_id: session.user.id, role: 'member' })
+  });
+  showToast('Joined');
+  paintPublic();
+}
+
+async function showMembers(legionId) {
+  const rows = await legionFetch('/rest/v1/legion_members?legion_id=eq.' + legionId + '&select=user_id,role');
+  const box = document.getElementById('memberBox');
+  if (!box) return;
+  if (!rows?.length) { box.innerHTML = '<p class="backup-note">Just you.</p>'; return; }
+  box.innerHTML = rows.map(r => `
+    <div style="display:flex; justify-content:space-between; padding:6px 0;">
+      <span>${escapeHtml(r.role)} · ${escapeHtml(r.user_id.slice(0, 8))}</span>
+      ${r.role !== 'owner' ? `<button type="button" onclick="kickMember('${legionId}','${r.user_id}')">Kick</button>` : ''}
+    </div>`).join('');
+}
+
+async function kickMember(legionId, userId) {
+  await legionFetch('/rest/v1/legion_members?legion_id=eq.' + legionId + '&user_id=eq.' + userId, { method: 'DELETE' });
+  showToast('Kicked');
+  showMembers(legionId);
 }
 
 function setCommunity(which) {
@@ -3804,6 +3934,8 @@ function paintCommunity(sub) {
     return;
   }
   if (sub === 'clan') { paintHouse(); return; }
+  if (sub === 'invites') { paintInvites(); return; }
+  if (sub === 'public') { paintPublic(); return; }
   if (sub === 'requests') { loadRequests(); return; }
   loadFriends();
 }
