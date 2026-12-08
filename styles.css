@@ -1573,7 +1573,6 @@ body[data-font="Cinzel"] .mode-btn.active {
 body:not([data-font="Oswald"]) nav button.active {
   font-size: 0.84rem;
 }
-body:not([data-font="Oswald"]) button,
 body:not([data-font="Oswald"]) .set-grid button,
 body:not([data-font="Oswald"]) .set-swatch,
 body:not([data-font="Oswald"]) .genre-chip,
