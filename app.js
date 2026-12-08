@@ -607,7 +607,8 @@ async function sendAsk() {
       body: JSON.stringify({ messages: log.map(m => ({ role: m.role, content: m.content })) })
     });
     const data = await res.json().catch(() => ({}));
-    const reply = data.text || data.error || 'No reply. The Ask function needs the XAI_KEY secret in Supabase.';
+    const raw = data.text || data.error || data.message || ('Ask failed (' + res.status + ')');
+    const reply = typeof raw === 'string' ? raw : JSON.stringify(raw);
     const titles = [...reply.matchAll(/TITLE:\s*([^\n(]+)(?:\((\d{4})\))?/g)].map(m => ({ title: m[1].trim(), year: m[2] || '' }));
     let cards = '';
     if (titles.length) {
