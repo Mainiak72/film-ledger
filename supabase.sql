@@ -1,3 +1,59 @@
+-- Film Ledger. Full setup. Safe to run again.
+
+-- Profiles. One row per account.
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  username text unique,
+  email text,
+  phone text,
+  bio text,
+  avatar text,
+  library jsonb,
+  created_at timestamptz not null default now()
+);
+
+alter table public.profiles add column if not exists bio text;
+alter table public.profiles add column if not exists avatar text;
+alter table public.profiles add column if not exists library jsonb;
+alter table public.profiles add column if not exists phone text;
+
+-- Movies. A flat copy used so friends can see titles.
+create table if not exists public.movies (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  tmdb_id text,
+  title text not null,
+  year text,
+  status text,
+  rating int,
+  notes text,
+  media_type text default 'movie',
+  created_at timestamptz not null default now()
+);
+
+alter table public.movies add column if not exists notes text;
+alter table public.movies add column if not exists media_type text default 'movie';
+
+-- Friendships. Petitions and allies.
+create table if not exists public.friendships (
+  id uuid primary key default gen_random_uuid(),
+  requester uuid not null references auth.users(id) on delete cascade,
+  addressee uuid not null references auth.users(id) on delete cascade,
+  status text not null default 'pending',
+  created_at timestamptz not null default now()
+);
+
+-- Reviews. Kept for later. Notes live on the movie for now.
+create table if not exists public.reviews (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  movie_id text,
+  rating int,
+  notes text,
+  created_at timestamptz not null default now()
+);
+
+-- Legions. Up to 3 per account. Public or private.
 create table if not exists public.legions (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
@@ -23,45 +79,21 @@ create table if not exists public.legion_invites (
   created_at timestamptz not null default now()
 );
 
+-- Indexes.
+create index if not exists profiles_username on public.profiles (username);
+create index if not exists movies_user on public.movies (user_id);
+create index if not exists friendships_pair on public.friendships (requester, addressee);
+create index if not exists legion_members_user on public.legion_members (user_id);
+create index if not exists legion_invites_to on public.legion_invites (to_id, status);
+
+-- Rules.
+alter table public.profiles enable row level security;
+alter table public.movies enable row level security;
+alter table public.friendships enable row level security;
+alter table public.reviews enable row level security;
 alter table public.legions enable row level security;
 alter table public.legion_members enable row level security;
 alter table public.legion_invites enable row level security;
-
-drop policy if exists "read legions" on public.legions;
-drop policy if exists "own legions" on public.legions;
-drop policy if exists "read members" on public.legion_members;
-drop policy if exists "manage members" on public.legion_members;
-drop policy if exists "own invites" on public.legion_invites;
-
-create policy "read legions" on public.legions
-  for select using (public = true or owner_id = auth.uid() or exists (
-    select 1 from public.legion_members m where m.legion_id = legions.id and m.user_id = auth.uid()
-  ));
-
-create policy "own legions" on public.legions
-  for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
-
-create policy "read members" on public.legion_members
-  for select using (true);
-
-create policy "manage members" on public.legion_members
-  for all using (
-    user_id = auth.uid()
-    or exists (select 1 from public.legions l where l.id = legion_id and l.owner_id = auth.uid())
-  ) with check (
-    user_id = auth.uid()
-    or exists (select 1 from public.legions l where l.id = legion_id and l.owner_id = auth.uid())
-  );
-
-create policy "own invites" on public.legion_invites
-  for all using (from_id = auth.uid() or to_id = auth.uid())
-  with check (from_id = auth.uid() or to_id = auth.uid());
-
-
-alter table public.profiles enable row level security;
-alter table public.friendships enable row level security;
-alter table public.movies enable row level security;
-alter table public.reviews enable row level security;
 
 drop policy if exists "own profile" on public.profiles;
 drop policy if exists "read usernames" on public.profiles;
@@ -70,6 +102,11 @@ drop policy if exists "friends read movies" on public.movies;
 drop policy if exists "own reviews" on public.reviews;
 drop policy if exists "own friendships" on public.friendships;
 drop policy if exists "read friend counts" on public.friendships;
+drop policy if exists "read legions" on public.legions;
+drop policy if exists "own legions" on public.legions;
+drop policy if exists "read members" on public.legion_members;
+drop policy if exists "manage members" on public.legion_members;
+drop policy if exists "own invites" on public.legion_invites;
 
 create policy "own profile" on public.profiles
   for all using (auth.uid() = id) with check (auth.uid() = id);
@@ -103,9 +140,31 @@ create policy "own friendships" on public.friendships
 create policy "read friend counts" on public.friendships
   for select using (true);
 
-grant usage on schema public to anon, authenticated;
-grant select, insert, update, delete on public.profiles to authenticated;
-grant select on public.profiles to anon;
-grant select, insert, update, delete on public.friendships to authenticated;
-grant select, insert, update, delete on public.movies to authenticated;
-grant select, insert, update, delete on public.reviews to authenticated;
+create policy "read legions" on public.legions
+  for select using (
+    public = true
+    or owner_id = auth.uid()
+    or exists (
+      select 1 from public.legion_members m
+      where m.legion_id = legions.id and m.user_id = auth.uid()
+    )
+  );
+
+create policy "own legions" on public.legions
+  for all using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+create policy "read members" on public.legion_members
+  for select using (true);
+
+create policy "manage members" on public.legion_members
+  for all using (
+    user_id = auth.uid()
+    or exists (select 1 from public.legions l where l.id = legion_id and l.owner_id = auth.uid())
+  ) with check (
+    user_id = auth.uid()
+    or exists (select 1 from public.legions l where l.id = legion_id and l.owner_id = auth.uid())
+  );
+
+create policy "own invites" on public.legion_invites
+  for all using (from_id = auth.uid() or to_id = auth.uid())
+  with check (from_id = auth.uid() or to_id = auth.uid());
