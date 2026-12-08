@@ -145,19 +145,19 @@ function tabHead(titleHtml, tabId, refreshKind) {
 
 function libraryButtons(m, rank, moves) {
   const arrows = moves || {};
-  const del = `${arrows.up || ''}<button onclick="deleteMovie('${m.id}')" class="del">Del</button>${arrows.down || ''}`;
+  const movesRow = `<span class="rank-moves">${arrows.up || ''}<button onclick="deleteMovie('${m.id}')" class="del">Del</button>${arrows.down || ''}</span>`;
   const rate = `<button onclick="editRating('${m.id}')">${m.rating != null ? 'Re-rate' : 'Rate'}</button>`;
   if (m.status === 'watched') {
     const fav = `<button onclick="toggleFavorite('${m.id}')">${m.favorite ? 'Unfav' : 'Fav'}</button>`;
     const drop = watchedFilters.folder ? `<button onclick="removeFromThisFolder('${m.id}', ${escapeHtml(JSON.stringify(watchedFilters.folder))})">Remove</button>` : '';
-    return `<button onclick="showDetails('${m.id}')">Details</button>${rate}${fav}<button onclick="assignFolder('${m.id}')">Folder</button>${drop}${del}`;
+    return `<button onclick="showDetails('${m.id}')">Details</button>${rate}${fav}<button onclick="assignFolder('${m.id}')">Folder</button>${drop}${movesRow}`;
   }
   return `<button onclick="showDetails('${m.id}')">Details</button>`
     + (m.status !== 'watchlist' ? `<button onclick="setStatus('${m.id}', 'watchlist')">Watchlist</button>` : '')
     + (m.status !== 'watching' ? `<button onclick="setStatus('${m.id}', 'watching')">Watching</button>` : '')
     + (m.status === 'watchlist' ? `<button onclick="assignFolder('${m.id}')">Folder</button>` : '')
     + (m.status === 'watchlist' && watchlistFilters.folder ? `<button onclick="removeFromThisFolder('${m.id}', ${escapeHtml(JSON.stringify(watchlistFilters.folder))})">Remove</button>` : '')
-    + rate + del;
+    + rate + movesRow;
 }
 function viewToggle(tabId) {
   const mode = getViewMode(tabId);
@@ -2015,7 +2015,8 @@ const DECADES = ['1920s','1930s','1940s','1950s','1960s','1970s','1980s','1990s'
 function renderGenreChips() {
   const el = document.getElementById('genreChips');
   if (!el) return;
-  const list = fontPreset() === 'large' ? MAIN_GENRES.slice(0, 7) : MAIN_GENRES;
+  const wide = document.body.dataset.font && document.body.dataset.font !== 'Oswald';
+  const list = fontPreset() === 'large' || wide ? MAIN_GENRES.slice(0, 7) : MAIN_GENRES;
   el.innerHTML = list.map(([name]) =>
     `<button type="button" class="genre-chip${searchGenres.includes(name) ? ' on' : ''}" onclick="toggleSearchGenre('${name}')">${name}</button>`
   ).join('') + (searchGenres.length ? `<button type="button" class="genre-chip clear" onclick="clearSearchGenres()">Clear</button>` : '');
@@ -3821,7 +3822,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.20</p>
+    <p class="backup-note app-foot">Film Ledger v8.21</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();

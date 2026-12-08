@@ -1119,8 +1119,17 @@ body.device-ipad.landscape.font-large .list-container.large {
   gap: 2px 0;
   padding: 6px 4px 10px;
 }
+.poster-actions .rank-moves {
+  flex: 1 1 100%;
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+}
+.poster-actions .rank-moves button {
+  flex: 1 1 0;
+}
 .poster-actions button {
-  flex: 1 1 auto;
+  flex: 1 1 40%;
   background: transparent;
   border: none;
   border-radius: 0;
@@ -1182,8 +1191,17 @@ body.device-ipad.landscape.font-large .list-container.large {
   gap: 2px 0;
   padding: 6px 4px 10px;
 }
+.poster-actions .rank-moves {
+  flex: 1 1 100%;
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+}
+.poster-actions .rank-moves button {
+  flex: 1 1 0;
+}
 .poster-actions button {
-  flex: 1 1 auto;
+  flex: 1 1 40%;
   background: transparent;
   border: none;
   border-radius: 0;
@@ -1366,9 +1384,10 @@ body.device-ipad.landscape.font-large .list-container.large {
   flex: 1 1 0;
   text-align: center;
   min-width: 0;
-  white-space: nowrap;
+  white-space: normal;
   padding: 6px 2px;
   font-size: 0.75rem;
+  overflow: visible;
 }
 .sort-grid {
   display: grid;
@@ -1391,12 +1410,12 @@ body.device-ipad.landscape.font-large .list-container.large {
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 4px 0;
+  padding: 4px 2px;
   font-size: 0.62rem;
   text-align: center;
-  white-space: nowrap;
+  white-space: normal;
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 .decade-chip.on {
   color: var(--accent);
@@ -1616,13 +1635,17 @@ body[data-font="Cinzel"] .mode-btn.active {
 body:not([data-font="Oswald"]) nav button.active {
   font-size: 0.84rem;
 }
-body:not([data-font="Oswald"]) .set-grid button,
-body:not([data-font="Oswald"]) .set-swatch,
+body:not([data-font="Oswald"]) .genre-row {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 body:not([data-font="Oswald"]) .genre-chip,
 body:not([data-font="Oswald"]) .decade-chip {
-  letter-spacing: 0.03em;
-  line-height: 1.4;
-  padding: 10px 12px;
+  letter-spacing: 0;
+  line-height: 1.2;
+  padding: 8px 2px;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
 }
 body:not([data-font="Oswald"]) .title,
 body:not([data-font="Oswald"]) .poster-title,
@@ -1953,8 +1976,9 @@ nav button.active {
   font-size: 0.7rem;
   padding: 8px 0;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
 }
 
 .search-row, .search-bar input, .pick-row select, input, select, textarea {
