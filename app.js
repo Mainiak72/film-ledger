@@ -34,7 +34,6 @@ function startExplore() {
   localStorage.setItem('exploring', '1');
   applyDisplayName();
   showTab('search');
-  showToast('Exploring. Your list stays on this device until you make an account.');
   setTimeout(() => startTour(false), 400);
 }
 
@@ -3408,7 +3407,7 @@ function renderSettings() {
         ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.99</p>
+    <p class="backup-note app-foot">Film Ledger v8.00</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -3854,6 +3853,7 @@ function toggleSearchResult(idx, media) {
 let resultTap = { key: '', at: 0 };
 
 const TOUR = [
+  ['Exploring', 'You are exploring. Your list stays on this device until you make an account. You can do that later in Settings.', 'search', '#subnav button[data-tab="settings"]'],
   ['Movies and TV', 'Two libraries. Movies and TV Shows at the top choose which one you are in.', '', '.mode-switch'],
   ['Three views', 'Bullet, list, and posters. The choice is saved on that tab alone. Watchlist can be posters while Watched stays on the list.', 'watchlist', '#watchlist .view-toggle, #subnav button[data-tab="watchlist"]'],
   ['Search', 'Type a title, actor, director, or studio. Tap Add to put it on your list.', 'search', '#search .search-bar, #subnav button[data-tab="search"]'],
