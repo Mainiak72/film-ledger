@@ -2829,11 +2829,6 @@ function renderStats() {
       <div class="stat-card"><div class="stat-num">${watching}</div><div class="stat-label">Watching</div></div>
       <div class="stat-card"><div class="stat-num">${runtimeLabel}</div><div class="stat-label">Runtime</div></div>
     </div>
-    <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:16px;">
-      <div class="stat-card"><div class="stat-num">${moviesN}</div><div class="stat-label">Movies</div></div>
-      <div class="stat-card"><div class="stat-num">${tvN}</div><div class="stat-label">TV</div></div>
-      <div class="stat-card"><div class="stat-num">${theatrical}</div><div class="stat-label">Theatrical</div></div>
-    </div>
     ${highest ? `<div style="margin-bottom:12px;"><div class="stat-label" style="margin-bottom:4px;">Highest Rated</div><div style="font-weight:600;">${escapeHtml(highest.title)} <span style="color:#d4af37;">${highest.rating}%</span></div></div>` : ''}
     ${lowest ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:4px;">Lowest Rated</div><div style="font-weight:600;">${escapeHtml(lowest.title)} <span style="color:#d4af37;">${lowest.rating}%</span></div></div>` : ''}
     ${bands.length ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:6px;">Scores</div>${bands.map(([g, n]) => row(g, n)).join('')}</div>` : ''}
@@ -3882,7 +3877,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.26</p>
+    <p class="backup-note app-foot">Film Ledger v8.27</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
