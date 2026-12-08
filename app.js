@@ -703,6 +703,7 @@ function renderList(tabId, filter) {
     html += `<div class="watch-main">
         ${leanOn() ? '' : `<input id="watchQuery" type="text" placeholder="Search watchlist" value="${escapeHtml(window._watchQuery || '')}" oninput="setWatchQuery(this.value)" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
         ${leanOn() ? '' : folderBarHtml('watchlist')}
+        ${leanOn() ? '' : watchlistFilterBar()}
         <div class="sort-chips">
           <button type="button" class="${watchSort() === 'recent' ? 'on' : ''}" onclick="setWatchSort('recent')">Recent</button>
           <button type="button" class="${watchSort() === 'oldest' ? 'on' : ''}" onclick="setWatchSort('oldest')">Oldest</button>
@@ -3219,9 +3220,6 @@ async function loadProfile() {
     localStorage.setItem('ledgerName', found);
     localStorage.removeItem('ledgerHidden');
     rememberLogin(savedLogin().email || session.user.email || '', savedLogin().password || '', found);
-    showToast('Signed in as ' + found);
-  } else {
-    showToast('No username on this account yet');
   }
   if (foundPhone) localStorage.setItem('ledgerPhone', foundPhone);
   const name = document.getElementById('profileName');
@@ -3430,7 +3428,7 @@ function renderSettings() {
         ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.00</p>
+    <p class="backup-note app-foot">Film Ledger v8.01</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
