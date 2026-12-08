@@ -2446,7 +2446,6 @@ function markSearchResultAdded(tmdbId, mediaType, title) {
       }
     }
   });
-  showToast(title ? 'Added “' + title + '”' : 'Added to your watchlist');
 }
 
 function showToast(message) {
@@ -3410,7 +3409,7 @@ function renderSettings() {
         ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.96</p>
+    <p class="backup-note app-foot">Film Ledger v7.97</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -3813,8 +3812,25 @@ function confirmAdd(key, fn) {
   if (movies.length > before) {
     const added = movies[movies.length - 1];
     justAdded = { key, tmdbId: added.tmdbId, mediaType: added.mediaType, at: Date.now() };
-    showToast('Added. Double-tap Add within 10 seconds to undo');
+    paintAdded(added.tmdbId, added.mediaType);
   }
+}
+
+function paintAdded(tmdbId, mediaType) {
+  const id = String(tmdbId);
+  document.querySelectorAll('.poster-card, .card').forEach(card => {
+    const btn = card.querySelector('.add-btn, .added-btn, [data-add], [data-id]');
+    const btnId = btn?.dataset?.id || btn?.dataset?.add;
+    const direct = card.querySelector(`[data-id="${id}"]`);
+    if (!direct && btnId !== id) return;
+    card.classList.add('added-halo');
+    const b = card.querySelector('.add-btn, .added-btn');
+    if (b) {
+      b.textContent = 'Added';
+      b.disabled = true;
+      b.className = 'added-btn';
+    }
+  });
 }
 
 function toggleSearchResult(idx, media) {

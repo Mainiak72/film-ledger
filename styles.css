@@ -1952,12 +1952,22 @@ img, .poster {
   text-align: center;
   gap: 6px;
 }
+.set-swatch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 .set-swatch input[type="color"] {
-  width: 36px;
-  height: 36px;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
   border: none;
-  background: none;
   padding: 0;
+  margin: 0;
+  cursor: pointer;
 }
 
 .set-grid button, .set-swatch {
@@ -1975,7 +1985,7 @@ img, .poster {
   text-align: center;
 }
 
-.set-swatch input { margin-left: 4px; width: 28px; height: 28px; border: none; background: none; }
+.set-swatch input[type="color"] { opacity: 0; }
 
 .set-grid button.on {
   color: var(--accent);
