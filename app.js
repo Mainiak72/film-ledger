@@ -3492,24 +3492,55 @@ function avatarSrc() {
 function builtAvatars() {
   const draw = (paint) => {
     const c = document.createElement('canvas');
-    c.width = 128; c.height = 128;
+    c.width = 256; c.height = 256;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#1a1714';
-    ctx.beginPath(); ctx.arc(64, 64, 64, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(64, 64, 58, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#141210';
+    ctx.beginPath(); ctx.arc(128, 128, 128, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.arc(128, 128, 112, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = '#d4af37';
     ctx.strokeStyle = '#d4af37';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     paint(ctx);
     return c.toDataURL('image/png');
   };
   return [
-    draw(ctx => { ctx.font = '700 42px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('FL', 64, 66); }),
-    draw(ctx => { ctx.beginPath(); ctx.arc(64, 64, 22, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.arc(64, 64, 8, 0, Math.PI * 2); ctx.fill(); }),
-    draw(ctx => { ctx.beginPath(); ctx.moveTo(64, 28); ctx.lineTo(76, 52); ctx.lineTo(102, 56); ctx.lineTo(82, 74); ctx.lineTo(88, 100); ctx.lineTo(64, 86); ctx.lineTo(40, 100); ctx.lineTo(46, 74); ctx.lineTo(26, 56); ctx.lineTo(52, 52); ctx.closePath(); ctx.fill(); }),
-    draw(ctx => { ctx.fillRect(40, 36, 8, 56); ctx.fillRect(58, 28, 8, 72); ctx.fillRect(76, 36, 8, 56); }),
-    draw(ctx => { ctx.beginPath(); ctx.arc(50, 58, 14, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.arc(78, 58, 14, 0, Math.PI * 2); ctx.stroke(); ctx.fillRect(60, 54, 8, 8); }),
-    draw(ctx => { ctx.beginPath(); ctx.moveTo(36, 90); ctx.lineTo(64, 30); ctx.lineTo(92, 90); ctx.closePath(); ctx.stroke(); ctx.fillRect(58, 50, 12, 28); })
+    draw(ctx => { ctx.font = '700 84px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('FL', 128, 136); }),
+    draw(ctx => {
+      ctx.beginPath(); ctx.arc(128, 128, 46, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(128, 128, 16, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4;
+        ctx.beginPath();
+        ctx.moveTo(128 + Math.cos(a) * 58, 128 + Math.sin(a) * 58);
+        ctx.lineTo(128 + Math.cos(a) * 78, 128 + Math.sin(a) * 78);
+        ctx.stroke();
+      }
+    }),
+    draw(ctx => {
+      ctx.beginPath();
+      ctx.moveTo(128, 48); ctx.lineTo(150, 100); ctx.lineTo(206, 108); ctx.lineTo(164, 146);
+      ctx.lineTo(176, 202); ctx.lineTo(128, 174); ctx.lineTo(80, 202); ctx.lineTo(92, 146);
+      ctx.lineTo(50, 108); ctx.lineTo(106, 100); ctx.closePath(); ctx.fill();
+    }),
+    draw(ctx => {
+      ctx.fillRect(78, 70, 16, 116);
+      ctx.fillRect(120, 50, 16, 156);
+      ctx.fillRect(162, 70, 16, 116);
+      ctx.fillRect(70, 168, 116, 12);
+    }),
+    draw(ctx => {
+      ctx.beginPath(); ctx.arc(96, 118, 28, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(160, 118, 28, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillRect(118, 110, 20, 16);
+      ctx.beginPath(); ctx.moveTo(70, 150); ctx.quadraticCurveTo(128, 190, 186, 150); ctx.stroke();
+    }),
+    draw(ctx => {
+      ctx.beginPath(); ctx.moveTo(70, 190); ctx.lineTo(128, 50); ctx.lineTo(186, 190); ctx.closePath(); ctx.stroke();
+      ctx.fillRect(116, 100, 24, 60);
+    })
   ];
 }
 
@@ -3656,14 +3687,11 @@ function profileBox() {
   return `
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:8px;">Profile</div>
-      <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
+      <div style="display:flex; flex-direction:column; align-items:center; margin-bottom:12px;">
         <button type="button" onclick="openAvatarPicker()" style="background:none; border:none; padding:0;">
-          ${avatarSrc() ? `<img src="${avatarSrc()}" alt="" style="width:64px; height:64px; border-radius:50%; object-fit:cover; border:1px solid var(--border);">` : `<div style="width:64px; height:64px; border-radius:50%; background:var(--surface); border:1px solid var(--border);"></div>`}
+          ${avatarSrc() ? `<img src="${avatarSrc()}" alt="" style="width:72px; height:72px; border-radius:50%; object-fit:cover; border:1px solid var(--border);">` : `<div style="width:72px; height:72px; border-radius:50%; background:var(--surface); border:1px solid var(--border);"></div>`}
         </button>
-        <div class="backup-actions" style="flex-direction:column;">
-          <button type="button" onclick="editCurrentAvatar()">Edit</button>
-          <button type="button" onclick="openAvatarPicker()">Change</button>
-        </div>
+        <button type="button" onclick="openAvatarPicker()" style="margin-top:8px;">Edit</button>
       </div>
       <input id="profileName" type="text" placeholder="Username" value="${localStorage.getItem('ledgerHidden') === '1' ? '' : escapeHtml(localStorage.getItem('ledgerName') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <input id="profileBio" type="text" placeholder="Bio" value="${escapeHtml(localStorage.getItem('ledgerBio') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
@@ -3765,7 +3793,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.17</p>
+    <p class="backup-note app-foot">Film Ledger v8.18</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
