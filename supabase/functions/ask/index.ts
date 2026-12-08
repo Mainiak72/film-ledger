@@ -1,8 +1,10 @@
 // Film Ledger Ask proxy.
 // Holds the Grok key so the app never ships it.
 // Set the secret XAI_KEY in Supabase, then deploy this as the function named ask.
+// Only paid profiles can use it.
 
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -19,6 +21,7 @@ Keep the chat short. No spoilers unless they ask.`;
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+
   const key = Deno.env.get('XAI_KEY');
   if (!key) {
     return new Response(JSON.stringify({ error: 'XAI_KEY is not set' }), {
@@ -26,6 +29,29 @@ serve(async (req) => {
       headers: { ...cors, 'Content-Type': 'application/json' }
     });
   }
+
+  const auth = req.headers.get('Authorization') || '';
+  const supabase = createClient(
+    Deno.env.get('SUPABASE_URL') || '',
+    Deno.env.get('SUPABASE_ANON_KEY') || '',
+    { global: { headers: { Authorization: auth } } }
+  );
+  const { data: userData } = await supabase.auth.getUser();
+  const user = userData?.user;
+  if (!user) {
+    return new Response(JSON.stringify({ error: 'Log in first' }), {
+      status: 401,
+      headers: { ...cors, 'Content-Type': 'application/json' }
+    });
+  }
+  const { data: profile } = await supabase.from('profiles').select('paid').eq('id', user.id).single();
+  if (!profile?.paid) {
+    return new Response(JSON.stringify({ error: 'Ask is for paid accounts' }), {
+      status: 403,
+      headers: { ...cors, 'Content-Type': 'application/json' }
+    });
+  }
+
   const body = await req.json().catch(() => ({}));
   const messages = Array.isArray(body.messages) ? body.messages.slice(-12) : [];
   const payload = {
