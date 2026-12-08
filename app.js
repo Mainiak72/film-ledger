@@ -2221,6 +2221,7 @@ function libraryPayload() {
     views: JSON.parse(localStorage.getItem('viewModes') || '{}'),
     reminders: getReminders(),
     remindTime: reminderTime(),
+    house: house(),
     tmdbKey: tmdbKey() || '',
     exportedAt: new Date().toISOString()
   };
@@ -3431,7 +3432,7 @@ function renderSettings() {
         ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.02</p>
+    <p class="backup-note app-foot">Film Ledger v8.03</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -3463,7 +3464,7 @@ function renderFriends() {
   const el = document.getElementById('friends');
   if (!el) return;
   if (!sbSession()?.user) {
-    el.innerHTML = `<div class="backup-box"><p class="backup-note">Log in to use Community.</p></div>`;
+    el.innerHTML = `<div class="backup-box"><p class="backup-note">Log in to use Circle.</p></div>`;
     return;
   }
   const sub = localStorage.getItem('communitySub') || 'friends';
@@ -3472,10 +3473,65 @@ function renderFriends() {
       <button type="button" class="sub-tab${sub === 'requests' ? ' on' : ''}" onclick="setCommunity('requests')">Requests</button>
       <button type="button" class="sub-tab${sub === 'friends' ? ' on' : ''}" onclick="setCommunity('friends')">Friends</button>
       <button type="button" class="sub-tab${sub === 'find' ? ' on' : ''}" onclick="setCommunity('find')">Find</button>
-      <button type="button" class="sub-tab${sub === 'clan' ? ' on' : ''}" onclick="setCommunity('clan')">Clan</button>
+      <button type="button" class="sub-tab${sub === 'clan' ? ' on' : ''}" onclick="setCommunity('clan')">House</button>
     </div>
     <div id="communityBody"></div>`;
   paintCommunity(sub);
+}
+
+function house() {
+  try { return JSON.parse(localStorage.getItem('house') || 'null'); } catch { return null; }
+}
+
+function paintHouse() {
+  const box = document.getElementById('communityBody');
+  if (!box) return;
+  const h = house();
+  if (!h) {
+    box.innerHTML = `
+      <div class="backup-box">
+        <div class="stat-label" style="margin-bottom:6px;">House</div>
+        <p class="backup-note">Make a house. A named group for movies you and your people love.</p>
+        <input id="houseName" type="text" placeholder="House name" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
+        <button type="button" onclick="createHouse()">Create house</button>
+      </div>`;
+    return;
+  }
+  box.innerHTML = `
+    <div class="backup-box">
+      <div class="stat-label" style="margin-bottom:6px;">${escapeHtml(h.name)}</div>
+      <p class="backup-note">Your house. Rename it any time.</p>
+      <input id="houseName" type="text" value="${escapeHtml(h.name)}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
+      <div class="backup-actions">
+        <button type="button" onclick="renameHouse()">Rename</button>
+        <button type="button" onclick="leaveHouse()">Leave</button>
+      </div>
+    </div>`;
+}
+
+function createHouse() {
+  const name = document.getElementById('houseName')?.value.trim();
+  if (!name) { showToast('Name the house'); return; }
+  localStorage.setItem('house', JSON.stringify({ name, made: new Date().toISOString() }));
+  if (accountReady) saveLibrary();
+  paintHouse();
+}
+
+function renameHouse() {
+  const h = house();
+  if (!h) return;
+  const name = document.getElementById('houseName')?.value.trim();
+  if (!name) { showToast('Name the house'); return; }
+  h.name = name;
+  localStorage.setItem('house', JSON.stringify(h));
+  if (accountReady) saveLibrary();
+  paintHouse();
+}
+
+function leaveHouse() {
+  localStorage.removeItem('house');
+  if (accountReady) saveLibrary();
+  paintHouse();
 }
 
 function setCommunity(which) {
@@ -3498,14 +3554,7 @@ function paintCommunity(sub) {
       </div>`;
     return;
   }
-  if (sub === 'clan') {
-    box.innerHTML = `
-      <div class="backup-box">
-        <div class="stat-label" style="margin-bottom:6px;">Clan</div>
-        <p class="backup-note">A named group. Members share a list of movies they love and recommend. Needs its own table. Not live yet.</p>
-      </div>`;
-    return;
-  }
+  if (sub === 'clan') { paintHouse(); return; }
   if (sub === 'requests') { loadRequests(); return; }
   loadFriends();
 }
@@ -3659,6 +3708,8 @@ async function pullMovies() {
         if (data.views) localStorage.setItem('viewModes', JSON.stringify(data.views));
         if (Array.isArray(data.reminders)) localStorage.setItem('reminders', JSON.stringify(data.reminders));
         if (data.remindTime) localStorage.setItem('remindTime', data.remindTime);
+        if (data.house) localStorage.setItem('house', JSON.stringify(data.house));
+        else localStorage.removeItem('house');
         if (data.profile?.username) { localStorage.setItem('ledgerName', data.profile.username); localStorage.removeItem('ledgerHidden'); }
         if (data.profile?.phone) localStorage.setItem('ledgerPhone', data.profile.phone);
         if (data.profile?.bio) localStorage.setItem('ledgerBio', data.profile.bio);
