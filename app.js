@@ -3328,7 +3328,7 @@ function profileBox() {
       <div class="stat-label" style="margin-bottom:8px;">Profile</div>
       <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
         ${avatarSrc() ? `<img src="${avatarSrc()}" alt="" style="width:64px; height:64px; border-radius:50%; object-fit:cover; border:1px solid var(--border);">` : `<div style="width:64px; height:64px; border-radius:50%; background:var(--surface); border:1px solid var(--border);"></div>`}
-        <label class="import-label">Picture<input type="file" accept="image/*" onchange="setAvatar(event)"></label>
+        <label class="import-label pic-pick">Picture<input type="file" accept="image/*" onchange="setAvatar(event)"></label>
       </div>
       <input id="profileName" type="text" placeholder="Username" value="${localStorage.getItem('ledgerHidden') === '1' ? '' : escapeHtml(localStorage.getItem('ledgerName') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <input id="profileBio" type="text" placeholder="Bio" value="${escapeHtml(localStorage.getItem('ledgerBio') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
@@ -3356,8 +3356,11 @@ function profileBox() {
 function toggleSecret(id, btn) {
   const input = document.getElementById(id);
   if (!input) return;
-  const show = input.type === 'password';
+  const show = input.getAttribute('data-shown') !== '1';
+  input.setAttribute('data-shown', show ? '1' : '0');
+  input.readOnly = false;
   input.type = show ? 'text' : 'password';
+  if (!show && id === 'savedPassword') input.readOnly = true;
   btn.textContent = show ? 'Hide' : 'Show';
 }
 
@@ -3428,7 +3431,7 @@ function renderSettings() {
         ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.01</p>
+    <p class="backup-note app-foot">Film Ledger v8.02</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();

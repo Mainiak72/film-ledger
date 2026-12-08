@@ -1300,12 +1300,34 @@ body.device-ipad.landscape.font-large .list-container.large {
   margin: 6px 0 10px;
   max-width: 100%;
 }
+.pic-pick {
+  position: relative;
+  overflow: hidden;
+}
+.pic-pick input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
 .decade-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 4px;
   margin: 0 0 8px;
   max-width: 100%;
+  overflow-x: auto;
+}
+.sort-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin: 6px 0 10px;
+  max-width: 100%;
+  overflow-x: auto;
 }
 .decade-chip {
   background: transparent;
