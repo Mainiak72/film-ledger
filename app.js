@@ -246,7 +246,22 @@ function addToTop(id, which) {
   render();
 }
 
-function renderItem(m, view, rank) {
+function rankMoves(id, i, total, kind, extra) {
+  if (total < 2) return '';
+  const call = (dir) => `event.stopPropagation(); moveRank('${kind}', '${id}', '${dir}', '${extra || ''}')`;
+  return `<div class="move-btns" style="display:flex; gap:8px; justify-content:center; margin-bottom:6px;">
+    ${i > 0 ? `<button type="button" onclick="${call('up')}">▲</button>` : '<span style="width:28px;"></span>'}
+    ${i < total - 1 ? `<button type="button" onclick="${call('down')}">▼</button>` : '<span style="width:28px;"></span>'}
+  </div>`;
+}
+
+function moveRank(kind, id, direction, extra) {
+  if (kind === 'top') moveTop10(id, direction);
+  else if (kind === 'worst') moveWorst(id, direction);
+  else if (kind === 'decade') moveDecade(id, extra, direction);
+}
+
+function renderItem(m, view, rank, moves) {
   const title = escapeHtml(m.title || '');
   const year = (m.year || '') + languageLabel(m);
   const rating = m.rating != null ? `<span class="rating">${m.rating}%</span>` : '';
@@ -279,7 +294,7 @@ function renderItem(m, view, rank) {
         <div class="poster-meta">${year} ${rating}</div>
         ${shortDesc ? `<div class="poster-desc">${escapeHtml(shortDesc)}${shortDesc.length >= 80 ? '…' : ''}</div>` : ''}
       </div>
-      <div class="poster-actions" onclick="event.stopPropagation()">${libraryButtons(m, rank)}</div>
+      <div class="poster-actions" onclick="event.stopPropagation()">${moves || ''}${libraryButtons(m, rank)}</div>
     </div>`;
   }
 
@@ -1282,9 +1297,9 @@ function renderTop10() {
   } else if (view === 'large') {
     const first = allTime[0];
     const rest = allTime.slice(1);
-    html += `<div class="top10-pedestal">${renderItem(first, 'large', 1)}</div>`;
+    html += `<div class="top10-pedestal">${renderItem(first, 'large', 1, rankMoves(first.id, 0, allTime.length, 'top'))}</div>`;
     if (rest.length) {
-      html += `<div class="list-container large" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2)).join('') + '</div>';
+      html += `<div class="list-container large" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2, rankMoves(m.id, i + 1, allTime.length, 'top'))).join('') + '</div>';
     }
   } else if (view === 'bullet') {
     html += allTime.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
@@ -1311,25 +1326,26 @@ function renderTop10() {
 
 function moveTop10(id, direction) {
   const top10 = buildTop(filtered(), 'pinAllTime');
-  const idx = top10.findIndex(m => m.id === id);
+  swapScores(top10, id, direction);
+}
+
+function moveWorst(id, direction) {
+  const rated = filtered().filter(m => m.rating != null && m.status === 'watched');
+  const sorted = [...rated].sort((a, b) => (a.rating || 0) - (b.rating || 0) || (a.title || '').localeCompare(b.title || '')).slice(0, 10);
+  swapScores(sorted, id, direction);
+}
+
+function swapScores(list, id, direction) {
+  const idx = list.findIndex(m => m.id === id);
   if (idx === -1) return;
   const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
-  if (targetIdx < 0 || targetIdx >= top10.length) return;
-
-  const moved = top10[idx];
-  const target = top10[targetIdx];
-
-  if (moved.rating === target.rating) {
-    // Equal scores: just swap their order position, leave the score alone
-    const tempOrder = moved.order || idx;
-    moved.order = target.order || targetIdx;
-    target.order = tempOrder;
-  } else {
-    // Different scores: swap them
-    const temp = moved.rating;
-    moved.rating = target.rating;
-    target.rating = temp;
-  }
+  if (targetIdx < 0 || targetIdx >= list.length) return;
+  const moved = movies.find(m => m.id === list[idx].id);
+  const target = movies.find(m => m.id === list[targetIdx].id);
+  if (!moved || !target) return;
+  const temp = moved.rating;
+  moved.rating = target.rating;
+  target.rating = temp;
   save();
   render();
 }
@@ -1345,8 +1361,8 @@ function renderWorst10() {
   else if (view === 'large') {
     const first = sorted[0];
     const rest = sorted.slice(1);
-    html += `<div class="top10-pedestal">${renderItem(first, 'large', 1)}</div>`;
-    if (rest.length) html += `<div class="list-container large" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2)).join('') + '</div>';
+    html += `<div class="top10-pedestal">${renderItem(first, 'large', 1, rankMoves(first.id, 0, sorted.length, 'worst'))}</div>`;
+    if (rest.length) html += `<div class="list-container large" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2, rankMoves(m.id, i + 1, sorted.length, 'worst'))).join('') + '</div>';
   }
   else if (view === 'bullet') html += sorted.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
   else html += sorted.map((m, i) => renderItem(m, 'medium', i + 1)).join('');
@@ -1372,7 +1388,7 @@ function renderDecades() {
     const top = buildTop(decades[dec], 'pinDecade');
     html += `<div class="decade-header">${dec}s</div>`;
     if (view === 'large') {
-      html += `<div class="list-container large">` + top.map((m, i) => renderItem(m, 'large', i + 1)).join('') + '</div>';
+      html += `<div class="list-container large">` + top.map((m, i) => renderItem(m, 'large', i + 1, rankMoves(m.id, i, top.length, 'decade', dec))).join('') + '</div>';
     } else if (view === 'bullet') {
       html += top.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
     } else {
@@ -1416,16 +1432,9 @@ function moveDecade(id, decade, direction) {
 
   const moved = rated[idx];
   const target = rated[targetIdx];
-
-  if (moved.rating === target.rating) {
-    const tempOrder = moved.order || idx;
-    moved.order = target.order || targetIdx;
-    target.order = tempOrder;
-  } else {
-    const temp = moved.rating;
-    moved.rating = target.rating;
-    target.rating = temp;
-  }
+  const temp = moved.rating;
+  moved.rating = target.rating;
+  target.rating = temp;
   save();
   render();
 }
@@ -3545,16 +3554,38 @@ function builtAvatars() {
   ];
 }
 
-function setAvatar(event) {
-  const file = event.target.files && event.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    localStorage.setItem('ledgerAvatarRaw', reader.result);
-    openAvatarFit(reader.result);
+function pickPhoto() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.onchange = () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        const max = 1200;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        const src = c.toDataURL('image/jpeg', 0.9);
+        localStorage.setItem('ledgerAvatarRaw', src);
+        openAvatarFit(src);
+      };
+      img.onerror = () => showToast('Could not open that photo');
+      img.src = reader.result;
+    };
+    reader.onerror = () => showToast('Could not read that photo');
+    reader.readAsDataURL(file);
   };
-  reader.readAsDataURL(file);
-  event.target.value = '';
+  input.click();
+}
+
+function setAvatar(event) {
+  pickPhoto();
 }
 
 function editCurrentAvatar() {
@@ -3577,7 +3608,7 @@ function openAvatarPicker() {
       </div>
       <div class="backup-actions">
         <button type="button" onclick="editCurrentAvatar()">Edit current</button>
-        <label class="import-label" style="flex:1; text-align:center;">From photos<input type="file" accept="image/*" onchange="setAvatar(event)"></label>
+        <button type="button" onclick="pickPhoto()">From photos</button>
         <button type="button" onclick="this.closest('.sheet').remove()">Cancel</button>
       </div>
     </div>`;
@@ -3631,36 +3662,32 @@ function openAvatarFit(src) {
 
 function saveAvatarFit() {
   const fit = window._avatarFit;
-  if (!fit) { showToast('Pick the picture again'); return; }
-  const { x, y, s, src } = fit.get();
-  const finish = (data) => {
+  if (!fit) { showToast('Nothing to save'); return; }
+  const { img, get } = fit;
+  const { x, y, s, src } = get();
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+  ctx.clip();
+  const draw = () => {
+    ctx.drawImage(img, x * (size / 200), y * (size / 200), img.width * s * (size / 200), img.height * s * (size / 200));
+    const data = c.toDataURL('image/jpeg', 0.9);
     localStorage.setItem('ledgerAvatar', data);
+    if (src) localStorage.setItem('ledgerAvatarRaw', src);
     document.querySelectorAll('.sheet').forEach(el => el.remove());
     renderSettings();
     saveProfile();
     showToast('Picture saved');
   };
-  const image = new Image();
-  image.onload = () => {
-    try {
-      const canvas = document.createElement('canvas');
-      canvas.width = 256;
-      canvas.height = 256;
-      const ctx = canvas.getContext('2d');
-      ctx.beginPath();
-      ctx.arc(128, 128, 128, 0, Math.PI * 2);
-      ctx.clip();
-      const drawW = 256 * s;
-      const drawH = drawW * (image.height / image.width);
-      ctx.drawImage(image, x * (256 / 200), y * (256 / 200), drawW, drawH);
-      finish(canvas.toDataURL('image/jpeg', 0.8));
-    } catch {
-      finish(src);
-    }
-  };
-  image.onerror = () => finish(src);
-  image.src = src;
-  if (image.complete && image.naturalWidth) image.onload();
+  if (img.complete && img.naturalWidth) draw();
+  else {
+    img.onload = draw;
+    img.onerror = () => showToast('Could not save that picture');
+  }
 }
 
 function profileBox() {
@@ -3794,7 +3821,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.18</p>
+    <p class="backup-note app-foot">Film Ledger v8.19</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
