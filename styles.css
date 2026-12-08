@@ -1314,12 +1314,11 @@ body.device-ipad.landscape.font-large .list-container.large {
   cursor: pointer;
 }
 .decade-row {
-  display: flex;
-  flex-wrap: nowrap;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
   margin: 0 0 8px;
   max-width: 100%;
-  overflow-x: auto;
 }
 .sort-chips {
   display: flex;
