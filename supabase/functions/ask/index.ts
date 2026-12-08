@@ -19,7 +19,7 @@ Keep the chat short. No spoilers unless they ask.`;
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 
-  const key = Deno.env.get('XAI_KEY');
+  const key = (Deno.env.get('XAI_KEY') || '').trim();
   if (!key) {
     return new Response(JSON.stringify({ error: 'XAI_KEY is not set in Supabase secrets' }), {
       status: 500,
