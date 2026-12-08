@@ -149,7 +149,8 @@ function libraryButtons(m, rank) {
   const rate = `<button onclick="editRating('${m.id}')">${m.rating != null ? 'Re-rate' : 'Rate'}</button>`;
   if (m.status === 'watched') {
     const fav = `<button onclick="toggleFavorite('${m.id}')">${m.favorite ? 'Unfav' : 'Fav'}</button>`;
-    return `<button onclick="showDetails('${m.id}')">Details</button>${rate}${fav}${del}`;
+    const drop = watchedFilters.folder ? `<button onclick="removeFromThisFolder('${m.id}', ${escapeHtml(JSON.stringify(watchedFilters.folder))})">Remove</button>` : '';
+    return `<button onclick="showDetails('${m.id}')">Details</button>${rate}${fav}<button onclick="assignFolder('${m.id}')">Folder</button>${drop}${del}`;
   }
   return `<button onclick="showDetails('${m.id}')">Details</button>`
     + (m.status !== 'watchlist' ? `<button onclick="setStatus('${m.id}', 'watchlist')">Watchlist</button>` : '')
@@ -320,16 +321,24 @@ function shortDecade(name) {
 }
 
 function folderBarHtml(scope) {
-  movies.filter(m => m.status === scope && m.year).forEach(m => movieFolders(m));
-  const active = (watchlistFilters.folder && watchlistFilters.scope === scope) ? watchlistFilters.folder : '';
-  const decades = [];
-  for (let y = 2020; y >= 1890; y -= 10) decades.push(y + 's');
+  const filters = scope === 'watched' ? watchedFilters : watchlistFilters;
+  const active = filters.folder || '';
   const custom = allFolders().filter(f => !/^\d{4}s$/.test(f));
   const btn = f => {
     const on = active === f ? ' on' : '';
     const safe = escapeHtml(f.replace(/'/g, "\\'"));
     return `<button type="button" class="decade-chip${on}" onclick="setFolder('${safe}', '${scope}')">${escapeHtml(shortDecade(f))}</button>`;
   };
+  if (scope === 'watched') {
+    return `<div class="decade-row">
+      <button type="button" class="decade-chip${active === '' ? ' on' : ''}" onclick="setFolder('', 'watched')">All</button>
+      ${custom.map(btn).join('')}
+      <button type="button" class="decade-chip" onclick="createFolder('watched')">+ Folder</button>
+    </div>`;
+  }
+  movies.filter(m => m.status === scope && m.year).forEach(m => movieFolders(m));
+  const decades = [];
+  for (let y = 2020; y >= 1890; y -= 10) decades.push(y + 's');
   return `<div class="decade-row">
     <button type="button" class="decade-chip${active === '' ? ' on' : ''}" onclick="setFolder('', '${scope}')">All</button>
     ${decades.map(btn).join('')}
@@ -337,7 +346,6 @@ function folderBarHtml(scope) {
     <button type="button" class="decade-chip" onclick="createFolder('${scope}')">+ Folder</button>
   </div>`;
 }
-
 function openMenu(title, items) {
   document.querySelectorAll('.sheet').forEach(el => el.remove());
   window._menuItems = items;
@@ -414,10 +422,14 @@ function createFolder(scope) {
 }
 
 function setFolder(name, scope) {
+  if (scope === 'watched') {
+    watchedFilters.folder = name || '';
+    renderAllTime();
+    return;
+  }
   watchlistFilters.folder = name || '';
   watchlistFilters.scope = scope || 'watchlist';
-  if (scope === 'watched') renderAllTime();
-  else renderList(scope || 'watchlist', m => m.status === (scope || 'watchlist'));
+  renderList(scope || 'watchlist', m => m.status === (scope || 'watchlist'));
 }
 
 function deleteFolder(name) {
@@ -719,6 +731,7 @@ function renderList(tabId, filter) {
 }
 
 let watchlistFilters = { genres: [], folder: '', narrow: '', narrowGenre: '' };
+let watchedFilters = { folder: '' };
 let customFolders = JSON.parse(localStorage.getItem('customFolders') || '[]');
 
 function decadeNarrowHtml() {
@@ -1012,6 +1025,7 @@ function renderAllTime() {
   let html = tabHead(`<span class="tab-count">${list.length} watched${avg != null ? ' · avg ' + avg + '%' : ''}${favs ? ' · ' + favs + ' favorites' : ''}</span>`, 'alltime');
   html += `<div class="watch-main">
     ${leanOn() ? '' : `<input id="watchedQuery" type="text" placeholder="Search watched" value="${escapeHtml(window._watchedQuery || '')}" oninput="setWatchedQuery(this.value)" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
+    ${folderBarHtml('watched')}
     <div class="sort-grid">
       <button type="button" class="genre-chip${sortBy === 'best' || sortBy === 'rating' ? ' on' : ''}" onclick="setWatchedSort('best')">Best</button>
       <button type="button" class="genre-chip${sortBy === 'least' ? ' on' : ''}" onclick="setWatchedSort('least')">Least</button>
@@ -1024,6 +1038,7 @@ function renderAllTime() {
     </div>
   </div><div id="alltimeList" class="list-container ${view}">`;
 
+  if (watchedFilters.folder) list = list.filter(m => inFolder(m, watchedFilters.folder));
   if (window._watchedQuery) {
     const q = window._watchedQuery.toLowerCase();
     list = list.filter(m => [m.title, m.genre, m.director, m.cast, m.series].filter(Boolean).join(' ').toLowerCase().includes(q));
@@ -3390,7 +3405,7 @@ function renderSettings() {
         ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.93</p>
+    <p class="backup-note app-foot">Film Ledger v7.94</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
