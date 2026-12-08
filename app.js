@@ -577,13 +577,42 @@ function saveAsk(list) {
 }
 
 function askCards(hits) {
-  return (hits || []).map((m, i) => {
+  return (hits || []).map((m) => {
     const already = movies.some(x => String(x.tmdbId) === String(m.id) && (x.mediaType || 'movie') === 'movie');
+    const blurb = (m.overview || '').slice(0, 110);
     return `<div class="search-box${already ? ' added-halo' : ''}" data-ask="${m.id}" style="margin-top:6px;">
       <div class="title">${escapeHtml(m.title)} <span style="color:#a89880; font-size:0.7rem;">(${(m.release_date || '').slice(0, 4)})</span></div>
+      ${blurb ? `<div class="meta" style="margin:2px 0 6px;">${escapeHtml(blurb)}${m.overview && m.overview.length > 110 ? '…' : ''}</div>` : ''}
       <button type="button" class="${already ? 'added-btn' : 'add-btn'}" data-id="${m.id}" ${already ? 'disabled' : ''} onclick="addFromAskId(${m.id})">${already ? 'Added' : 'Add'}</button>
     </div>`;
   }).join('');
+}
+
+const ASK_MOODS = [
+  ['Sci-Fi', 878], ['Action', 28], ['Comedy', 35], ['Drama', 18], ['Horror', 27],
+  ['Western', 37], ['Thriller', 53], ['Crime', 80], ['Romance', 10749], ['Adventure', 12]
+];
+
+async function askMood(name, id) {
+  const log = askLog();
+  log.push({ role: 'user', content: 'Feeling a ' + name + ' movie' });
+  log.push({ role: 'assistant', content: 'Looking...' });
+  saveAsk(log);
+  renderAsk();
+  const page = 1 + Math.floor(Math.random() * 12);
+  const data = await tmdbFetch(`discover/movie?with_genres=${id}&sort_by=popularity.desc&vote_count.gte=100&page=${page}&language=en-US`)
+    .then(r => r.json()).catch(() => ({ results: [] }));
+  const found = (data.results || [])
+    .filter(m => !movies.some(x => String(x.tmdbId) === String(m.id)))
+    .slice(0, 5);
+  const next = askLog().filter(m => m.content !== 'Looking...');
+  next.push({
+    role: 'assistant',
+    content: found.length ? 'Here are some ' + name + ' titles you do not have yet.' : 'Nothing new in that mood right now. Try another.',
+    hits: found
+  });
+  saveAsk(next);
+  renderAsk();
 }
 
 function renderAsk() {
@@ -598,11 +627,13 @@ function renderAsk() {
   if (withHits) window._askHits = withHits.hits;
   const messages = log.length
     ? log.map(m => `<div class="ask-line ${m.role}"><span class="ask-who">${m.role === 'user' ? 'You' : 'Ask'}</span><p>${escapeHtml(m.content)}</p>${m.hits ? askCards(m.hits) : (m.cards || '')}</div>`).join('')
-    : `<div class="backup-box"><p class="backup-note">Tell me what you remember. An actor, a scene, a decade. I will keep asking until we find it.</p></div>`;
+    : `<div class="backup-box"><p class="backup-note">Tell me what you remember, or tap a mood for random titles you do not have yet.</p></div>`;
+  const moods = `<div class="sort-chips" style="margin-top:8px;">${ASK_MOODS.map(([name, id]) => `<button type="button" class="genre-chip" onclick="askMood('${name}', ${id})">${name}</button>`).join('')}</div>`;
   box.innerHTML = `
     <div id="askThread" class="ask-thread">${messages}</div>
+    ${moods}
     <div class="search-row" style="margin-top:8px;">
-      <input id="askInput" type="text" placeholder="What do you remember..." style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();sendAsk();}">
+      <input id="askInput" type="text" placeholder="A scene, an actor, or a mood..." style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();sendAsk();}">
       <button type="button" onclick="sendAsk()">Send</button>
     </div>
     <div class="backup-actions" style="margin-top:6px;">
@@ -3893,7 +3924,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.28</p>
+    <p class="backup-note app-foot">Film Ledger v8.29</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
