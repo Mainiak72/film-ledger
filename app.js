@@ -3750,7 +3750,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.15</p>
+    <p class="backup-note app-foot">Film Ledger v8.16</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -3830,10 +3830,14 @@ function renderFriends() {
       <button type="button" class="sub-tab${sub === 'requests' ? ' on' : ''}" onclick="setCommunity('requests')">Petitions</button>
       <button type="button" class="sub-tab${sub === 'friends' ? ' on' : ''}" onclick="setCommunity('friends')">Allies</button>
       <button type="button" class="sub-tab${sub === 'find' ? ' on' : ''}" onclick="setCommunity('find')">Recruit</button>
-      <button type="button" class="sub-tab${sub === 'clan' ? ' on' : ''}" onclick="setCommunity('clan')">Legion</button>
+      <button type="button" class="sub-tab${sub === 'clan' || sub === 'invites' || sub === 'public' ? ' on' : ''}" onclick="setCommunity('clan')">Legion</button>
+    </div>
+    ${(sub === 'clan' || sub === 'invites' || sub === 'public') ? `
+    <div class="sub-row">
+      <button type="button" class="sub-tab${sub === 'clan' ? ' on' : ''}" onclick="setCommunity('clan')">Mine</button>
       <button type="button" class="sub-tab${sub === 'invites' ? ' on' : ''}" onclick="setCommunity('invites')">Invites</button>
       <button type="button" class="sub-tab${sub === 'public' ? ' on' : ''}" onclick="setCommunity('public')">Public</button>
-    </div>
+    </div>` : ''}
     <div id="communityBody"></div>`;
   paintCommunity(sub);
 }
@@ -3862,11 +3866,11 @@ function paintHouse() {
     <div class="backup-box" style="margin-bottom:8px;">
       <div class="stat-label" style="margin-bottom:6px;">${escapeHtml(h.name)}</div>
       <input id="houseName${i}" type="text" value="${escapeHtml(h.name)}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
-      ${h.id ? `<input id="inviteName${i}" type="text" placeholder="Invite username" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">` : ''}
+      <input id="inviteName${i}" type="text" placeholder="Invite username" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <div class="backup-actions">
         <button type="button" onclick="renameHouse(${i})">Rename</button>
         <button type="button" onclick="leaveHouse(${i})">Leave</button>
-        ${h.id ? `<button type="button" onclick="inviteToLegion('${h.id}', document.getElementById('inviteName${i}').value)">Invite</button>` : ''}
+        <button type="button" onclick="inviteToLegion(${i})">Invite</button>
         ${h.id ? `<button type="button" onclick="showMembers('${h.id}')">Members</button>` : ''}
       </div>
       <div id="memberBox"></div>
@@ -3939,18 +3943,40 @@ async function createLegionServer(name, isPublic) {
   paintHouse();
 }
 
-async function inviteToLegion(legionId, username) {
+async function inviteToLegion(i) {
+  const username = document.getElementById('inviteName' + i)?.value.trim();
   const session = await ensureSession();
   if (!session?.user?.id || !username) { showToast('Name someone'); return; }
+  const list = houses();
+  const house = list[i];
+  if (!house) return;
+  if (!house.id) {
+    const rows = await legionFetch('/rest/v1/legions', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ owner_id: session.user.id, name: house.name, public: !!house.public })
+    });
+    const made = Array.isArray(rows) ? rows[0] : null;
+    if (!made?.id) { showToast('Could not save the legion'); return; }
+    house.id = made.id;
+    list[i] = house;
+    saveHouses(list);
+    await legionFetch('/rest/v1/legion_members', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ legion_id: made.id, user_id: session.user.id, role: 'owner' })
+    });
+  }
   const people = await legionFetch('/rest/v1/profiles?username=eq.' + encodeURIComponent(username) + '&select=id,username');
   const person = (people || [])[0];
   if (!person?.id) { showToast('No one by that name'); return; }
   await legionFetch('/rest/v1/legion_invites', {
     method: 'POST',
     headers: { Prefer: 'return=minimal' },
-    body: JSON.stringify({ legion_id: legionId, from_id: session.user.id, to_id: person.id, status: 'pending' })
+    body: JSON.stringify({ legion_id: house.id, from_id: session.user.id, to_id: person.id, status: 'pending' })
   });
   showToast('Invite sent to ' + username);
+  paintHouse();
 }
 
 async function paintInvites() {
@@ -3960,9 +3986,12 @@ async function paintInvites() {
   if (!session?.user?.id) { box.innerHTML = `<div class="backup-box"><p class="backup-note">Log in first.</p></div>`; return; }
   const rows = await legionFetch('/rest/v1/legion_invites?to_id=eq.' + session.user.id + '&status=eq.pending&select=id,legion_id,from_id');
   if (!rows?.length) { box.innerHTML = `<div class="backup-box"><p class="backup-note">No legion invites.</p></div>`; return; }
+  const ids = [...new Set(rows.map(r => r.legion_id))];
+  const names = await legionFetch('/rest/v1/legions?id=in.(' + ids.join(',') + ')&select=id,name');
+  const nameOf = Object.fromEntries((names || []).map(n => [n.id, n.name]));
   box.innerHTML = rows.map(r => `
     <div class="backup-box" style="margin-bottom:8px;">
-      <div class="stat-label">${escapeHtml(r.legion_id)}</div>
+      <div class="stat-label">${escapeHtml(nameOf[r.legion_id] || 'Legion')}</div>
       <div class="backup-actions">
         <button type="button" onclick="answerInvite('${r.id}','${r.legion_id}','accepted')">Join</button>
         <button type="button" onclick="answerInvite('${r.id}','${r.legion_id}','declined')">Decline</button>
