@@ -1341,7 +1341,8 @@ function renderSeasonal(page = 1) {
         const posterPath = m.poster_path || '';
         const existing = movies.find(x => x.tmdbId === m.id && (x.mediaType || 'movie') === endpoint);
         const statusLabel = existing ? `<span style="color:#d4af37; font-size:0.7rem;"> · ${existing.status}</span>` : '';
-        const addBtn = existing ? `<button type="button" class="added-btn" disabled>Added</button>` : `<button type="button" class="add-btn" data-add="${results.indexOf(m)}" data-type="${endpoint}" onclick="addResult(this)">Add</button>`;
+        rememberResult(m, endpoint);
+        const addBtn = existing ? `<button type="button" class="added-btn" disabled>Added</button>` : `<button type="button" class="add-btn" data-id="${m.id}" data-type="${endpoint}" onclick="addResult(this)">Add</button>`;
         const poster = posterPath ? `<img src="https://image.tmdb.org/t/p/w342${posterPath}" class="poster">` : '<div class="poster poster-placeholder"></div>';
         const small = posterPath ? `<img src="https://image.tmdb.org/t/p/w92${posterPath}" style="width:36px; height:54px; border-radius:4px; object-fit:cover; margin-right:8px;">` : '<div style="width:36px; height:54px; background:#222; border-radius:4px; margin-right:8px;"></div>';
         if (view === 'bullet') return `<div class="bullet-item" onclick="showSearchDetails(${m.id}, '${endpoint}')"><span class="bullet-title">${escapeHtml(title)}${statusLabel}</span><span class="bullet-actions" onclick="event.stopPropagation()">${addBtn}</span></div>`;
@@ -1433,6 +1434,7 @@ function paintRecommendations(el, items, page, seed, seeds, watched, pick, decad
   window.lastSearchResults = pageItems;
   const bar = pageBar(page, total, 'renderRecommendations');
   const cards = pageItems.map((m, idx) => {
+    rememberResult(m, m.endpoint);
     const isTV = m.endpoint === 'tv';
     const title = isTV ? m.name : m.title;
     const year = isTV ? (m.first_air_date || '').slice(0, 4) : (m.release_date || '').slice(0, 4);
@@ -1443,7 +1445,7 @@ function paintRecommendations(el, items, page, seed, seeds, watched, pick, decad
     const small = posterPath ? `<img src="https://image.tmdb.org/t/p/w92${posterPath}" style="width:36px; height:54px; border-radius:4px; object-fit:cover; margin-right:8px;">` : '<div style="width:36px; height:54px; background:#222; border-radius:4px; margin-right:8px;"></div>';
     const addBtn = already
       ? `<button type="button" class="added-btn" disabled>Added</button>`
-      : `<button type="button" class="add-btn" data-add="${idx}" data-type="${m.endpoint}" onclick="addResult(this)">Add</button>`;
+      : `<button type="button" class="add-btn" data-id="${m.id}" data-type="${m.endpoint}" onclick="addResult(this)">Add</button>`;
     if (view === 'bullet') return `<div class="bullet-item${halo}" onclick="showSearchDetails(${m.id}, '${m.endpoint}')"><span class="bullet-title">${escapeHtml(title)}</span><span class="bullet-actions" onclick="event.stopPropagation()">${addBtn}</span></div>`;
     if (view === 'large') return `<div class="poster-card${halo}"><div onclick="showSearchDetails(${m.id}, '${m.endpoint}')" style="cursor:pointer;">${poster}<div class="poster-title">${escapeHtml(title)}</div><div class="poster-meta">${year}</div></div><div class="poster-actions">${addBtn}</div></div>`;
     return `<div class="card${halo}" style="display:flex; align-items:center; padding:8px;"><div style="display:flex; align-items:center; cursor:pointer; flex:1;" onclick="showSearchDetails(${m.id}, '${m.endpoint}')">${small}<div style="flex:1;"><div class="title">${escapeHtml(title)}</div><div class="meta">${year}</div></div></div><div onclick="event.stopPropagation()">${addBtn}</div></div>`;
@@ -2039,6 +2041,7 @@ function paintDiscover(resultsEl, data, endpoint, label, page) {
 }
 
 function renderSearchItem(m, idx, endpoint, view) {
+  rememberResult(m, endpoint);
   const title = endpoint === 'tv' ? m.name : m.title;
   const year = endpoint === 'tv' ? (m.first_air_date || '').slice(0, 4) : (m.release_date || '').slice(0, 4);
   const existing = movies.find(x => String(x.tmdbId) === String(m.id) && (x.mediaType || 'movie') === (endpoint || 'movie'));
@@ -2050,10 +2053,10 @@ function renderSearchItem(m, idx, endpoint, view) {
   const small = m.poster_path
     ? `<img src="https://image.tmdb.org/t/p/w92${m.poster_path}" style="width:42px; height:63px; border-radius:4px; object-fit:cover; margin-right:8px;">`
     : '<div style="width:42px; height:63px; background:#222; border-radius:4px; margin-right:8px;"></div>';
-  const fresh = justAdded && justAdded.key === ('btn:' + idx + ':' + endpoint) && Date.now() - justAdded.at < 10000;
+  const fresh = justAdded && justAdded.key === ('btn:' + m.id + ':' + endpoint) && Date.now() - justAdded.at < 10000;
   const add = existing && !fresh
     ? `<button type="button" class="added-btn" disabled>Added</button>`
-    : `<button type="button" class="add-btn" data-add="${idx}" data-type="${endpoint}" onclick="addResult(this)">Add</button>`;
+    : `<button type="button" class="add-btn" data-id="${m.id}" data-type="${endpoint}" onclick="addResult(this)">Add</button>`;
   const details = `<button onclick="showSearchDetails(${m.id}, '${endpoint}')">Details</button>`;
 
   if (view === 'bullet') {
@@ -3407,7 +3410,7 @@ function renderSettings() {
         ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.95</p>
+    <p class="backup-note app-foot">Film Ledger v7.96</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -3773,11 +3776,23 @@ function setNarrowQuery(value) {
   keepField('narrowQuery');
 }
 
+function rememberResult(m, type) {
+  window.resultByKey = window.resultByKey || {};
+  window.resultByKey[m.id + ':' + type] = { ...m, media_type: type };
+}
+
 function addResult(el) {
   if (!el) return;
-  const idx = el.dataset.add;
-  const type = el.dataset.type || '';
-  confirmAdd('btn:' + idx + ':' + type, () => addFromSearchIndex(idx, type));
+  const id = el.dataset.id;
+  const type = el.dataset.type || 'movie';
+  const m = (window.resultByKey || {})[id + ':' + type];
+  if (!m) { showToast('Could not add'); return; }
+  confirmAdd('btn:' + id + ':' + type, () => {
+    const isTV = type === 'tv';
+    const title = (isTV ? m.name : m.title) || m.name || m.title || 'Untitled';
+    const year = isTV ? (m.first_air_date || '').slice(0, 4) : (m.release_date || m.first_air_date || '').slice(0, 4);
+    addFromSearch(m.id, title, year, (m.genre_ids || []).join(','), m.overview || '', type, m.poster_path || '', 'streaming');
+  });
 }
 
 function confirmAdd(key, fn) {
