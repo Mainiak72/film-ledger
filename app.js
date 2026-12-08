@@ -2389,7 +2389,6 @@ function addFromSearch(tmdbId, title, year, genreIds, overview, mediaType, poste
   fillCredits(item);
   renderList('watchlist', m => m.status === 'watchlist');
   markSearchResultAdded(tmdbId, mediaType, title);
-  showToast('Added to watchlist');
   } catch (err) {
     showToast('Could not add: ' + (err.message || 'error'));
   }
@@ -3409,7 +3408,7 @@ function renderSettings() {
         ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.98</p>
+    <p class="backup-note app-foot">Film Ledger v7.99</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();

@@ -951,10 +951,10 @@ nav button.active {
 }
 
 .added-btn {
-  background: #16a34a !important;
+  background: transparent !important;
   border-color: #16a34a !important;
-  color: #fff !important;
-  font-weight: 700;
+  color: #16a34a !important;
+  font-weight: 600;
 }
 
 .view-toggle button {
@@ -1647,16 +1647,17 @@ body[data-font="Cinzel"] nav button.active {
   width: max-content;
   max-width: 90%;
   text-align: center;
-  background: #141210;
+  background: none;
   color: #e8c547;
-  border: 1px solid #d4af37;
-  padding: 12px 18px;
+  border: none;
+  padding: 0;
   font-size: 0.95rem;
   letter-spacing: 0.06em;
   z-index: 300;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease;
+  text-shadow: 0 1px 4px rgba(0,0,0,0.9);
 }
 .toast.show {
   opacity: 1;
