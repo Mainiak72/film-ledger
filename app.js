@@ -520,10 +520,103 @@ function setSearchSub(which) {
   document.querySelectorAll('#search .sub-tab').forEach(b => b.classList.toggle('on', b.dataset.sub === which));
   const recs = document.getElementById('searchRecs');
   const seasonal = document.getElementById('searchSeasonal');
+  const ask = document.getElementById('searchAsk');
   if (recs) recs.hidden = which !== 'recs';
   if (seasonal) seasonal.hidden = which !== 'seasonal';
+  if (ask) ask.hidden = which !== 'ask';
   if (which === 'seasonal') renderSeasonal(seasonalPage);
+  else if (which === 'ask') renderAsk();
   else renderRecommendations(recsPage);
+}
+
+function askLog() {
+  return JSON.parse(localStorage.getItem('askLog') || '[]');
+}
+
+function saveAsk(list) {
+  localStorage.setItem('askLog', JSON.stringify(list.slice(-30)));
+}
+
+function renderAsk() {
+  const box = document.getElementById('searchAsk');
+  if (!box) return;
+  const log = askLog();
+  const messages = log.length
+    ? log.map(m => `<div class="ask-line ${m.role}"><span class="ask-who">${m.role === 'user' ? 'You' : 'Ask'}</span><p>${escapeHtml(m.content)}</p>${m.cards || ''}</div>`).join('')
+    : `<div class="backup-box"><p class="backup-note">Tell me what you remember. An actor, a scene, a decade. I will keep asking until we find it.</p></div>`;
+  box.innerHTML = `
+    <div id="askThread" class="ask-thread">${messages}</div>
+    <div class="search-row" style="margin-top:8px;">
+      <input id="askInput" type="text" placeholder="What do you remember..." style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();sendAsk();}">
+      <button type="button" onclick="sendAsk()">Send</button>
+    </div>
+    <div class="backup-actions" style="margin-top:6px;">
+      <button type="button" onclick="clearAsk()">Clear chat</button>
+    </div>`;
+  const thread = document.getElementById('askThread');
+  if (thread) thread.scrollTop = thread.scrollHeight;
+}
+
+function clearAsk() {
+  localStorage.removeItem('askLog');
+  renderAsk();
+}
+
+async function sendAsk() {
+  const input = document.getElementById('askInput');
+  const text = input?.value.trim();
+  if (!text) return;
+  const log = askLog();
+  log.push({ role: 'user', content: text });
+  saveAsk(log);
+  input.value = '';
+  renderAsk();
+  const thinking = askLog();
+  thinking.push({ role: 'assistant', content: 'Looking...' });
+  saveAsk(thinking);
+  renderAsk();
+  try {
+    const session = sbSession();
+    const res = await fetch(SUPABASE_URL + '/functions/v1/ask', {
+      method: 'POST',
+      headers: { ...sbHeaders(!!session), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: log.map(m => ({ role: m.role, content: m.content })) })
+    });
+    const data = await res.json().catch(() => ({}));
+    const reply = data.text || data.error || 'No reply. The Ask function needs the XAI_KEY secret in Supabase.';
+    const titles = [...reply.matchAll(/TITLE:\s*([^\n(]+)(?:\((\d{4})\))?/g)].map(m => ({ title: m[1].trim(), year: m[2] || '' }));
+    let cards = '';
+    if (titles.length) {
+      const found = [];
+      for (const t of titles.slice(0, 5)) {
+        const hits = await tmdbFetch(`search/movie?query=${encodeURIComponent(t.title)}&year=${t.year || ''}`).then(r => r.json()).catch(() => ({ results: [] }));
+        const hit = hits.results?.[0];
+        if (hit) found.push(hit);
+      }
+      if (found.length) {
+        window._askHits = found;
+        cards = found.map((m, i) => `
+          <div class="search-box" style="margin-top:6px;">
+            <div class="title">${escapeHtml(m.title)} <span style="color:#a89880; font-size:0.7rem;">(${(m.release_date || '').slice(0, 4)})</span></div>
+            <button type="button" onclick="confirmAdd('ask-${i}', () => addFromAsk(${i}))">Add</button>
+          </div>`).join('');
+      }
+    }
+    const next = askLog().filter(m => m.content !== 'Looking...');
+    next.push({ role: 'assistant', content: reply, cards });
+    saveAsk(next);
+  } catch (err) {
+    const next = askLog().filter(m => m.content !== 'Looking...');
+    next.push({ role: 'assistant', content: 'Could not reach Ask. Deploy the ask function and set the XAI_KEY secret.' });
+    saveAsk(next);
+  }
+  renderAsk();
+}
+
+function addFromAsk(i) {
+  const m = (window._askHits || [])[i];
+  if (!m) return;
+  addFromSearch(m.id, m.title, (m.release_date || '').slice(0, 4), (m.genre_ids || []).join(','), m.overview || '', 'movie', m.poster_path || '', '', false);
 }
 
 function renderSearchPicks() {
@@ -3632,7 +3725,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.13</p>
+    <p class="backup-note app-foot">Film Ledger v8.14</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();

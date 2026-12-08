@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Cardo:ital,wght@0,400;0,700;1,400&family=Cinzel:wght@500;700&family=Cormorant+Garamond:wght@500;600;700&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=8100">
+  <link rel="stylesheet" href="styles.css?v=8140">
 </head>
 <body>
   <div class="sticky-top">
@@ -53,9 +53,11 @@
       <div class="search-sub">
         <button type="button" class="sub-tab on" data-sub="recs" onclick="setSearchSub('recs')">Recommended</button>
         <button type="button" class="sub-tab" data-sub="seasonal" onclick="setSearchSub('seasonal')">Seasonal</button>
+        <button type="button" class="sub-tab" data-sub="ask" onclick="setSearchSub('ask')">Ask</button>
       </div>
       <div id="searchRecs"></div>
       <div id="searchSeasonal" hidden></div>
+      <div id="searchAsk" hidden></div>
     </div>
     <div id="watching" class="tabs"></div>
     <div id="alltime" class="tabs"></div>
@@ -77,6 +79,6 @@
     <div id="least" class="tabs"></div>
   </div>
 
-  <script src="app.js?v=8130"></script>
+  <script src="app.js?v=8140"></script>
 </body>
 </html>
