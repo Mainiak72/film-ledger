@@ -2351,7 +2351,8 @@ function libraryPayload() {
       username: localStorage.getItem('ledgerName') || '',
       phone: localStorage.getItem('ledgerPhone') || '',
       bio: localStorage.getItem('ledgerBio') || '',
-      avatar: localStorage.getItem('ledgerAvatar') || ''
+      avatar: localStorage.getItem('ledgerAvatar') || '',
+      avatarRaw: localStorage.getItem('ledgerAvatarRaw') || ''
     },
     movies,
     folders: customFolders,
@@ -3516,9 +3517,18 @@ function setAvatar(event) {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = () => openAvatarFit(reader.result);
+  reader.onload = () => {
+    localStorage.setItem('ledgerAvatarRaw', reader.result);
+    openAvatarFit(reader.result);
+  };
   reader.readAsDataURL(file);
   event.target.value = '';
+}
+
+function editCurrentAvatar() {
+  const raw = localStorage.getItem('ledgerAvatarRaw') || localStorage.getItem('ledgerAvatar');
+  if (!raw) { openAvatarPicker(); return; }
+  openAvatarFit(raw);
 }
 
 function openAvatarPicker() {
@@ -3534,6 +3544,7 @@ function openAvatarPicker() {
         ${avatars.map((src, i) => `<button type="button" onclick="pickBuiltAvatar(${i})" style="background:none; border:none; padding:0;"><img src="${src}" alt="" style="width:72px; height:72px; border-radius:50%;"></button>`).join('')}
       </div>
       <div class="backup-actions">
+        <button type="button" onclick="editCurrentAvatar()">Edit current</button>
         <label class="import-label" style="flex:1; text-align:center;">From photos<input type="file" accept="image/*" onchange="setAvatar(event)"></label>
         <button type="button" onclick="this.closest('.sheet').remove()">Cancel</button>
       </div>
@@ -3649,6 +3660,10 @@ function profileBox() {
         <button type="button" onclick="openAvatarPicker()" style="background:none; border:none; padding:0;">
           ${avatarSrc() ? `<img src="${avatarSrc()}" alt="" style="width:64px; height:64px; border-radius:50%; object-fit:cover; border:1px solid var(--border);">` : `<div style="width:64px; height:64px; border-radius:50%; background:var(--surface); border:1px solid var(--border);"></div>`}
         </button>
+        <div class="backup-actions" style="flex-direction:column;">
+          <button type="button" onclick="editCurrentAvatar()">Edit</button>
+          <button type="button" onclick="openAvatarPicker()">Change</button>
+        </div>
       </div>
       <input id="profileName" type="text" placeholder="Username" value="${localStorage.getItem('ledgerHidden') === '1' ? '' : escapeHtml(localStorage.getItem('ledgerName') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <input id="profileBio" type="text" placeholder="Bio" value="${escapeHtml(localStorage.getItem('ledgerBio') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
@@ -3750,7 +3765,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.16</p>
+    <p class="backup-note app-foot">Film Ledger v8.17</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -4246,6 +4261,7 @@ async function pullMovies() {
         if (data.profile?.phone) localStorage.setItem('ledgerPhone', data.profile.phone);
         if (data.profile?.bio) localStorage.setItem('ledgerBio', data.profile.bio);
         if (data.profile?.avatar) localStorage.setItem('ledgerAvatar', data.profile.avatar);
+        if (data.profile?.avatarRaw) localStorage.setItem('ledgerAvatarRaw', data.profile.avatarRaw);
         accountReady = true;
         render();
         showToast('Loaded ' + movies.length + ' from the account');
