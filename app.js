@@ -3432,7 +3432,7 @@ function renderSettings() {
         ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.03</p>
+    <p class="backup-note app-foot">Film Ledger v8.04</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -3464,7 +3464,7 @@ function renderFriends() {
   const el = document.getElementById('friends');
   if (!el) return;
   if (!sbSession()?.user) {
-    el.innerHTML = `<div class="backup-box"><p class="backup-note">Log in to use Circle.</p></div>`;
+    el.innerHTML = `<div class="backup-box"><p class="backup-note">Log in to use Forum.</p></div>`;
     return;
   }
   const sub = localStorage.getItem('communitySub') || 'friends';
@@ -3473,7 +3473,7 @@ function renderFriends() {
       <button type="button" class="sub-tab${sub === 'requests' ? ' on' : ''}" onclick="setCommunity('requests')">Requests</button>
       <button type="button" class="sub-tab${sub === 'friends' ? ' on' : ''}" onclick="setCommunity('friends')">Friends</button>
       <button type="button" class="sub-tab${sub === 'find' ? ' on' : ''}" onclick="setCommunity('find')">Find</button>
-      <button type="button" class="sub-tab${sub === 'clan' ? ' on' : ''}" onclick="setCommunity('clan')">House</button>
+      <button type="button" class="sub-tab${sub === 'clan' ? ' on' : ''}" onclick="setCommunity('clan')">Legion</button>
     </div>
     <div id="communityBody"></div>`;
   paintCommunity(sub);
@@ -3490,17 +3490,17 @@ function paintHouse() {
   if (!h) {
     box.innerHTML = `
       <div class="backup-box">
-        <div class="stat-label" style="margin-bottom:6px;">House</div>
-        <p class="backup-note">Make a house. A named group for movies you and your people love.</p>
-        <input id="houseName" type="text" placeholder="House name" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
-        <button type="button" onclick="createHouse()">Create house</button>
+        <div class="stat-label" style="margin-bottom:6px;">Legion</div>
+        <p class="backup-note">Make a legion. A named group for movies you and your people love.</p>
+        <input id="houseName" type="text" placeholder="Legion name" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
+        <button type="button" onclick="createHouse()">Create legion</button>
       </div>`;
     return;
   }
   box.innerHTML = `
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">${escapeHtml(h.name)}</div>
-      <p class="backup-note">Your house. Rename it any time.</p>
+      <p class="backup-note">Your legion. Rename it any time.</p>
       <input id="houseName" type="text" value="${escapeHtml(h.name)}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
       <div class="backup-actions">
         <button type="button" onclick="renameHouse()">Rename</button>
@@ -3511,7 +3511,7 @@ function paintHouse() {
 
 function createHouse() {
   const name = document.getElementById('houseName')?.value.trim();
-  if (!name) { showToast('Name the house'); return; }
+  if (!name) { showToast('Name the legion'); return; }
   localStorage.setItem('house', JSON.stringify({ name, made: new Date().toISOString() }));
   if (accountReady) saveLibrary();
   paintHouse();
@@ -3521,7 +3521,7 @@ function renameHouse() {
   const h = house();
   if (!h) return;
   const name = document.getElementById('houseName')?.value.trim();
-  if (!name) { showToast('Name the house'); return; }
+  if (!name) { showToast('Name the legion'); return; }
   h.name = name;
   localStorage.setItem('house', JSON.stringify(h));
   if (accountReady) saveLibrary();
