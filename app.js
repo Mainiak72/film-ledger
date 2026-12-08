@@ -143,8 +143,9 @@ function tabHead(titleHtml, tabId, refreshKind) {
   return `<div class="tab-head"><div class="tab-title">${titleHtml}</div><div class="tab-tools">${viewToggle(tabId)}${refresh}</div></div>`;
 }
 
-function libraryButtons(m, rank) {
-  const del = `<button onclick="deleteMovie('${m.id}')" class="del">Del</button>`;
+function libraryButtons(m, rank, moves) {
+  const arrows = moves || {};
+  const del = `${arrows.up || ''}<button onclick="deleteMovie('${m.id}')" class="del">Del</button>${arrows.down || ''}`;
   const rate = `<button onclick="editRating('${m.id}')">${m.rating != null ? 'Re-rate' : 'Rate'}</button>`;
   if (m.status === 'watched') {
     const fav = `<button onclick="toggleFavorite('${m.id}')">${m.favorite ? 'Unfav' : 'Fav'}</button>`;
@@ -246,13 +247,12 @@ function addToTop(id, which) {
   render();
 }
 
-function rankMoves(id, i, total, kind, extra) {
-  if (total < 2) return '';
+function rankArrows(id, i, total, kind, extra) {
   const call = (dir) => `event.stopPropagation(); moveRank('${kind}', '${id}', '${dir}', '${extra || ''}')`;
-  return `<div class="move-btns" style="display:flex; gap:8px; justify-content:center; margin-bottom:6px;">
-    ${i > 0 ? `<button type="button" onclick="${call('up')}">▲</button>` : '<span style="width:28px;"></span>'}
-    ${i < total - 1 ? `<button type="button" onclick="${call('down')}">▼</button>` : '<span style="width:28px;"></span>'}
-  </div>`;
+  return {
+    up: i > 0 ? `<button type="button" onclick="${call('up')}">▲</button>` : '',
+    down: i < total - 1 ? `<button type="button" onclick="${call('down')}">▼</button>` : ''
+  };
 }
 
 function moveRank(kind, id, direction, extra) {
@@ -294,7 +294,7 @@ function renderItem(m, view, rank, moves) {
         <div class="poster-meta">${year} ${rating}</div>
         ${shortDesc ? `<div class="poster-desc">${escapeHtml(shortDesc)}${shortDesc.length >= 80 ? '…' : ''}</div>` : ''}
       </div>
-      <div class="poster-actions" onclick="event.stopPropagation()">${moves || ''}${libraryButtons(m, rank)}</div>
+      <div class="poster-actions" onclick="event.stopPropagation()">${libraryButtons(m, rank, moves)}</div>
     </div>`;
   }
 
@@ -1297,9 +1297,9 @@ function renderTop10() {
   } else if (view === 'large') {
     const first = allTime[0];
     const rest = allTime.slice(1);
-    html += `<div class="top10-pedestal">${renderItem(first, 'large', 1, rankMoves(first.id, 0, allTime.length, 'top'))}</div>`;
+    html += `<div class="top10-pedestal">${renderItem(first, 'large', 1, rankArrows(first.id, 0, allTime.length, 'top'))}</div>`;
     if (rest.length) {
-      html += `<div class="list-container large" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2, rankMoves(m.id, i + 1, allTime.length, 'top'))).join('') + '</div>';
+      html += `<div class="list-container large" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2, rankArrows(m.id, i + 1, allTime.length, 'top'))).join('') + '</div>';
     }
   } else if (view === 'bullet') {
     html += allTime.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
@@ -1361,8 +1361,8 @@ function renderWorst10() {
   else if (view === 'large') {
     const first = sorted[0];
     const rest = sorted.slice(1);
-    html += `<div class="top10-pedestal">${renderItem(first, 'large', 1, rankMoves(first.id, 0, sorted.length, 'worst'))}</div>`;
-    if (rest.length) html += `<div class="list-container large" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2, rankMoves(m.id, i + 1, sorted.length, 'worst'))).join('') + '</div>';
+    html += `<div class="top10-pedestal">${renderItem(first, 'large', 1, rankArrows(first.id, 0, sorted.length, 'worst'))}</div>`;
+    if (rest.length) html += `<div class="list-container large" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2, rankArrows(m.id, i + 1, sorted.length, 'worst'))).join('') + '</div>';
   }
   else if (view === 'bullet') html += sorted.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
   else html += sorted.map((m, i) => renderItem(m, 'medium', i + 1)).join('');
@@ -1388,7 +1388,7 @@ function renderDecades() {
     const top = buildTop(decades[dec], 'pinDecade');
     html += `<div class="decade-header">${dec}s</div>`;
     if (view === 'large') {
-      html += `<div class="list-container large">` + top.map((m, i) => renderItem(m, 'large', i + 1, rankMoves(m.id, i, top.length, 'decade', dec))).join('') + '</div>';
+      html += `<div class="list-container large">` + top.map((m, i) => renderItem(m, 'large', i + 1, rankArrows(m.id, i, top.length, 'decade', dec))).join('') + '</div>';
     } else if (view === 'bullet') {
       html += top.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
     } else {
@@ -3821,7 +3821,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.19</p>
+    <p class="backup-note app-foot">Film Ledger v8.20</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
