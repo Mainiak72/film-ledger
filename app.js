@@ -1343,9 +1343,12 @@ function swapScores(list, id, direction) {
   const moved = movies.find(m => m.id === list[idx].id);
   const target = movies.find(m => m.id === list[targetIdx].id);
   if (!moved || !target) return;
-  const temp = moved.rating;
+  const tempRating = moved.rating;
   moved.rating = target.rating;
-  target.rating = temp;
+  target.rating = tempRating;
+  const tempOrder = moved.order || 0;
+  moved.order = target.order || 0;
+  target.order = tempOrder;
   save();
   render();
 }
@@ -2015,9 +2018,7 @@ const DECADES = ['1920s','1930s','1940s','1950s','1960s','1970s','1980s','1990s'
 function renderGenreChips() {
   const el = document.getElementById('genreChips');
   if (!el) return;
-  const wide = document.body.dataset.font && document.body.dataset.font !== 'Oswald';
-  const list = fontPreset() === 'large' || wide ? MAIN_GENRES.slice(0, 7) : MAIN_GENRES;
-  el.innerHTML = list.map(([name]) =>
+  el.innerHTML = MAIN_GENRES.map(([name]) =>
     `<button type="button" class="genre-chip${searchGenres.includes(name) ? ' on' : ''}" onclick="toggleSearchGenre('${name}')">${name}</button>`
   ).join('') + (searchGenres.length ? `<button type="button" class="genre-chip clear" onclick="clearSearchGenres()">Clear</button>` : '');
 }
@@ -2394,7 +2395,7 @@ async function saveLibrary() {
     return false;
   }
   localStorage.setItem('personalDefaults', JSON.stringify(lookSnapshot()));
-  showToast('Saved to the account');
+  showToast('Saved');
   return true;
 }
 
@@ -3822,7 +3823,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.22</p>
+    <p class="backup-note app-foot">Film Ledger v8.23</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();

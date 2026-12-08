@@ -1096,7 +1096,7 @@ body.device-ipad.landscape.font-large .list-container.large {
 .poster-card {
   background: var(--card);
   border-radius: 10px;
-  overflow: hidden;
+  overflow: visible;
   border: 1px solid var(--border);
   cursor: pointer;
   text-align: center;
@@ -1109,7 +1109,7 @@ body.device-ipad.landscape.font-large .list-container.large {
   aspect-ratio: 2/3;
   object-fit: cover;
   display: block;
-  border-radius: 0;
+  border-radius: 10px 10px 0 0;
 }
 .poster-actions {
   display: flex;
@@ -1642,12 +1642,12 @@ body:not([data-font="Oswald"]) .genre-chip,
 body:not([data-font="Oswald"]) .decade-chip,
 body:not([data-font="Oswald"]) .sort-chips button {
   letter-spacing: 0;
-  line-height: 1.15;
-  padding: 7px 2px;
+  line-height: 1.1;
+  padding: 6px 1px;
   overflow: visible;
   text-overflow: clip;
   white-space: normal;
-  font-size: 0.68rem;
+  font-size: 0.62rem;
 }
 body:not([data-font="Oswald"]) .title,
 body:not([data-font="Oswald"]) .poster-title,
@@ -1708,24 +1708,23 @@ body[data-font="Cinzel"] nav button.active {
 }
 .toast {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 28px;
-  margin: 0 auto;
-  width: max-content;
-  max-width: 90%;
-  text-align: center;
+  right: 10px;
+  bottom: 8px;
+  left: auto;
+  margin: 0;
+  width: auto;
+  max-width: 40%;
+  text-align: right;
   background: none;
-  color: #e8c547;
+  color: #a89880;
   border: none;
   padding: 0;
-  font-size: 0.95rem;
-  letter-spacing: 0.06em;
+  font-size: 0.62rem;
+  letter-spacing: 0;
   z-index: 300;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease;
-  text-shadow: 0 1px 4px rgba(0,0,0,0.9);
 }
 .toast.show {
   opacity: 1;
@@ -2224,12 +2223,15 @@ input, select, textarea, button, .add-btn {
   flex-wrap: nowrap;
   justify-content: space-evenly;
   align-items: center;
+  position: relative;
+  z-index: 3;
 }
 .poster-actions .rank-moves button {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: 28px;
   min-height: 36px;
   padding: 6px 0;
+  pointer-events: auto;
 }
 .genre-chip,
 .decade-chip,
