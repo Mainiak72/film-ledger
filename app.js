@@ -3522,7 +3522,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.09</p>
+    <p class="backup-note app-foot">Film Ledger v8.10</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
