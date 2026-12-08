@@ -3362,28 +3362,36 @@ function openAvatarFit(src) {
 
 function saveAvatarFit() {
   const fit = window._avatarFit;
-  if (!fit) return;
+  if (!fit) { showToast('Pick the picture again'); return; }
   const { x, y, s, src } = fit.get();
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  const image = new Image();
-  image.onload = () => {
-    ctx.beginPath();
-    ctx.arc(128, 128, 128, 0, Math.PI * 2);
-    ctx.clip();
-    const scaleTo = (200 * s) / 200;
-    const drawW = 256 * s;
-    const drawH = drawW * (image.height / image.width);
-    ctx.drawImage(image, x * (256 / 200), y * (256 / 200), drawW, drawH);
-    localStorage.setItem('ledgerAvatar', canvas.toDataURL('image/jpeg', 0.85));
+  const finish = (data) => {
+    localStorage.setItem('ledgerAvatar', data);
     document.querySelectorAll('.sheet').forEach(el => el.remove());
     renderSettings();
     saveProfile();
     showToast('Picture saved');
   };
+  const image = new Image();
+  image.onload = () => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.beginPath();
+      ctx.arc(128, 128, 128, 0, Math.PI * 2);
+      ctx.clip();
+      const drawW = 256 * s;
+      const drawH = drawW * (image.height / image.width);
+      ctx.drawImage(image, x * (256 / 200), y * (256 / 200), drawW, drawH);
+      finish(canvas.toDataURL('image/jpeg', 0.8));
+    } catch {
+      finish(src);
+    }
+  };
+  image.onerror = () => finish(src);
   image.src = src;
+  if (image.complete && image.naturalWidth) image.onload();
 }
 
 function profileBox() {
@@ -3396,7 +3404,7 @@ function profileBox() {
         <p class="backup-note">Log in to keep your list. Or explore on this device only.</p>
         <input id="acctEmail" type="email" placeholder="Email" value="${escapeHtml(login.email || '')}" autocomplete="username" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
         <div style="display:flex; gap:6px; margin-bottom:10px;">
-          <input id="acctPassword" type="password" placeholder="Password" value="${escapeHtml(login.password || '')}" autocomplete="current-password" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
+          <input id="acctPassword" type="text" placeholder="Password" value="${escapeHtml(login.password || '')}" autocomplete="current-password" data-shown="0" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; -webkit-text-security:disc;">
           <button type="button" onclick="toggleSecret('acctPassword', this)">Show</button>
         </div>
         <div class="backup-actions">
@@ -3420,7 +3428,7 @@ function profileBox() {
       <input id="profilePhone" type="tel" placeholder="Phone" value="${escapeHtml(localStorage.getItem('ledgerPhone') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <input id="savedEmail" type="email" value="${escapeHtml(login.email || session.user.email || '')}" readonly style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <div style="display:flex; gap:6px; margin-bottom:10px;">
-        <input id="savedPassword" type="password" value="${escapeHtml(login.password || '')}" readonly style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
+        <input id="savedPassword" type="text" value="${escapeHtml(login.password || '')}" readonly data-shown="0" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; -webkit-text-security:disc;">
         <button type="button" onclick="toggleSecret('savedPassword', this)">Show</button>
       </div>
       <div class="backup-actions">
@@ -3442,13 +3450,10 @@ function toggleSecret(id, btn) {
   const input = document.getElementById(id);
   if (!input) return;
   const show = input.getAttribute('data-shown') !== '1';
-  const next = input.cloneNode(true);
-  next.type = show ? 'text' : 'password';
-  next.setAttribute('data-shown', show ? '1' : '0');
-  next.value = input.value;
-  if (id === 'savedPassword' && !show) next.readOnly = true;
-  else next.readOnly = false;
-  input.replaceWith(next);
+  input.setAttribute('data-shown', show ? '1' : '0');
+  input.type = 'text';
+  input.style.webkitTextSecurity = show ? 'none' : 'disc';
+  input.style.textSecurity = show ? 'none' : 'disc';
   btn.textContent = show ? 'Hide' : 'Show';
 }
 
@@ -3522,7 +3527,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.10</p>
+    <p class="backup-note app-foot">Film Ledger v8.11</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
