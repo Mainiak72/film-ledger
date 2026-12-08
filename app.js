@@ -3409,7 +3409,7 @@ function renderSettings() {
         ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v7.97</p>
+    <p class="backup-note app-foot">Film Ledger v7.98</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
