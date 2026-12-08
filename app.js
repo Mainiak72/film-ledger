@@ -576,6 +576,16 @@ function saveAsk(list) {
   localStorage.setItem('askLog', JSON.stringify(list.slice(-30)));
 }
 
+function askCards(hits) {
+  return (hits || []).map((m, i) => {
+    const already = movies.some(x => String(x.tmdbId) === String(m.id) && (x.mediaType || 'movie') === 'movie');
+    return `<div class="search-box${already ? ' added-halo' : ''}" data-ask="${m.id}" style="margin-top:6px;">
+      <div class="title">${escapeHtml(m.title)} <span style="color:#a89880; font-size:0.7rem;">(${(m.release_date || '').slice(0, 4)})</span></div>
+      <button type="button" class="${already ? 'added-btn' : 'add-btn'}" data-id="${m.id}" ${already ? 'disabled' : ''} onclick="addFromAskId(${m.id})">${already ? 'Added' : 'Add'}</button>
+    </div>`;
+  }).join('');
+}
+
 function renderAsk() {
   const box = document.getElementById('searchAsk');
   if (!box) return;
@@ -584,8 +594,10 @@ function renderAsk() {
     return;
   }
   const log = askLog();
+  const withHits = [...log].reverse().find(m => m.hits && m.hits.length);
+  if (withHits) window._askHits = withHits.hits;
   const messages = log.length
-    ? log.map(m => `<div class="ask-line ${m.role}"><span class="ask-who">${m.role === 'user' ? 'You' : 'Ask'}</span><p>${escapeHtml(m.content)}</p>${m.cards || ''}</div>`).join('')
+    ? log.map(m => `<div class="ask-line ${m.role}"><span class="ask-who">${m.role === 'user' ? 'You' : 'Ask'}</span><p>${escapeHtml(m.content)}</p>${m.hits ? askCards(m.hits) : (m.cards || '')}</div>`).join('')
     : `<div class="backup-box"><p class="backup-note">Tell me what you remember. An actor, a scene, a decade. I will keep asking until we find it.</p></div>`;
   box.innerHTML = `
     <div id="askThread" class="ask-thread">${messages}</div>
@@ -640,15 +652,11 @@ async function sendAsk() {
       }
       if (found.length) {
         window._askHits = found;
-        cards = found.map((m, i) => `
-          <div class="search-box" style="margin-top:6px;">
-            <div class="title">${escapeHtml(m.title)} <span style="color:#a89880; font-size:0.7rem;">(${(m.release_date || '').slice(0, 4)})</span></div>
-            <button type="button" onclick="confirmAdd('ask-${i}', () => addFromAsk(${i}))">Add</button>
-          </div>`).join('');
+        cards = askCards(found);
       }
     }
     const next = askLog().filter(m => m.content !== 'Looking...');
-    next.push({ role: 'assistant', content: reply, cards });
+    next.push({ role: 'assistant', content: reply, cards, hits: found });
     saveAsk(next);
   } catch (err) {
     const next = askLog().filter(m => m.content !== 'Looking...');
@@ -658,10 +666,18 @@ async function sendAsk() {
   renderAsk();
 }
 
-function addFromAsk(i) {
-  const m = (window._askHits || [])[i];
-  if (!m) return;
-  addFromSearch(m.id, m.title, (m.release_date || '').slice(0, 4), (m.genre_ids || []).join(','), m.overview || '', 'movie', m.poster_path || '', '', false);
+function addFromAskId(id) {
+  const hit = askLog().flatMap(m => m.hits || []).find(m => String(m.id) === String(id));
+  if (!hit) return;
+  confirmAdd('ask:' + hit.id, () => {
+    addFromSearch(hit.id, hit.title, (hit.release_date || '').slice(0, 4), (hit.genre_ids || []).join(','), hit.overview || '', 'movie', hit.poster_path || '', '', false);
+  });
+  const box = document.querySelector(`[data-ask="${hit.id}"]`);
+  if (box) {
+    box.classList.add('added-halo');
+    const btn = box.querySelector('button');
+    if (btn) { btn.textContent = 'Added'; btn.disabled = true; btn.className = 'added-btn'; }
+  }
 }
 
 function renderSearchPicks() {
@@ -3877,7 +3893,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.27</p>
+    <p class="backup-note app-foot">Film Ledger v8.28</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
