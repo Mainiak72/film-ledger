@@ -2772,14 +2772,29 @@ function renderStats() {
   });
   const topGenres = Object.entries(genreCounts).sort((a, b) => b[1] - a[1]).slice(0, 8);
 
-  const decadeCounts = {};
+  const decadeBag = {};
   watched.forEach(m => {
-    if (m.year) {
-      const dec = Math.floor(m.year / 10) * 10;
-      decadeCounts[dec] = (decadeCounts[dec] || 0) + 1;
+    if (!m.year) return;
+    const dec = Math.floor(m.year / 10) * 10;
+    if (!decadeBag[dec]) decadeBag[dec] = { n: 0, sum: 0, rated: 0, best: null };
+    decadeBag[dec].n += 1;
+    if (m.rating != null) {
+      decadeBag[dec].sum += m.rating;
+      decadeBag[dec].rated += 1;
+      if (!decadeBag[dec].best || m.rating > decadeBag[dec].best.rating) decadeBag[dec].best = m;
     }
   });
-  const topDecades = Object.entries(decadeCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const decadeRows = Object.entries(decadeBag)
+    .sort((a, b) => Number(b[0]) - Number(a[0]))
+    .map(([d, v]) => {
+      const avgD = v.rated ? Math.round(v.sum / v.rated) + '%' : '—';
+      const best = v.best ? escapeHtml(v.best.title) : '';
+      return `<div style="display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px solid #2a2a2a; font-size:0.9rem;">
+        <span>${d}s <span class="meta">· ${v.n}</span></span>
+        <span style="color:#d4af37;">${avgD}</span>
+        ${best ? `<span class="meta" style="flex:1; text-align:right; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${best}</span>` : ''}
+      </div>`;
+    });
 
   const langCounts = {};
   watched.forEach(m => {
@@ -2809,7 +2824,7 @@ function renderStats() {
     ${lowest ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:4px;">Lowest Rated</div><div style="font-weight:600;">${escapeHtml(lowest.title)} <span style="color:#d4af37;">${lowest.rating}%</span></div></div>` : ''}
     ${bands.length ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:6px;">Scores</div>${bands.map(([g, n]) => row(g, n)).join('')}</div>` : ''}
     ${topGenres.length ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:6px;">Top Genres</div>${topGenres.map(([g, n]) => row(g, n)).join('')}</div>` : ''}
-    ${topDecades.length ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:6px;">By Decade</div>${topDecades.map(([d, n]) => row(d + 's', n)).join('')}</div>` : ''}
+    ${decadeRows.length ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:6px;">By Decade <span class="meta">count · avg · best</span></div>${decadeRows.join('')}</div>` : ''}
     ${topLangs.length ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:6px;">Languages</div>${topLangs.map(([g, n]) => row(g, n)).join('')}</div>` : ''}
     ${recent.length ? `<div style="margin-bottom:16px;"><div class="stat-label" style="margin-bottom:6px;">Recently Watched</div>${recent.map(m => row(m.title, m.rating != null ? m.rating + '%' : '—')).join('')}</div>` : ''}
     <div id="favPeople"><div class="empty">Looking up favorite director, actor, and studio...</div></div>
@@ -3851,7 +3866,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.24</p>
+    <p class="backup-note app-foot">Film Ledger v8.25</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
