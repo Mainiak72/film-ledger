@@ -3432,7 +3432,7 @@ function renderSettings() {
         ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.04</p>
+    <p class="backup-note app-foot">Film Ledger v8.05</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -3545,7 +3545,7 @@ function paintCommunity(sub) {
   if (sub === 'find') {
     box.innerHTML = `
       <div class="backup-box">
-        <div class="stat-label" style="margin-bottom:6px;">Find</div>
+        <div class="stat-label" style="margin-bottom:6px;">Recruit</div>
         <div style="display:flex; gap:6px;">
           <input id="friendName" type="text" placeholder="Username" style="flex:1;">
           <button type="button" onclick="addFriend()">Request</button>
@@ -3575,7 +3575,7 @@ async function addFriend() {
     body: JSON.stringify({ requester: session.user.id, addressee: rows[0].id, status: 'pending' })
   });
   if (!res.ok) { if (note) note.textContent = 'Could not send. They may already be added.'; return; }
-  if (note) note.textContent = 'Request sent to ' + name;
+  if (note) note.textContent = 'Petition sent to ' + name;
 }
 
 async function loadRequests() {
@@ -3599,7 +3599,7 @@ async function loadRequests() {
         <button type="button" onclick="answerRequest('${r.id}', 'accepted')">Accept</button>
         <button type="button" onclick="answerRequest('${r.id}', 'declined')">Decline</button>
       </span>
-    </div>`).join('') : '<p class="backup-note">No requests waiting.</p>';
+    </div>`).join('') : '<p class="backup-note">No petitions waiting.</p>';
   const outHtml = outgoing.length ? outgoing.map(r => `
     <div class="card" style="display:flex; align-items:center; justify-content:space-between; padding:10px;">
       <span>${escapeHtml(names[r.addressee] || 'Someone')}</span>
@@ -3631,7 +3631,7 @@ async function loadFriends() {
   const res = await fetch(SUPABASE_URL + '/rest/v1/friendships?or=(requester.eq.' + session.user.id + ',addressee.eq.' + session.user.id + ')&status=eq.accepted&select=requester,addressee,status', { headers: sbHeaders(true) });
   const rows = res.ok ? await res.json() : [];
   const ids = [...new Set(rows.flatMap(r => [r.requester, r.addressee]).filter(id => id !== session.user.id))];
-  if (!ids.length) { box.innerHTML = `<div class="backup-box"><p class="backup-note">No friends yet. Use Find to send a request.</p></div>`; return; }
+  if (!ids.length) { box.innerHTML = `<div class="backup-box"><p class="backup-note">No allies yet. Use Recruit to send a petition.</p></div>`; return; }
   const people = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=in.(' + ids.join(',') + ')&select=id,username', { headers: sbHeaders(true) });
   const list = people.ok ? await people.json() : [];
   box.innerHTML = list.map(p => `
@@ -3658,7 +3658,7 @@ async function showFriendProfile(id) {
   el.innerHTML = `
     <div style="margin-top:10px;">
       <div class="stat-label">${escapeHtml(name)}</div>
-      <p class="backup-note">${count == null ? 'Friend count hidden' : count + ' friend' + (count === 1 ? '' : 's')}</p>
+      <p class="backup-note">${count == null ? 'Ally count hidden' : count + ' all' + (count === 1 ? 'y' : 'ies')}</p>
       ${since ? '<p class="backup-note">Joined ' + since + '</p>' : ''}
     </div>`;
 }
