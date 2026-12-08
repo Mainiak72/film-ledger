@@ -532,10 +532,20 @@ function setSearchSub(which) {
 const PAID_EMAILS = ['teague.n@icloud.com'];
 
 function isPaid() {
+  if (localStorage.getItem('ledgerPaid') === '1') return true;
   const session = sbSession();
   const email = (session?.user?.email || savedLogin().email || '').toLowerCase();
-  if (PAID_EMAILS.includes(email)) return true;
-  return localStorage.getItem('ledgerPaid') === '1';
+  return PAID_EMAILS.includes(email);
+}
+
+async function loadPaid() {
+  const session = await ensureSession();
+  if (!session?.user?.id) return;
+  const res = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=eq.' + session.user.id + '&select=paid', { headers: sbHeaders(true) });
+  const rows = res.ok ? await res.json() : [];
+  const paid = !!rows[0]?.paid;
+  localStorage.setItem('ledgerPaid', paid ? '1' : '0');
+  if (isPaid()) localStorage.setItem('ledgerPaid', '1');
 }
 
 function askLog() {
@@ -3319,6 +3329,7 @@ async function logInAccount() {
       localStorage.setItem('sbSession', JSON.stringify(session));
     }
     await loadProfile();
+    await loadPaid();
     await pullMovies();
     accountReady = true;
     authNote('Logged in');
@@ -4484,6 +4495,7 @@ function startLedger() {
   applyTheme();
   applyFontPreset();
   applyFont();
+  loadPaid();
   document.body.classList.toggle('lean', leanOn());
   document.getElementById('btnMovies')?.classList.toggle('active', currentMode === 'movie');
   document.getElementById('btnTV')?.classList.toggle('active', currentMode === 'tv');

@@ -15,7 +15,8 @@ create table if not exists public.profiles (
 alter table public.profiles add column if not exists bio text;
 alter table public.profiles add column if not exists avatar text;
 alter table public.profiles add column if not exists library jsonb;
-alter table public.profiles add column if not exists phone text;
+alter table public.profiles add column if not exists paid boolean not null default false;
+alter table public.profiles add column if not exists paid_until timestamptz;
 
 -- Movies. A flat copy used so friends can see titles.
 create table if not exists public.movies (
