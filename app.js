@@ -2242,7 +2242,8 @@ function libraryPayload() {
     look: lookSnapshot(),
     reminders: getReminders(),
     remindTime: reminderTime(),
-    house: house(),
+    house: houses()[0] || null,
+    houses: houses(),
     tmdbKey: tmdbKey() || '',
     exportedAt: new Date().toISOString()
   };
@@ -3436,10 +3437,13 @@ function toggleSecret(id, btn) {
   const input = document.getElementById(id);
   if (!input) return;
   const show = input.getAttribute('data-shown') !== '1';
-  input.setAttribute('data-shown', show ? '1' : '0');
-  input.readOnly = false;
-  input.type = show ? 'text' : 'password';
-  if (!show && id === 'savedPassword') input.readOnly = true;
+  const next = input.cloneNode(true);
+  next.type = show ? 'text' : 'password';
+  next.setAttribute('data-shown', show ? '1' : '0');
+  next.value = input.value;
+  if (id === 'savedPassword' && !show) next.readOnly = true;
+  else next.readOnly = false;
+  input.replaceWith(next);
   btn.textContent = show ? 'Hide' : 'Show';
 }
 
@@ -3511,7 +3515,7 @@ function renderSettings() {
         ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.06</p>
+    <p class="backup-note app-foot">Film Ledger v8.07</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -3593,58 +3597,68 @@ function renderFriends() {
   paintCommunity(sub);
 }
 
-function house() {
-  try { return JSON.parse(localStorage.getItem('house') || 'null'); } catch { return null; }
+function houses() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('houses') || 'null');
+    if (Array.isArray(raw)) return raw;
+    const one = JSON.parse(localStorage.getItem('house') || 'null');
+    return one ? [one] : [];
+  } catch { return []; }
+}
+
+function saveHouses(list) {
+  localStorage.setItem('houses', JSON.stringify(list.slice(0, 3)));
+  if (list[0]) localStorage.setItem('house', JSON.stringify(list[0]));
+  else localStorage.removeItem('house');
+  if (accountReady) saveLibrary();
 }
 
 function paintHouse() {
   const box = document.getElementById('communityBody');
   if (!box) return;
-  const h = house();
-  if (!h) {
-    box.innerHTML = `
-      <div class="backup-box">
-        <div class="stat-label" style="margin-bottom:6px;">Legion</div>
-        <p class="backup-note">Make a legion. A named group for movies you and your people love.</p>
-        <input id="houseName" type="text" placeholder="Legion name" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
-        <button type="button" onclick="createHouse()">Create legion</button>
-      </div>`;
-    return;
-  }
-  box.innerHTML = `
-    <div class="backup-box">
+  const list = houses();
+  const cards = list.map((h, i) => `
+    <div class="backup-box" style="margin-bottom:8px;">
       <div class="stat-label" style="margin-bottom:6px;">${escapeHtml(h.name)}</div>
-      <p class="backup-note">Your legion. Rename it any time.</p>
-      <input id="houseName" type="text" value="${escapeHtml(h.name)}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
+      <input id="houseName${i}" type="text" value="${escapeHtml(h.name)}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
       <div class="backup-actions">
-        <button type="button" onclick="renameHouse()">Rename</button>
-        <button type="button" onclick="leaveHouse()">Leave</button>
+        <button type="button" onclick="renameHouse(${i})">Rename</button>
+        <button type="button" onclick="leaveHouse(${i})">Leave</button>
       </div>
+    </div>`).join('');
+  const make = list.length >= 3 ? '' : `
+    <div class="backup-box">
+      <div class="stat-label" style="margin-bottom:6px;">New legion</div>
+      <p class="backup-note">${list.length} of 3. A legion is a name you keep. Friends can join later. Nothing is shared yet.</p>
+      <input id="houseNameNew" type="text" placeholder="Legion name" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
+      <button type="button" onclick="createHouse()">Create legion</button>
     </div>`;
+  box.innerHTML = cards + make;
 }
 
 function createHouse() {
-  const name = document.getElementById('houseName')?.value.trim();
+  const name = document.getElementById('houseNameNew')?.value.trim();
   if (!name) { showToast('Name the legion'); return; }
-  localStorage.setItem('house', JSON.stringify({ name, made: new Date().toISOString() }));
-  if (accountReady) saveLibrary();
+  const list = houses();
+  if (list.length >= 3) { showToast('Three legions is the limit'); return; }
+  list.push({ name, made: new Date().toISOString() });
+  saveHouses(list);
   paintHouse();
 }
 
-function renameHouse() {
-  const h = house();
-  if (!h) return;
-  const name = document.getElementById('houseName')?.value.trim();
-  if (!name) { showToast('Name the legion'); return; }
-  h.name = name;
-  localStorage.setItem('house', JSON.stringify(h));
-  if (accountReady) saveLibrary();
+function renameHouse(i) {
+  const list = houses();
+  const name = document.getElementById('houseName' + i)?.value.trim();
+  if (!list[i] || !name) { showToast('Name the legion'); return; }
+  list[i].name = name;
+  saveHouses(list);
   paintHouse();
 }
 
-function leaveHouse() {
-  localStorage.removeItem('house');
-  if (accountReady) saveLibrary();
+function leaveHouse(i) {
+  const list = houses();
+  list.splice(i, 1);
+  saveHouses(list);
   paintHouse();
 }
 
@@ -3826,8 +3840,8 @@ async function pullMovies() {
         }
         if (Array.isArray(data.reminders)) localStorage.setItem('reminders', JSON.stringify(data.reminders));
         if (data.remindTime) localStorage.setItem('remindTime', data.remindTime);
-        if (data.house) localStorage.setItem('house', JSON.stringify(data.house));
-        else localStorage.removeItem('house');
+        if (Array.isArray(data.houses)) localStorage.setItem('houses', JSON.stringify(data.houses.slice(0, 3)));
+        else if (data.house) localStorage.setItem('houses', JSON.stringify([data.house]));
         if (data.profile?.username) { localStorage.setItem('ledgerName', data.profile.username); localStorage.removeItem('ledgerHidden'); }
         if (data.profile?.phone) localStorage.setItem('ledgerPhone', data.profile.phone);
         if (data.profile?.bio) localStorage.setItem('ledgerBio', data.profile.bio);
