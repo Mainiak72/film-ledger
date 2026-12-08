@@ -529,6 +529,15 @@ function setSearchSub(which) {
   else renderRecommendations(recsPage);
 }
 
+const PAID_EMAILS = ['teague.n@icloud.com'];
+
+function isPaid() {
+  const session = sbSession();
+  const email = (session?.user?.email || savedLogin().email || '').toLowerCase();
+  if (PAID_EMAILS.includes(email)) return true;
+  return localStorage.getItem('ledgerPaid') === '1';
+}
+
 function askLog() {
   return JSON.parse(localStorage.getItem('askLog') || '[]');
 }
@@ -540,6 +549,10 @@ function saveAsk(list) {
 function renderAsk() {
   const box = document.getElementById('searchAsk');
   if (!box) return;
+  if (!isPaid()) {
+    box.innerHTML = `<div class="backup-box"><p class="backup-note">Ask is for paid accounts. Log in with a paid account to use it.</p></div>`;
+    return;
+  }
   const log = askLog();
   const messages = log.length
     ? log.map(m => `<div class="ask-line ${m.role}"><span class="ask-who">${m.role === 'user' ? 'You' : 'Ask'}</span><p>${escapeHtml(m.content)}</p>${m.cards || ''}</div>`).join('')
@@ -563,6 +576,7 @@ function clearAsk() {
 }
 
 async function sendAsk() {
+  if (!isPaid()) { showToast('Ask is for paid accounts'); return; }
   const input = document.getElementById('askInput');
   const text = input?.value.trim();
   if (!text) return;
@@ -3725,7 +3739,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.14</p>
+    <p class="backup-note app-foot">Film Ledger v8.15</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
