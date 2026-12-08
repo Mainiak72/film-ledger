@@ -721,6 +721,26 @@ function renderList(tabId, filter) {
   }
   html += `<div class="list-container ${view}">`;
 
+  if (tabId === 'watching') {
+    const q = (window._watchingQuery || '').toLowerCase();
+    if (q) list = list.filter(m => (m.title || '').toLowerCase().includes(q));
+    html = tabHead(`<span class="tab-count">${list.length} watching</span>`, tabId);
+    html += `<div class="watch-main">
+      ${leanOn() ? '' : `<input id="watchingQuery" type="text" placeholder="Search watching" value="${escapeHtml(window._watchingQuery || '')}" oninput="window._watchingQuery=this.value; renderList('watching', m => m.status === 'watching')" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
+      ${leanOn() ? '' : folderBarHtml('watching')}
+      <div class="sort-chips">
+        <button type="button" class="${watchSort() === 'recent' ? 'on' : ''}" onclick="setWatchSort('recent')">Recent</button>
+        <button type="button" class="${watchSort() === 'oldest' ? 'on' : ''}" onclick="setWatchSort('oldest')">Oldest</button>
+        <button type="button" class="${watchSort() === 'title' ? 'on' : ''}" onclick="setWatchSort('title')">Title</button>
+        ${leanOn() ? '' : `<button type="button" class="${watchSort() === 'year' ? 'on' : ''}" onclick="setWatchSort('year')">Year</button>`}
+      </div>
+      <div id="${tabId}List" class="list-container ${view}">`;
+    html += list.length ? list.map(m => renderItem(m, view)).join('') : '<div class="empty">Nothing here yet.</div>';
+    html += `</div></div>`;
+    el.innerHTML = html;
+    return;
+  }
+
   if (list.length === 0) {
     html += '<div class="empty">Nothing here yet.</div>';
   } else {
@@ -2219,6 +2239,7 @@ function libraryPayload() {
     movies,
     folders: customFolders,
     views: JSON.parse(localStorage.getItem('viewModes') || '{}'),
+    look: lookSnapshot(),
     reminders: getReminders(),
     remindTime: reminderTime(),
     house: house(),
@@ -2242,6 +2263,7 @@ async function saveLibrary() {
     showToast(err.message || 'Could not save the library');
     return false;
   }
+  localStorage.setItem('personalDefaults', JSON.stringify(lookSnapshot()));
   showToast('Saved to the account');
   return true;
 }
@@ -3292,14 +3314,70 @@ function avatarSrc() {
 function setAvatar(event) {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
-  if (file.size > 1500000) { showToast('Pick a smaller picture'); return; }
   const reader = new FileReader();
-  reader.onload = () => {
-    localStorage.setItem('ledgerAvatar', reader.result);
+  reader.onload = () => openAvatarFit(reader.result);
+  reader.readAsDataURL(file);
+  event.target.value = '';
+}
+
+function openAvatarFit(src) {
+  document.querySelectorAll('.sheet').forEach(el => el.remove());
+  const modal = document.createElement('div');
+  modal.className = 'sheet';
+  modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; display:flex; align-items:center; justify-content:center; padding:20px;';
+  modal.innerHTML = `
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:12px; max-width:320px; width:100%; padding:14px;">
+      <div class="stat-label" style="margin-bottom:8px;">Fit picture</div>
+      <div id="fitBox" style="width:200px; height:200px; margin:0 auto 10px; border-radius:50%; overflow:hidden; border:1px solid var(--border); position:relative; touch-action:none;">
+        <img id="fitImg" src="${src}" alt="" style="position:absolute; left:0; top:0; width:200px; transform-origin:0 0; cursor:grab;">
+      </div>
+      <input id="fitScale" type="range" min="100" max="300" value="140" style="width:100%; margin-bottom:10px;">
+      <div class="backup-actions">
+        <button type="button" onclick="saveAvatarFit()">Use this</button>
+        <button type="button" onclick="this.closest('.sheet').remove()">Cancel</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  const img = document.getElementById('fitImg');
+  const box = document.getElementById('fitBox');
+  const scale = document.getElementById('fitScale');
+  let x = 0, y = 0, s = 1.4, drag = null;
+  const place = () => { img.style.transform = `translate(${x}px, ${y}px) scale(${s})`; };
+  const setScale = () => { s = Number(scale.value) / 100; place(); };
+  scale.oninput = setScale;
+  const start = (cx, cy) => { drag = { cx, cy, x, y }; };
+  const move = (cx, cy) => { if (!drag) return; x = drag.x + (cx - drag.cx); y = drag.y + (cy - drag.cy); place(); };
+  box.onpointerdown = e => { start(e.clientX, e.clientY); box.setPointerCapture(e.pointerId); };
+  box.onpointermove = e => move(e.clientX, e.clientY);
+  box.onpointerup = () => { drag = null; };
+  setScale();
+  window._avatarFit = { img, box, get: () => ({ x, y, s, src }) };
+}
+
+function saveAvatarFit() {
+  const fit = window._avatarFit;
+  if (!fit) return;
+  const { x, y, s, src } = fit.get();
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const image = new Image();
+  image.onload = () => {
+    ctx.beginPath();
+    ctx.arc(128, 128, 128, 0, Math.PI * 2);
+    ctx.clip();
+    const scaleTo = (200 * s) / 200;
+    const drawW = 256 * s;
+    const drawH = drawW * (image.height / image.width);
+    ctx.drawImage(image, x * (256 / 200), y * (256 / 200), drawW, drawH);
+    localStorage.setItem('ledgerAvatar', canvas.toDataURL('image/jpeg', 0.85));
+    document.querySelectorAll('.sheet').forEach(el => el.remove());
     renderSettings();
     saveProfile();
+    showToast('Picture saved');
   };
-  reader.readAsDataURL(file);
+  image.src = src;
 }
 
 function profileBox() {
@@ -3428,23 +3506,59 @@ function renderSettings() {
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Reset</div>
       <div class="backup-actions">
-        <button type="button" onclick="restoreDefaults()">Restore default settings</button>
+        <button type="button" onclick="restoreDefaults()">Restore my settings</button>
+        ${sbSession()?.user ? '<button type="button" onclick="restoreAppDefaults()">Restore app default</button>' : ''}
         ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.05</p>
+    <p class="backup-note app-foot">Film Ledger v8.06</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
 }
 
-function restoreDefaults() {
+function lookSnapshot() {
+  const keys = ['appColor', 'appMode', 'appBg', 'appFont', 'fontPreset', 'lean', 'recDecade', 'seasonalDecade'];
+  const snap = { views: JSON.parse(localStorage.getItem('viewModes') || '{}') };
+  keys.forEach(k => { const v = localStorage.getItem(k); if (v != null) snap[k] = v; });
+  return snap;
+}
+
+function applyLook(snap) {
+  if (!snap) return;
+  const keys = ['appColor', 'appMode', 'appBg', 'appFont', 'fontPreset', 'lean', 'recDecade', 'seasonalDecade'];
+  keys.forEach(k => { if (snap[k] != null) localStorage.setItem(k, snap[k]); else localStorage.removeItem(k); });
+  if (snap.views) localStorage.setItem('viewModes', JSON.stringify(snap.views));
+  applyTheme();
+  applyFontPreset();
+  applyFont();
+  document.body.classList.toggle('lean', localStorage.getItem('lean') === '1');
+}
+
+function clearLook() {
   ['appColor', 'appMode', 'appBg', 'appFont', 'fontPreset', 'lean', 'viewModes', 'recDecade', 'seasonalDecade'].forEach(k => localStorage.removeItem(k));
   applyTheme();
   applyFontPreset();
   applyFont();
   document.body.classList.toggle('lean', false);
-  showToast('Settings restored');
+}
+
+function restoreDefaults() {
+  const personal = localStorage.getItem('personalDefaults');
+  if (sbSession()?.user && personal) {
+    try { applyLook(JSON.parse(personal)); } catch { clearLook(); }
+    showToast('Your settings restored');
+  } else {
+    clearLook();
+    showToast('Settings restored');
+  }
+  renderSettings();
+  render();
+}
+
+function restoreAppDefaults() {
+  clearLook();
+  showToast('App default restored');
   renderSettings();
   render();
 }
@@ -3706,6 +3820,10 @@ async function pullMovies() {
         localStorage.setItem('movies', JSON.stringify(movies));
         if (Array.isArray(data.folders)) { customFolders = data.folders; localStorage.setItem('customFolders', JSON.stringify(customFolders)); }
         if (data.views) localStorage.setItem('viewModes', JSON.stringify(data.views));
+        if (data.look) {
+          applyLook(data.look);
+          localStorage.setItem('personalDefaults', JSON.stringify(data.look));
+        }
         if (Array.isArray(data.reminders)) localStorage.setItem('reminders', JSON.stringify(data.reminders));
         if (data.remindTime) localStorage.setItem('remindTime', data.remindTime);
         if (data.house) localStorage.setItem('house', JSON.stringify(data.house));
