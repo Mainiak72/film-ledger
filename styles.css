@@ -930,7 +930,7 @@ nav button.active {
 }
 
 .added-halo {
-  box-shadow: 0 0 0 2px #16a34a;
+  box-shadow: 0 0 0 3px #16a34a, 0 0 12px rgba(22, 163, 74, 0.5);
   border-color: #16a34a;
 }
 

@@ -959,33 +959,50 @@ function showDetails(id) {
           <h3 style="font-size:1rem;">${escapeHtml(m.title)}</h3>
           <button type="button" onclick="this.closest('.sheet').remove()" style="background:none; border:none; color:#a89880; font-size:1.4rem; cursor:pointer;">×</button>
         </div>
-        <div style="display:flex; gap:10px; margin-bottom:10px;">
-          ${posterBlock}
-          <div style="flex:1;">
-            <div style="margin-bottom:6px;">${originBadge}${trailerLink}</div>
+        <div class="detail-pages" style="display:flex; gap:8px; margin-bottom:10px;">
+          <button type="button" class="on" onclick="detailPage(this, 1)">About</button>
+          <button type="button" onclick="detailPage(this, 2)">Where to watch</button>
+        </div>
+        <div class="detail-page" data-page="1">
+          <div style="display:flex; gap:10px; margin-bottom:10px;">
+            ${posterBlock}
+            <div style="flex:1;">
+              <div style="margin-bottom:6px;">${originBadge}${trailerLink}</div>
+            </div>
+          </div>
+          <p style="color:#a89880; font-size:0.85rem; line-height:1.4; margin-bottom:10px;">${escapeHtml(overview)}</p>
+          <div style="font-size:0.75rem; color:#a89880; margin-bottom:10px;">
+            <div>${releaseDate} · ${escapeHtml(directors)}</div>
+            <div>${escapeHtml(cast)}</div>
+          </div>
+          <div style="border-top:1px solid #2e2820; padding-top:10px;">
+            <div class="item-actions" style="margin-bottom:8px;">
+              <button onclick="editRating('${m.id}')">${m.rating != null ? 'Re-rate' : 'Rate'}</button>
+              <button onclick="remindMovie('${m.id}')">Remind me</button>
+              <button onclick="toggleFavorite('${m.id}')">${m.favorite ? 'Unfav' : 'Fav'}</button>
+              ${m.status === 'watched' && m.rating != null ? topActions(m) : ''}
+              <button onclick="deleteMovie('${m.id}')" class="del">Delete</button>
+            </div>
+            <textarea id="commentInput" placeholder="Note..." style="width:100%; min-height:40px; background:var(--surface); color:#a89880; border:1px solid #2e2820; border-radius:6px; padding:6px; font-size:0.8rem;">${escapeHtml(m.notes || '')}</textarea>
+            <button onclick="saveComment('${m.id}')" style="margin-top:4px; font-size:0.75rem;">Save</button>
           </div>
         </div>
-        <p style="color:#a89880; font-size:0.85rem; line-height:1.4; margin-bottom:10px;">${escapeHtml(overview)}</p>
-        <div style="font-size:0.75rem; color:#a89880; margin-bottom:10px;">
-          <div>${releaseDate} · ${escapeHtml(directors)}</div>
-          <div>${escapeHtml(cast)}</div>
-        </div>
-        <div style="border-top:1px solid #2e2820; padding-top:10px;">
-          <div class="item-actions" style="margin-bottom:8px;">
-            <button onclick="editRating('${m.id}')">${m.rating != null ? 'Re-rate' : 'Rate'}</button>
-            <button onclick="remindMovie('${m.id}')">Remind me</button>
-            <button onclick="toggleFavorite('${m.id}')">${m.favorite ? 'Unfav' : 'Fav'}</button>
-            ${m.status === 'watched' && m.rating != null ? topActions(m) : ''}
-            <button onclick="deleteMovie('${m.id}')" class="del">Delete</button>
-          </div>
-          <textarea id="commentInput" placeholder="Note..." style="width:100%; min-height:40px; background:var(--surface); color:#a89880; border:1px solid #2e2820; border-radius:6px; padding:6px; font-size:0.8rem;">${escapeHtml(m.notes || '')}</textarea>
-          <button onclick="saveComment('${m.id}')" style="margin-top:4px; font-size:0.75rem;">Save</button>
+        <div class="detail-page" data-page="2" hidden>
+          ${includedSection || '<p class="backup-note">No subscription places found.</p>'}
+          <div style="margin-top:10px;">${makeList([...free, ...flatrate, ...rent, ...buy])}</div>
         </div>
       </div>
     `;
     modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
     document.body.appendChild(modal);
   }).catch(() => alert('Could not load details.'));
+}
+
+function detailPage(btn, page) {
+  const sheet = btn.closest('.sheet');
+  if (!sheet) return;
+  sheet.querySelectorAll('.detail-pages button').forEach(b => b.classList.toggle('on', b === btn));
+  sheet.querySelectorAll('.detail-page').forEach(p => { p.hidden = p.dataset.page !== String(page); });
 }
 
 function showServiceInfo(btn, text, url) {
@@ -1342,11 +1359,13 @@ function renderSeasonal(page = 1) {
         const statusLabel = existing ? `<span style="color:#d4af37; font-size:0.7rem;"> · ${existing.status}</span>` : '';
         rememberResult(m, endpoint);
         const addBtn = existing ? `<button type="button" class="added-btn" disabled>Added</button>` : `<button type="button" class="add-btn" data-id="${m.id}" data-type="${endpoint}" onclick="addResult(this)">Add</button>`;
+        const detailsBtn = `<button type="button" onclick="event.stopPropagation(); showSearchDetails(${m.id}, '${endpoint}')">Details</button>`;
         const poster = posterPath ? `<img src="https://image.tmdb.org/t/p/w342${posterPath}" class="poster">` : '<div class="poster poster-placeholder"></div>';
         const small = posterPath ? `<img src="https://image.tmdb.org/t/p/w92${posterPath}" style="width:36px; height:54px; border-radius:4px; object-fit:cover; margin-right:8px;">` : '<div style="width:36px; height:54px; background:#222; border-radius:4px; margin-right:8px;"></div>';
-        if (view === 'bullet') return `<div class="bullet-item" onclick="showSearchDetails(${m.id}, '${endpoint}')"><span class="bullet-title">${escapeHtml(title)}${statusLabel}</span><span class="bullet-actions" onclick="event.stopPropagation()">${addBtn}</span></div>`;
-        if (view === 'large') return `<div class="poster-card"><div onclick="showSearchDetails(${m.id}, '${endpoint}')" style="cursor:pointer;">${poster}<div class="poster-title">${escapeHtml(title)}</div><div class="poster-meta">${year}</div></div><div class="poster-actions">${addBtn}</div></div>`;
-        return `<div class="card" style="padding:8px;"><div style="display:flex; align-items:center; cursor:pointer;" onclick="showSearchDetails(${m.id}, '${endpoint}')">${small}<div style="flex:1;"><div class="title">${escapeHtml(title)}${statusLabel}</div><div class="meta">${year}</div></div><div onclick="event.stopPropagation()">${addBtn}</div></div></div>`;
+        const halo = existing ? ' added-halo' : '';
+        if (view === 'bullet') return `<div class="bullet-item${halo}" onclick="showSearchDetails(${m.id}, '${endpoint}')"><span class="bullet-title">${escapeHtml(title)}${statusLabel}</span><span class="bullet-actions" onclick="event.stopPropagation()">${detailsBtn}${addBtn}</span></div>`;
+        if (view === 'large') return `<div class="poster-card${halo}"><div onclick="showSearchDetails(${m.id}, '${endpoint}')" style="cursor:pointer;">${poster}<div class="poster-title">${escapeHtml(title)}</div><div class="poster-meta">${year}</div></div><div class="poster-actions">${detailsBtn}${addBtn}</div></div>`;
+        return `<div class="card${halo}" style="padding:8px;"><div style="display:flex; align-items:center; cursor:pointer;" onclick="showSearchDetails(${m.id}, '${endpoint}')">${small}<div style="flex:1;"><div class="title">${escapeHtml(title)}${statusLabel}</div><div class="meta">${year}</div></div><div onclick="event.stopPropagation()">${detailsBtn}${addBtn}</div></div></div>`;
       }).join('') + '</div>';
     }).catch(() => el.innerHTML = '<div class="empty">Failed to load seasonal titles.</div>');
 }
@@ -1445,9 +1464,10 @@ function paintRecommendations(el, items, page, seed, seeds, watched, pick, decad
     const addBtn = already
       ? `<button type="button" class="added-btn" disabled>Added</button>`
       : `<button type="button" class="add-btn" data-id="${m.id}" data-type="${m.endpoint}" onclick="addResult(this)">Add</button>`;
-    if (view === 'bullet') return `<div class="bullet-item${halo}" onclick="showSearchDetails(${m.id}, '${m.endpoint}')"><span class="bullet-title">${escapeHtml(title)}</span><span class="bullet-actions" onclick="event.stopPropagation()">${addBtn}</span></div>`;
-    if (view === 'large') return `<div class="poster-card${halo}"><div onclick="showSearchDetails(${m.id}, '${m.endpoint}')" style="cursor:pointer;">${poster}<div class="poster-title">${escapeHtml(title)}</div><div class="poster-meta">${year}</div></div><div class="poster-actions">${addBtn}</div></div>`;
-    return `<div class="card${halo}" style="display:flex; align-items:center; padding:8px;"><div style="display:flex; align-items:center; cursor:pointer; flex:1;" onclick="showSearchDetails(${m.id}, '${m.endpoint}')">${small}<div style="flex:1;"><div class="title">${escapeHtml(title)}</div><div class="meta">${year}</div></div></div><div onclick="event.stopPropagation()">${addBtn}</div></div>`;
+    const detailsBtn = `<button type="button" onclick="event.stopPropagation(); showSearchDetails(${m.id}, '${m.endpoint}')">Details</button>`;
+    if (view === 'bullet') return `<div class="bullet-item${halo}" onclick="showSearchDetails(${m.id}, '${m.endpoint}')"><span class="bullet-title">${escapeHtml(title)}</span><span class="bullet-actions" onclick="event.stopPropagation()">${detailsBtn}${addBtn}</span></div>`;
+    if (view === 'large') return `<div class="poster-card${halo}"><div onclick="showSearchDetails(${m.id}, '${m.endpoint}')" style="cursor:pointer;">${poster}<div class="poster-title">${escapeHtml(title)}</div><div class="poster-meta">${year}</div></div><div class="poster-actions">${detailsBtn}${addBtn}</div></div>`;
+    return `<div class="card${halo}" style="display:flex; align-items:center; padding:8px;"><div style="display:flex; align-items:center; cursor:pointer; flex:1;" onclick="showSearchDetails(${m.id}, '${m.endpoint}')">${small}<div style="flex:1;"><div class="title">${escapeHtml(title)}</div><div class="meta">${year}</div></div></div><div onclick="event.stopPropagation()">${detailsBtn}${addBtn}</div></div>`;
   }).join('');
   el.innerHTML = tabHead('<h3>Recommended</h3>', 'recs', 'recs') + `
     <div class="pick-row">
@@ -2457,7 +2477,10 @@ function showToast(message) {
   el.innerHTML = message;
   el.classList.add('show');
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.remove('show'), 2200);
+  showToast._t = setTimeout(() => {
+    const box = document.getElementById('toast');
+    if (box) box.classList.remove('show');
+  }, 3500);
 }
 
 function editRating(id) {
