@@ -2847,9 +2847,21 @@ function appFont() {
 }
 
 function setAppFont(name) {
+  const box = document.querySelector('.container');
+  const top = box ? box.scrollTop : 0;
   localStorage.setItem('appFont', name);
   applyFont();
-  renderSettings();
+  document.querySelectorAll('[data-font-pick]').forEach(b => b.classList.toggle('on', b.dataset.fontPick === name));
+  if (box) box.scrollTop = top;
+}
+
+function setFontPreset(size) {
+  const box = document.querySelector('.container');
+  const top = box ? box.scrollTop : 0;
+  localStorage.setItem('fontPreset', size);
+  applyFontPreset();
+  document.querySelectorAll('[data-size-pick]').forEach(b => b.classList.toggle('on', b.dataset.sizePick === size));
+  if (box) box.scrollTop = top;
 }
 
 async function importFont(event) {
@@ -2872,13 +2884,6 @@ function applyFont() {
   document.documentElement.style.fontFamily = family;
   document.body.style.fontFamily = family;
   document.body.dataset.font = name;
-}
-
-function setFontPreset(size) {
-  localStorage.setItem('fontPreset', size);
-  applyFontPreset();
-  renderGenreChips();
-  renderSettings();
 }
 
 function getReminders() {
@@ -3481,7 +3486,7 @@ function renderSettings() {
       </div>
       <div class="stat-label" style="margin:12px 0 6px;">Font</div>
       <div class="set-grid">
-        ${APP_FONTS.map(([name]) => `<button type="button" class="${appFont() === name ? 'on' : ''}" onclick="setAppFont('${name}')" style="font-family:${APP_FONTS.find(f => f[0] === name)[1]}">${name}</button>`).join('')}
+        ${APP_FONTS.map(([name]) => `<button type="button" data-font-pick="${name}" class="${appFont() === name ? 'on' : ''}" onclick="setAppFont('${name}')" style="font-family:${APP_FONTS.find(f => f[0] === name)[1]}">${name}</button>`).join('')}
         <button type="button" onclick="document.getElementById('fontFile').click()">Import</button>
       </div>
       <input id="fontFile" type="file" accept=".ttf,.otf,.woff,.woff2" hidden onchange="importFont(event)">
@@ -3497,9 +3502,9 @@ function renderSettings() {
     <div class="backup-box lean-extra">
       <div class="stat-label" style="margin-bottom:6px;">Font size</div>
       <div class="set-grid">
-        <button type="button" class="${fontPreset() === 'small' ? 'on' : ''}" onclick="setFontPreset('small')">Small</button>
-        <button type="button" class="${fontPreset() === 'medium' ? 'on' : ''}" onclick="setFontPreset('medium')">Medium</button>
-        <button type="button" class="${fontPreset() === 'large' ? 'on' : ''}" onclick="setFontPreset('large')">Large</button>
+        <button type="button" data-size-pick="small" class="${fontPreset() === 'small' ? 'on' : ''}" onclick="setFontPreset('small')">Small</button>
+        <button type="button" data-size-pick="medium" class="${fontPreset() === 'medium' ? 'on' : ''}" onclick="setFontPreset('medium')">Medium</button>
+        <button type="button" data-size-pick="large" class="${fontPreset() === 'large' ? 'on' : ''}" onclick="setFontPreset('large')">Large</button>
       </div>
     </div>
     <div class="backup-box">
@@ -3517,7 +3522,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.08</p>
+    <p class="backup-note app-foot">Film Ledger v8.09</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -3935,6 +3940,7 @@ function sizeTop() {
   document.body.classList.toggle('wide', window.innerWidth >= 1024);
   document.body.classList.toggle('landscape', landscape);
   document.body.classList.toggle('portrait', !landscape);
+  if (top) top.style.display = 'block';
 }
 
 async function backfillPosters() {
