@@ -1335,11 +1335,45 @@ body.device-ipad.landscape.font-large .list-container.large {
   display: flex;
   justify-content: center;
   margin: 8px 0 16px;
+  width: 100%;
 }
 
 .top10-pedestal .poster-card {
-  width: 200px;
-  max-width: 55vw;
+  width: 100%;
+  max-width: 100%;
+}
+
+.top10-pedestal .poster,
+.top10-pedestal .poster-placeholder {
+  width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  background: #111;
+}
+
+.top10-rest {
+  display: grid !important;
+  justify-content: center;
+  justify-items: center;
+  width: 100%;
+  max-width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  grid-template-columns: repeat(2, minmax(0, 180px));
+}
+
+body.device-iphone.landscape .top10-rest,
+body.landscape:not(.device-ipad) .top10-rest {
+  grid-template-columns: repeat(3, minmax(0, 180px));
+}
+
+body.device-ipad .top10-rest,
+body.device-ipad.portrait .top10-rest {
+  grid-template-columns: repeat(3, minmax(0, 200px));
+}
+
+body.device-ipad.landscape .top10-rest {
+  grid-template-columns: repeat(5, minmax(0, 180px));
 }
 
 .top10-pedestal .laurel {

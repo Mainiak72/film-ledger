@@ -1486,7 +1486,7 @@ function renderTop10() {
     const rest = allTime.slice(1);
     html += `<div class="top10-pedestal">${renderItem(first, 'large', 1, rankArrows(first.id, 0, allTime.length, 'top'))}</div>`;
     if (rest.length) {
-      html += `<div class="list-container large" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2, rankArrows(m.id, i + 1, allTime.length, 'top'))).join('') + '</div>';
+      html += `<div class="list-container large top10-rest" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2, rankArrows(m.id, i + 1, allTime.length, 'top'))).join('') + '</div>';
     }
   } else if (view === 'bullet') {
     html += allTime.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
@@ -1558,7 +1558,7 @@ function renderWorst10() {
     const first = sorted[0];
     const rest = sorted.slice(1);
     html += `<div class="top10-pedestal">${renderItem(first, 'large', 1, rankArrows(first.id, 0, sorted.length, 'worst'))}</div>`;
-    if (rest.length) html += `<div class="list-container large" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2, rankArrows(m.id, i + 1, sorted.length, 'worst'))).join('') + '</div>';
+    if (rest.length) html += `<div class="list-container large top10-rest" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2, rankArrows(m.id, i + 1, sorted.length, 'worst'))).join('') + '</div>';
   }
   else if (view === 'bullet') html += sorted.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
   else html += sorted.map((m, i) => renderItem(m, 'medium', i + 1)).join('');
@@ -4138,7 +4138,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.59</p>
+    <p class="backup-note app-foot">Film Ledger v8.60</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
