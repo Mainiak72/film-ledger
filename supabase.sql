@@ -55,28 +55,6 @@ create table if not exists public.reviews (
 );
 
 -- Legions. Up to 3 per account. Public or private.
-create table if not exists public.legion_chat (
-  id uuid primary key default gen_random_uuid(),
-  legion_id uuid not null references public.legions(id) on delete cascade,
-  user_id uuid not null references auth.users(id) on delete cascade,
-  body text,
-  movie text,
-  created_at timestamptz not null default now()
-);
-
-alter table public.legion_chat enable row level security;
-drop policy if exists "legion chat" on public.legion_chat;
-create policy "legion chat" on public.legion_chat
-  for all using (
-    exists (select 1 from public.legion_members m where m.legion_id = legion_chat.legion_id and m.user_id = auth.uid())
-  ) with check (
-    exists (select 1 from public.legion_members m where m.legion_id = legion_chat.legion_id and m.user_id = auth.uid())
-  );
-
-alter table public.legions add column if not exists bio text;
-alter table public.legions add column if not exists avatar text;
-alter table public.legions add column if not exists member_limit int;
-
 create table if not exists public.legions (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
@@ -84,6 +62,10 @@ create table if not exists public.legions (
   public boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+alter table public.legions add column if not exists bio text;
+alter table public.legions add column if not exists avatar text;
+alter table public.legions add column if not exists member_limit int;
 
 create table if not exists public.legion_members (
   legion_id uuid not null references public.legions(id) on delete cascade,
@@ -102,6 +84,15 @@ create table if not exists public.legion_invites (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.legion_chat (
+  id uuid primary key default gen_random_uuid(),
+  legion_id uuid not null references public.legions(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  body text,
+  movie text,
+  created_at timestamptz not null default now()
+);
+
 -- Indexes.
 create index if not exists profiles_username on public.profiles (username);
 create index if not exists movies_user on public.movies (user_id);
@@ -117,6 +108,7 @@ alter table public.reviews enable row level security;
 alter table public.legions enable row level security;
 alter table public.legion_members enable row level security;
 alter table public.legion_invites enable row level security;
+alter table public.legion_chat enable row level security;
 
 drop policy if exists "own profile" on public.profiles;
 drop policy if exists "read usernames" on public.profiles;
@@ -130,6 +122,7 @@ drop policy if exists "own legions" on public.legions;
 drop policy if exists "read members" on public.legion_members;
 drop policy if exists "manage members" on public.legion_members;
 drop policy if exists "own invites" on public.legion_invites;
+drop policy if exists "legion chat" on public.legion_chat;
 
 create policy "own profile" on public.profiles
   for all using (auth.uid() = id) with check (auth.uid() = id);
@@ -191,3 +184,10 @@ create policy "manage members" on public.legion_members
 create policy "own invites" on public.legion_invites
   for all using (from_id = auth.uid() or to_id = auth.uid())
   with check (from_id = auth.uid() or to_id = auth.uid());
+
+create policy "legion chat" on public.legion_chat
+  for all using (
+    exists (select 1 from public.legion_members m where m.legion_id = legion_chat.legion_id and m.user_id = auth.uid())
+  ) with check (
+    exists (select 1 from public.legion_members m where m.legion_id = legion_chat.legion_id and m.user_id = auth.uid())
+  );
