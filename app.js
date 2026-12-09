@@ -326,7 +326,7 @@ function renderItem(m, view, rank, moves) {
   }
 
   // medium — full info card
-  const medDesc = (m.overview || m.notes || '').slice(0, 220);
+  const medDesc = (m.overview || m.notes || '').slice(0, 160);
   const country = m.country || m.origin || '';
   const facts = [year, m.genre, country, m.runtime ? m.runtime + ' min' : ''].filter(Boolean).join(' · ');
   const medPoster = m.poster
@@ -339,7 +339,7 @@ function renderItem(m, view, rank, moves) {
         <div class="med-body">
           <div class="title">${titleHtml}</div>
           <div class="meta">${facts} ${rating}</div>
-          ${medDesc ? `<div class="med-desc">${escapeHtml(medDesc)}${medDesc.length >= 220 ? '…' : ''}</div>` : ''}
+          ${medDesc ? `<div class="med-desc">${escapeHtml(medDesc)}${medDesc.length >= 160 ? '…' : ''}</div>` : ''}
         </div>
       </div>
       <div class="item-actions" onclick="event.stopPropagation()">${libraryButtons(m, rank, moves, 'medium')}</div>
@@ -4000,7 +4000,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.51</p>
+    <p class="backup-note app-foot">Film Ledger v8.52</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
