@@ -178,9 +178,9 @@ function libraryButtons(m, rank, moves, view) {
 function viewToggle(tabId) {
   const mode = getViewMode(tabId);
   return `<div class="view-toggle">
-    <button class="${mode==='bullet'?'active':''}" onclick="setViewMode('${tabId}','bullet')" title="Bullet">•</button>
-    <button class="${mode==='medium'?'active':''}" onclick="setViewMode('${tabId}','medium')" title="List"><span class="vt">☰</span></button>
-    <button class="${mode==='large'?'active':''}" onclick="setViewMode('${tabId}','large')" title="Posters">▣</button>
+    <button class="${mode==='bullet'?'active':''}" onclick="setViewMode('${tabId}','bullet')" title="Bullet"><span class="vt vt-dot">•</span></button>
+    <button class="${mode==='medium'?'active':''}" onclick="setViewMode('${tabId}','medium')" title="List"><span class="vt vt-list">☰</span></button>
+    <button class="${mode==='large'?'active':''}" onclick="setViewMode('${tabId}','large')" title="Posters"><span class="vt vt-sq">▣</span></button>
   </div>`;
 }
 
@@ -330,7 +330,7 @@ function renderItem(m, view, rank, moves) {
   const country = m.country || m.origin || '';
   const facts = [year, m.genre, country, m.runtime ? m.runtime + ' min' : ''].filter(Boolean).join(' · ');
   const medPoster = m.poster
-    ? `<img src="https://image.tmdb.org/t/p/w185${m.poster}" alt="" class="med-poster">`
+    ? `<img src="https://image.tmdb.org/t/p/w342${m.poster}" alt="" class="med-poster">`
     : '<div class="med-poster med-ph"></div>';
   return `
     <div class="card med-card" onclick="showDetails('${m.id}')">
@@ -1403,22 +1403,7 @@ function renderTop10() {
   } else if (view === 'bullet') {
     html += allTime.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
   } else {
-    html += allTime.map((m, i) => `
-      <div class="top10-row">
-        <div class="rank-num">${i + 1}</div>
-        <div class="move-btns">
-          ${i > 0 ? `<button onclick="event.stopPropagation(); moveTop10('${m.id}', 'up')">▲</button>` : '<div style="height:22px;"></div>'}
-          ${i < allTime.length - 1 ? `<button onclick="event.stopPropagation(); moveTop10('${m.id}', 'down')">▼</button>` : '<div style="height:22px;"></div>'}
-        </div>
-        ${m.poster ? `<img src="https://image.tmdb.org/t/p/w92${m.poster}" style="width:36px; height:54px; border-radius:4px; object-fit:cover;">` : '<div style="width:36px; height:54px; background:#222; border-radius:4px;"></div>'}
-        <div style="flex:1; cursor:pointer;" onclick="showDetails('${m.id}')">
-          <div class="title">${escapeHtml(m.title)}</div>
-          <div class="meta">${(m.year || '') + languageLabel(m)} ${m.genre ? '· ' + m.genre : ''}</div>
-        </div>
-        <span class="rating">${m.rating}%</span>
-        <div class="item-actions" onclick="event.stopPropagation()" style="margin:0;">${libraryButtons(m, i + 1)}</div>
-      </div>
-    `).join('');
+    html += `<div class="list-container medium">` + allTime.map((m, i) => renderItem(m, 'medium', i + 1, rankArrows(m.id, i, allTime.length, 'top'))).join('') + '</div>';
   }
   el.innerHTML = html;
 }
@@ -1515,22 +1500,7 @@ function renderDecades() {
     } else if (view === 'bullet') {
       html += top.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
     } else {
-      html += top.map((m, i) => `
-        <div class="top10-row">
-          <div class="rank-num">${i + 1}</div>
-          <div class="move-btns">
-            ${i > 0 ? `<button onclick="event.stopPropagation(); moveDecade('${m.id}', '${dec}', 'up')">▲</button>` : '<div style="height:22px;"></div>'}
-            ${i < top.length - 1 ? `<button onclick="event.stopPropagation(); moveDecade('${m.id}', '${dec}', 'down')">▼</button>` : '<div style="height:22px;"></div>'}
-          </div>
-          ${m.poster ? `<img src="https://image.tmdb.org/t/p/w92${m.poster}" style="width:36px; height:54px; border-radius:4px; object-fit:cover;">` : '<div style="width:36px; height:54px; background:#222; border-radius:4px;"></div>'}
-          <div style="flex:1; cursor:pointer;" onclick="showDetails('${m.id}')">
-            <div class="title" >${escapeHtml(m.title)}</div>
-            <div class="meta">${(m.year || '') + languageLabel(m)}</div>
-          </div>
-          <span class="rating">${m.rating}%</span>
-          <div class="item-actions" onclick="event.stopPropagation()" style="margin:0;">${libraryButtons(m, i + 1)}</div>
-        </div>
-      `).join('');
+      html += `<div class="list-container medium">` + top.map((m, i) => renderItem(m, 'medium', i + 1, rankArrows(m.id, i, top.length, 'decade', dec))).join('') + '</div>';
     }
   });
   el.innerHTML = html;
@@ -4030,7 +4000,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.50</p>
+    <p class="backup-note app-foot">Film Ledger v8.51</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();

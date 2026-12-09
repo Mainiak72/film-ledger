@@ -1001,10 +1001,16 @@ nav button.active {
 }
 
 .view-toggle .vt {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   line-height: 1;
-  transform: translateY(-1px);
+  height: 1em;
 }
+.view-toggle .vt-list { transform: translateY(-1px); }
+.view-toggle .vt-sq { transform: translateY(-1.4px); }
+
+.view-toggle button.active {
   background: transparent;
   color: var(--accent);
   font-weight: 700;
@@ -1022,8 +1028,8 @@ nav button.active {
 .med-card { margin-bottom: 10px; padding: 10px; cursor: pointer; }
 .med-top { display: flex; gap: 12px; align-items: flex-start; }
 .med-poster {
-  width: 78px;
-  height: 117px;
+  width: 120px;
+  height: 180px;
   object-fit: cover;
   border-radius: 6px;
   flex-shrink: 0;
@@ -1040,8 +1046,18 @@ nav button.active {
   color: #a89880;
   white-space: normal;
 }
-.med-card .item-actions { margin-top: 8px; }
-.med-card .item-actions button { font-size: 0.78rem; min-width: 56px; padding: 7px 8px; }
+.med-card .item-actions {
+  margin-top: 8px;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.med-card .item-actions button {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 0.72rem;
+  padding: 7px 4px;
+  white-space: nowrap;
+}
 .item-actions button {
   flex: 1 1 auto;
   min-width: 64px;
