@@ -350,6 +350,14 @@ function shortDecade(name) {
   return name;
 }
 
+function usedDecades(scope) {
+  const years = movies
+    .filter(m => (!scope || m.status === scope) && m.year)
+    .map(m => decadeFolder(m.year))
+    .filter(Boolean);
+  return [...new Set(years)].sort((a, b) => Number(b) - Number(a));
+}
+
 function folderBarHtml(scope) {
   const filters = scope === 'watched' ? watchedFilters : watchlistFilters;
   const active = filters.folder || '';
@@ -366,9 +374,7 @@ function folderBarHtml(scope) {
       <button type="button" class="decade-chip" onclick="createFolder('watched')">+ Folder</button>
     </div>`;
   }
-  movies.filter(m => m.status === scope && m.year).forEach(m => movieFolders(m));
-  const decades = [];
-  for (let y = 2020; y >= 1890; y -= 10) decades.push(y + 's');
+  const decades = usedDecades(scope);
   return `<div class="decade-row">
     <button type="button" class="decade-chip${active === '' ? ' on' : ''}" onclick="setFolder('', '${scope}')">All</button>
     ${decades.map(btn).join('')}
@@ -500,8 +506,8 @@ function assignFolder(id) {
   if (!m) return;
   document.querySelectorAll('.sheet').forEach(el => el.remove());
   const mine = movieFolders(m);
-  const decades = [];
-  for (let y = 2020; y >= 1890; y -= 10) decades.push(y + 's');
+  const own = decadeFolder(m.year);
+  const decades = [...new Set([own, ...usedDecades(m.status)].filter(Boolean))];
   const custom = allFolders().filter(f => !/^\d{4}s$/.test(f));
   const all = [...decades, ...custom];
   const options = all.map(f => {
@@ -3936,7 +3942,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.38</p>
+    <p class="backup-note app-foot">Film Ledger v8.39</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
