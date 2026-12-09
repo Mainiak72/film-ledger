@@ -2348,7 +2348,10 @@ function paintDiscover(resultsEl, data, endpoint, label, page) {
       </label>
     </div>` : '';
   resultsEl.innerHTML = `
-    <div class="search-box-row"><button type="button" class="search-box" onclick="clearDiscover()">Back</button></div>
+    <div class="search-box-row">
+      <button type="button" class="search-box" onclick="clearDiscover()">Back</button>
+      <button type="button" class="search-box" onclick="discoverPage(${page})">Refresh</button>
+    </div>
     <div class="search-tools-sticky tab-tools-row" style="justify-content:space-between;">${viewToggle('search')}<button type="button" onclick="clearSearch()">Done</button></div>
     <div class="meta" style="margin-bottom:8px;">${escapeHtml(label)}</div>
     ${decadePick}
@@ -4022,7 +4025,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.45</p>
+    <p class="backup-note app-foot">Film Ledger v8.46</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -4692,7 +4695,6 @@ function confirmAdd(key, fn) {
     const added = movies[movies.length - 1];
     justAdded = { key, tmdbId: added.tmdbId, mediaType: added.mediaType, at: Date.now() };
     paintAdded(added.tmdbId, added.mediaType);
-    if (window._discover && window._discover.type) discoverPage(window._discover.page || 1);
   }
 }
 
