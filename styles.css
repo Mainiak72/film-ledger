@@ -2146,8 +2146,8 @@ body.font-large nav button.active { font-size: 1rem; }
 body.font-large .genre-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 body.font-large .genre-chip { font-size: 1.1rem; }
 body.font-large .list-container.large { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-body.device-ipad.font-large .list-container.large { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-body.device-ipad.landscape.font-large .list-container.large { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+body.device-ipad.font-large .list-container.large { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+body.device-ipad.landscape.font-large .list-container.large { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 body.font-large .container { padding-left: 8px; padding-right: 8px; }
 
 input, select, textarea, button, .add-btn {
