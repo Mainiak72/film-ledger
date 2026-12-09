@@ -4154,7 +4154,7 @@ function openSettingsSheet(title, body) {
   modal.className = 'sheet';
   modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; display:flex; align-items:flex-end; justify-content:center; padding:12px;';
   modal.innerHTML = `
-    <div style="background:var(--card); border:1px solid #2e2820; border-radius:14px 14px 10px 10px; max-width:480px; width:100%; max-height:80vh; overflow:auto; padding:14px;">
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:14px; max-width:420px; width:100%; max-height:80vh; overflow:auto; padding:14px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <div class="stat-label">${title}</div>
         <button type="button" onclick="this.closest('.sheet').remove()" style="background:none; border:none; color:#a89880; font-size:1.3rem;">×</button>
@@ -4258,7 +4258,7 @@ function renderSettings() {
       <button type="button" onclick="openHistorySheet()">Search history</button>
       <button type="button" onclick="openResetSheet()">Reset</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.83</p>`;
+    <p class="backup-note app-foot">Film Ledger v8.84</p>`;
 }
 
 function lookSnapshot() {
