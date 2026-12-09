@@ -1507,7 +1507,7 @@ body.device-ipad .top10-pedestal .poster {
   display: grid !important;
   justify-content: center;
   justify-items: center;
-  width: 100%;
+  width: fit-content;
   max-width: 100%;
   margin-left: auto;
   margin-right: auto;
@@ -1517,15 +1517,34 @@ body.device-ipad .top10-pedestal .poster {
 body.device-iphone.landscape .top10-rest,
 body.landscape:not(.device-ipad) .top10-rest {
   grid-template-columns: repeat(3, minmax(0, 180px));
+  width: fit-content;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 body.device-ipad .top10-rest,
-body.device-ipad.portrait .top10-rest {
-  grid-template-columns: repeat(3, minmax(0, 200px));
+body.device-ipad.portrait .top10-rest,
+body.device-ipad.font-medium .top10-rest,
+body.device-ipad.font-large .top10-rest {
+  display: grid !important;
+  justify-content: center !important;
+  justify-items: center;
+  width: fit-content !important;
+  max-width: 100%;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  grid-template-columns: repeat(3, minmax(0, 200px)) !important;
 }
 
-body.device-ipad.landscape .top10-rest {
-  grid-template-columns: repeat(5, minmax(0, 180px));
+body.device-ipad.landscape .top10-rest,
+body.device-ipad.landscape.font-medium .top10-rest,
+body.device-ipad.landscape.font-large .top10-rest {
+  display: grid !important;
+  justify-content: center !important;
+  width: fit-content !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  grid-template-columns: repeat(5, minmax(0, 180px)) !important;
 }
 
 .top10-pedestal .laurel {

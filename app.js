@@ -802,7 +802,7 @@ function renderWatching() {
       <button type="button" class="sub-tab${sub === 'now' ? ' on' : ''}" onclick="setWatchingSub('now')">Now</button>
     </div>
     <div class="watch-main">
-      ${leanOn() ? '' : `<input id="watchingQuery" type="text" inputmode="search" autocomplete="off" placeholder="Search" value="${escapeHtml(window._watchingQuery || '')}" oninput="setWatchingQuery(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();}" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
+      ${leanOn() ? '' : `<input id="watchingQuery" type="text" inputmode="search" autocomplete="off" placeholder="Search" value="${escapeHtml(window._watchingQuery || '')}" oninput="setWatchingQuery(this.value)" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
       <div class="sort-chips">
         <button type="button" class="${watchSort() === 'recent' ? 'on' : ''}" onclick="setWatchSort('recent')">Recent</button>
         <button type="button" class="${watchSort() === 'oldest' ? 'on' : ''}" onclick="setWatchSort('oldest')">Oldest</button>
@@ -940,7 +940,7 @@ function renderList(tabId, filter) {
     const q = (window._watchQuery || '').toLowerCase();
     if (q) list = list.filter(m => (m.title || '').toLowerCase().includes(q));
     html += `<div class="watch-main">
-        ${leanOn() ? '' : `<input id="watchQuery" type="text" inputmode="search" autocomplete="off" placeholder="Search watchlist" value="${escapeHtml(window._watchQuery || '')}" oninput="setWatchQuery(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();}" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
+        ${leanOn() ? '' : `<input id="watchQuery" type="text" inputmode="search" autocomplete="off" placeholder="Search watchlist" value="${escapeHtml(window._watchQuery || '')}" oninput="setWatchQuery(this.value)" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
         ${leanOn() ? '' : folderBarHtml('watchlist')}
         ${leanOn() ? '' : watchlistFilterBar()}
         <div class="sort-chips">
@@ -1410,7 +1410,7 @@ function renderAllTime() {
 
   let html = tabHead(`<span class="tab-count">${list.length} watched${avg != null ? ' · avg ' + avg + '%' : ''}${favs ? ' · ' + favs + ' favorites' : ''}</span>`, 'alltime');
   html += `<div class="watch-main">
-    ${leanOn() ? '' : `<input id="watchedQuery" type="text" inputmode="search" autocomplete="off" placeholder="Search watched" value="${escapeHtml(window._watchedQuery || '')}" oninput="setWatchedQuery(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();}" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
+    ${leanOn() ? '' : `<input id="watchedQuery" type="text" inputmode="search" autocomplete="off" placeholder="Search watched" value="${escapeHtml(window._watchedQuery || '')}" oninput="setWatchedQuery(this.value)" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
     ${folderBarHtml('watched')}
     <div class="sort-grid">
       <button type="button" class="genre-chip${sortBy === 'best' || sortBy === 'rating' ? ' on' : ''}" onclick="setWatchedSort('best')">Best</button>
@@ -4200,7 +4200,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.74</p>
+    <p class="backup-note app-foot">Film Ledger v8.75</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
