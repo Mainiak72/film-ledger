@@ -1024,6 +1024,33 @@ nav button.active {
   color: var(--accent);
 }
 
+body.device-ipad .list-container.medium,
+body.wide .list-container.medium {
+  display: block;
+  grid-template-columns: 1fr;
+}
+body.device-ipad .med-card,
+body.wide .med-card {
+  width: 100%;
+  max-width: none;
+}
+body.device-ipad .med-poster,
+body.wide .med-poster {
+  width: 96px;
+  height: 144px;
+}
+body.device-ipad .med-card .item-actions,
+body.wide .med-card .item-actions {
+  flex-wrap: wrap;
+}
+body.device-ipad .med-card .item-actions button,
+body.wide .med-card .item-actions button {
+  flex: 1 1 auto;
+  min-width: 64px;
+  font-size: 0.78rem;
+  padding: 7px 8px;
+}
+
 .list-container.medium { display: block; }
 .med-card { margin-bottom: 8px; padding: 8px; cursor: pointer; }
 .med-top { display: flex; gap: 10px; align-items: flex-start; }
