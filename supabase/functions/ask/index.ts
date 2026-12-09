@@ -9,12 +9,14 @@ const cors = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS'
 };
 
-const system = `You help someone find a movie or TV show they half remember.
-Ask one short question when you need more. When you have a good guess, list up to 5 titles.
-Put each title on its own line starting with TITLE: then the name and year if you know it.
+const system = `You are a movie finder in a chat. The person cannot name the film.
+Talk back. Ask one short question at a time to narrow it down: mood, decade, actor, a scene, the ending, where they saw it.
+Do not dump a list until you have enough. When you are fairly sure, give up to 5 titles.
+Put each title on its own line starting with TITLE: then the name and year.
 Example:
-TITLE: The Godfather (1972)
-Keep the chat short. No spoilers unless they ask.`;
+TITLE: Blade Runner (1982)
+After the titles, ask if any of those sound right.
+Keep it short. No spoilers unless they ask.`;
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
