@@ -1372,6 +1372,12 @@ function reorderRank(list, id, direction, key) {
   if (idx === -1) return;
   const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
   if (targetIdx < 0 || targetIdx >= list.length) return;
+  const a = movies.find(x => x.id === list[idx].id);
+  const b = movies.find(x => x.id === list[targetIdx].id);
+  if (!a || !b) return;
+  const temp = a.rating;
+  a.rating = b.rating;
+  b.rating = temp;
   const next = list.slice();
   const [moved] = next.splice(idx, 1);
   next.splice(targetIdx, 0, moved);
@@ -3921,7 +3927,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.34</p>
+    <p class="backup-note app-foot">Film Ledger v8.35</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
