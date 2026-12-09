@@ -160,8 +160,8 @@ function libraryButtons(m, rank, moves) {
   if (m.status === 'watchlist') {
     return `<button onclick="showDetails('${m.id}')">Details</button>`
       + `<button onclick="assignFolder('${m.id}')">Folder</button>`
-      + `<button onclick="setStatus('${m.id}', 'watching')">Now</button>`
       + `<button onclick="setStatus('${m.id}', 'next')">Next</button>`
+      + `<button onclick="setStatus('${m.id}', 'watching')">Now</button>`
       + rate
       + `<button onclick="deleteMovie('${m.id}')" class="del">Del</button>`
       + (watchlistFilters.folder ? `<button onclick="removeFromThisFolder('${m.id}', ${escapeHtml(JSON.stringify(watchlistFilters.folder))})">Remove</button>` : '');
@@ -789,8 +789,8 @@ function renderWatching() {
   el.innerHTML = `
     ${tabHead(`<span class="tab-count">${list.length} ${sub === 'next' ? 'next' : 'now'}</span>`, 'watching')}
     <div class="search-sub">
+      <button type="button" class="sub-tab${sub === 'next' ? ' on' : ''}" onclick="setWatchingSub('next')">Up Next</button>
       <button type="button" class="sub-tab${sub === 'now' ? ' on' : ''}" onclick="setWatchingSub('now')">Now</button>
-      <button type="button" class="sub-tab${sub === 'next' ? ' on' : ''}" onclick="setWatchingSub('next')">Next</button>
     </div>
     <div class="watch-main">
       ${leanOn() ? '' : `<input id="watchingQuery" type="text" placeholder="Search" value="${escapeHtml(window._watchingQuery || '')}" oninput="window._watchingQuery=this.value; renderWatching()" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
@@ -3991,7 +3991,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.42</p>
+    <p class="backup-note app-foot">Film Ledger v8.43</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
