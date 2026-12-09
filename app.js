@@ -802,7 +802,7 @@ function renderWatching() {
       <button type="button" class="sub-tab${sub === 'now' ? ' on' : ''}" onclick="setWatchingSub('now')">Now</button>
     </div>
     <div class="watch-main">
-      ${leanOn() ? '' : `<input id="watchingQuery" type="text" placeholder="Search" value="${escapeHtml(window._watchingQuery || '')}" oninput="window._watchingQuery=this.value; renderWatching()" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
+      ${leanOn() ? '' : `<input id="watchingQuery" type="text" inputmode="search" autocomplete="off" placeholder="Search" value="${escapeHtml(window._watchingQuery || '')}" oninput="setWatchingQuery(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();}" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
       <div class="sort-chips">
         <button type="button" class="${watchSort() === 'recent' ? 'on' : ''}" onclick="setWatchSort('recent')">Recent</button>
         <button type="button" class="${watchSort() === 'oldest' ? 'on' : ''}" onclick="setWatchSort('oldest')">Oldest</button>
@@ -940,7 +940,7 @@ function renderList(tabId, filter) {
     const q = (window._watchQuery || '').toLowerCase();
     if (q) list = list.filter(m => (m.title || '').toLowerCase().includes(q));
     html += `<div class="watch-main">
-        ${leanOn() ? '' : `<input id="watchQuery" type="text" placeholder="Search watchlist" value="${escapeHtml(window._watchQuery || '')}" oninput="setWatchQuery(this.value)" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
+        ${leanOn() ? '' : `<input id="watchQuery" type="text" inputmode="search" autocomplete="off" placeholder="Search watchlist" value="${escapeHtml(window._watchQuery || '')}" oninput="setWatchQuery(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();}" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
         ${leanOn() ? '' : folderBarHtml('watchlist')}
         ${leanOn() ? '' : watchlistFilterBar()}
         <div class="sort-chips">
@@ -1373,22 +1373,44 @@ function saveComment(id) {
   render();
 }
 
-function renderAllTime() {
-  refreshTopSets();
-  const el = document.getElementById('alltime');
-  let list = filtered().filter(m => m.status === 'watched');
-  const rated = list.filter(m => m.rating != null);
-  const avg = rated.length ? Math.round(rated.reduce((s, m) => s + m.rating, 0) / rated.length) : null;
-  const favs = list.filter(m => m.favorite).length;
-  const view = getViewMode('alltime');
+function watchedListHtml(list, view) {
+  if (!list.length) return '<div class="empty">Nothing here yet.</div>';
+  return list.map(m => renderItem(m, view)).join('');
+}
 
+function currentWatchedList() {
+  let list = filtered().filter(m => m.status === 'watched');
   const sortBy = watchedSort();
   if (sortBy === 'favorites') list = sortByMode(list.filter(m => m.favorite), 'best');
   else list = sortByMode(list, sortBy === 'rating' ? 'best' : sortBy);
+  if (watchedFilters.folder) list = list.filter(m => inFolder(m, watchedFilters.folder));
+  if (window._watchedQuery) {
+    const q = window._watchedQuery.toLowerCase();
+    list = list.filter(m => [m.title, m.genre, m.director, m.cast, m.series].filter(Boolean).join(' ').toLowerCase().includes(q));
+  }
+  return list;
+}
+
+function paintWatchedList() {
+  const box = document.getElementById('alltimeList');
+  if (!box) return;
+  box.innerHTML = watchedListHtml(currentWatchedList(), getViewMode('alltime'));
+}
+
+function renderAllTime() {
+  refreshTopSets();
+  const el = document.getElementById('alltime');
+  const base = filtered().filter(m => m.status === 'watched');
+  const rated = base.filter(m => m.rating != null);
+  const avg = rated.length ? Math.round(rated.reduce((s, m) => s + m.rating, 0) / rated.length) : null;
+  const favs = base.filter(m => m.favorite).length;
+  const view = getViewMode('alltime');
+  const sortBy = watchedSort();
+  const list = currentWatchedList();
 
   let html = tabHead(`<span class="tab-count">${list.length} watched${avg != null ? ' · avg ' + avg + '%' : ''}${favs ? ' · ' + favs + ' favorites' : ''}</span>`, 'alltime');
   html += `<div class="watch-main">
-    ${leanOn() ? '' : `<input id="watchedQuery" type="text" placeholder="Search watched" value="${escapeHtml(window._watchedQuery || '')}" oninput="setWatchedQuery(this.value)" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
+    ${leanOn() ? '' : `<input id="watchedQuery" type="text" inputmode="search" autocomplete="off" placeholder="Search watched" value="${escapeHtml(window._watchedQuery || '')}" oninput="setWatchedQuery(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();}" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
     ${folderBarHtml('watched')}
     <div class="sort-grid">
       <button type="button" class="genre-chip${sortBy === 'best' || sortBy === 'rating' ? ' on' : ''}" onclick="setWatchedSort('best')">Best</button>
@@ -1400,20 +1422,7 @@ function renderAllTime() {
       <button type="button" class="genre-chip${sortBy === 'longest' ? ' on' : ''}" onclick="setWatchedSort('longest')">Longest</button>
       <button type="button" class="genre-chip${sortBy === 'shortest' ? ' on' : ''}" onclick="setWatchedSort('shortest')">Shortest</button>`}
     </div>
-  </div><div id="alltimeList" class="list-container ${view}">`;
-
-  if (watchedFilters.folder) list = list.filter(m => inFolder(m, watchedFilters.folder));
-  if (window._watchedQuery) {
-    const q = window._watchedQuery.toLowerCase();
-    list = list.filter(m => [m.title, m.genre, m.director, m.cast, m.series].filter(Boolean).join(' ').toLowerCase().includes(q));
-  }
-
-  if (list.length === 0) {
-    html += '<div class="empty">' + (sortBy === 'favorites' ? 'No favorites yet.' : 'Nothing here yet.') + '</div>';
-  } else {
-    html += list.map(m => renderItem(m, view)).join('');
-  }
-  html += '</div>';
+  </div><div id="alltimeList" class="list-container ${view}">${watchedListHtml(list, view)}</div>`;
   el.innerHTML = html;
 }
 
@@ -4191,7 +4200,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.73</p>
+    <p class="backup-note app-foot">Film Ledger v8.74</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -5347,22 +5356,56 @@ function keepField(id) {
   });
 }
 
+function setWatchingQuery(value) {
+  window._watchingQuery = value;
+  const box = document.querySelector('#watching .list-container');
+  if (!box) { renderWatching(); return; }
+  const sub = watchingSub();
+  const status = sub === 'next' ? 'next' : 'watching';
+  let list = filtered().filter(m => m.status === status);
+  const q = value.toLowerCase();
+  if (q) list = list.filter(m => (m.title || '').toLowerCase().includes(q));
+  list = sortWatchlist(list);
+  const view = getViewMode('watching');
+  const empty = sub === 'next'
+    ? 'Nothing next. Move a title here when it is the one you will start.'
+    : 'Nothing in progress. Move a title here when you start it.';
+  box.innerHTML = list.length ? list.map(m => renderItem(m, view)).join('') : `<div class="empty">${empty}</div>`;
+}
+
 function setWatchQuery(value) {
   window._watchQuery = value;
-  renderList('watchlist', m => m.status === 'watchlist');
-  keepField('watchQuery');
+  const box = document.getElementById('watchlistList');
+  if (!box) { renderList('watchlist', m => m.status === 'watchlist'); return; }
+  let list = filtered().filter(m => m.status === 'watchlist');
+  list = sortWatchlist(list);
+  if (watchlistFilters.genres.length) list = list.filter(m => watchlistFilters.genres.every(g => (m.genre || '').split(',').map(x => x.trim()).includes(g)));
+  if (watchlistFilters.folder) list = list.filter(m => inFolder(m, watchlistFilters.folder));
+  const q = value.toLowerCase();
+  if (q) list = list.filter(m => (m.title || '').toLowerCase().includes(q));
+  const view = getViewMode('watchlist');
+  box.innerHTML = list.length ? list.map(m => renderItem(m, view)).join('') : '<div class="empty">Nothing here yet.</div>';
 }
 
 function setWatchedQuery(value) {
   window._watchedQuery = value;
-  renderAllTime();
-  keepField('watchedQuery');
+  const box = document.getElementById('alltimeList');
+  if (box) paintWatchedList();
+  else renderAllTime();
 }
 
 function setNarrowQuery(value) {
   watchlistFilters.narrow = value;
-  renderList('watchlist', m => m.status === 'watchlist');
-  keepField('narrowQuery');
+  const box = document.getElementById('watchlistList');
+  if (!box) { renderList('watchlist', m => m.status === 'watchlist'); return; }
+  let list = filtered().filter(m => m.status === 'watchlist');
+  list = sortWatchlist(list);
+  if (watchlistFilters.genres.length) list = list.filter(m => watchlistFilters.genres.every(g => (m.genre || '').split(',').map(x => x.trim()).includes(g)));
+  if (watchlistFilters.folder) list = list.filter(m => inFolder(m, watchlistFilters.folder));
+  const n = value.toLowerCase();
+  if (n) list = list.filter(m => [m.title, m.genre, m.director, m.cast, m.series].filter(Boolean).join(' ').toLowerCase().includes(n));
+  const view = getViewMode('watchlist');
+  box.innerHTML = list.length ? list.map(m => renderItem(m, view)).join('') : '<div class="empty">Nothing here yet.</div>';
 }
 
 function rememberResult(m, type) {
