@@ -4258,7 +4258,7 @@ function renderSettings() {
       <button type="button" onclick="openHistorySheet()">Search history</button>
       <button type="button" onclick="openResetSheet()">Reset</button>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.82</p>`;
+    <p class="backup-note app-foot">Film Ledger v8.83</p>`;
 }
 
 function lookSnapshot() {
@@ -5512,7 +5512,10 @@ function sizeTop() {
   document.body.classList.toggle('wide', window.innerWidth >= 1024);
   document.body.classList.toggle('landscape', landscape);
   document.body.classList.toggle('portrait', !landscape);
-  if (top) top.style.display = 'block';
+  if (top) {
+    top.style.display = 'block';
+    document.documentElement.style.setProperty('--top-h', top.offsetHeight + 'px');
+  }
 }
 
 async function backfillPosters() {

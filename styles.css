@@ -725,7 +725,7 @@ nav button.active {
 }
 
 .container {
-  padding: 16px 18px 80px;
+  padding: calc(var(--top-h, 168px) + 12px) 18px 80px;
   max-width: 980px;
   margin: 0 auto;
   width: 100%;
@@ -1878,7 +1878,7 @@ select:focus, input:focus, textarea:focus {
     grid-template-columns: repeat(2, 1fr);
   }
   nav button { font-size: 0.72rem; padding: 6px 10px; }
-  .container { padding: 12px 14px 100px; }
+  .container { padding: calc(var(--top-h, 168px) + 8px) 14px 100px; }
 }
 
 @media (min-width: 800px) {
@@ -1886,7 +1886,7 @@ select:focus, input:focus, textarea:focus {
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
     gap: 18px;
   }
-  .container { padding: 24px 32px 100px; }
+  .container { padding: calc(var(--top-h, 168px) + 12px) 32px 100px; }
   .search-bar { width: 100%; }
   .mode-switch { max-width: 480px; margin-left: auto; margin-right: auto; }
   nav { justify-content: center; padding-left: 24px; padding-right: 24px; }
@@ -2320,7 +2320,7 @@ html, body {
 }
 
 .container {
-  padding: 10px 10px calc(24px + env(safe-area-inset-bottom));
+  padding: calc(var(--top-h, 168px) + 12px) 10px calc(24px + env(safe-area-inset-bottom));
 }
 
 nav {
