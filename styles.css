@@ -38,15 +38,17 @@ a, .title, .bullet-title, .poster-title { color: var(--accent); }
 .meta, .stat-label, .empty, .folder-count { color: var(--text); }
 
 .sticky-top {
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   z-index: 100;
-  flex: 0 0 auto;
   background: var(--bg);
   border-bottom: 2px solid var(--accent);
   box-shadow: 0 4px 20px rgba(0,0,0,0.4);
   padding-top: env(safe-area-inset-top);
 }
+.container { padding-top: calc(var(--top-h, 150px) + 8px); }
 
 body.landscape .brand { padding: 4px 0 2px; }
 body.landscape .brand-title { font-size: 1.35rem; padding: 2px 8px 0; }
@@ -1007,6 +1009,17 @@ nav button.active {
 }
 .legion-msg { padding: 6px 0; border-bottom: 1px solid #2a241c; }
 .legion-msg b { color: var(--accent); }
+.set-list { display: flex; flex-direction: column; gap: 8px; }
+.set-list button {
+  width: 100%;
+  text-align: left;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 12px;
+  font-size: 1rem;
+}
 .legion-head {
   display: flex;
   gap: 12px;

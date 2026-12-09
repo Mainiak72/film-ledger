@@ -4148,76 +4148,117 @@ function toggleSecret(id, btn) {
   if (btn) btn.textContent = passwordShown ? 'Hide' : 'Show';
 }
 
+function openSettingsSheet(title, body) {
+  document.querySelectorAll('.sheet').forEach(el => el.remove());
+  const modal = document.createElement('div');
+  modal.className = 'sheet';
+  modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; display:flex; align-items:flex-end; justify-content:center; padding:12px;';
+  modal.innerHTML = `
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:14px 14px 10px 10px; max-width:480px; width:100%; max-height:80vh; overflow:auto; padding:14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <div class="stat-label">${title}</div>
+        <button type="button" onclick="this.closest('.sheet').remove()" style="background:none; border:none; color:#a89880; font-size:1.3rem;">×</button>
+      </div>
+      ${body}
+    </div>`;
+  document.body.appendChild(modal);
+  bindAuth();
+  if (sbSession()?.user) loadProfile();
+}
+
+function openAccountSheet() {
+  openSettingsSheet('Account', profileBox());
+}
+
+function openRemindersSheet() {
+  const rows = getReminders().length
+    ? getReminders().map(r => `<div style="display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px solid #2a2a2a;"><span>${escapeHtml(r.title)} · ${new Date(r.at).toLocaleString()}</span><button type="button" onclick="removeReminder('${r.id}'); openRemindersSheet()">Remove</button></div>`).join('')
+    : '<p class="backup-note">No movie reminders yet. Open a movie and tap Remind me.</p>';
+  openSettingsSheet('Reminders', `
+    <p class="backup-note">Fires while the app is open. Closed-app reminders wait for the real app.</p>
+    <button type="button" class="tab-toggle${randomRemindOn() ? ' on' : ''}" onclick="toggleRandomRemind(); openRemindersSheet()">${randomRemindOn() ? 'Daily reminder on' : 'Daily reminder off'}</button>
+    <label class="meta" style="display:block; margin:10px 0;">Default time
+      <input type="time" value="${reminderTime()}" onchange="setReminderTime(this.value)" style="margin-left:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:6px; border-radius:8px;">
+    </label>
+    ${rows}`);
+}
+
+function openLookSheet() {
+  openSettingsSheet('Look', `
+    <div class="stat-label" style="margin-bottom:6px;">Background</div>
+    <div class="set-grid">
+      <button type="button" class="${themeMode() === 'dark' ? 'on' : ''}" onclick="setThemeMode('dark'); openLookSheet()">Dark</button>
+      <button type="button" class="${themeMode() === 'light' ? 'on' : ''}" onclick="setThemeMode('light'); openLookSheet()">Light</button>
+      <button type="button" onclick="openColorPick('bg')">Custom</button>
+    </div>
+    <div class="stat-label" style="margin:12px 0 6px;">Color</div>
+    <div class="set-grid">
+      ${Object.entries(THEME_COLORS).map(([name, hex]) => `<button type="button" class="${themeColor() === hex ? 'on' : ''}" onclick="setThemeColor('${hex}'); openLookSheet()" style="color:${hex}">${name[0].toUpperCase() + name.slice(1)}</button>`).join('')}
+      <button type="button" onclick="openColorPick('color')">Custom</button>
+    </div>
+    <div class="stat-label" style="margin:12px 0 6px;">Font</div>
+    <div class="set-grid">
+      ${APP_FONTS.map(([name]) => `<button type="button" class="${appFont() === name ? 'on' : ''}" onclick="setAppFont('${name}'); openLookSheet()" style="font-family:${APP_FONTS.find(f => f[0] === name)[1]}">${name}</button>`).join('')}
+      <button type="button" onclick="document.getElementById('fontFile').click()">Import</button>
+    </div>
+    <input id="fontFile" type="file" accept=".ttf,.otf,.woff,.woff2" hidden onchange="importFont(event)">`);
+}
+
+function openSizeSheet() {
+  openSettingsSheet('Font size', `
+    <div class="set-grid">
+      <button type="button" class="${fontPreset() === 'small' ? 'on' : ''}" onclick="setFontPreset('small'); openSizeSheet()">Small</button>
+      <button type="button" class="${fontPreset() === 'medium' ? 'on' : ''}" onclick="setFontPreset('medium'); openSizeSheet()">Medium</button>
+      <button type="button" class="${fontPreset() === 'large' ? 'on' : ''}" onclick="setFontPreset('large'); openSizeSheet()">Large</button>
+    </div>`);
+}
+
+function openLeanSheet() {
+  openSettingsSheet('Lean', `
+    <p class="backup-note">Lean hides extra chips, folders, and look settings. Full shows everything.</p>
+    <div class="backup-actions">
+      <button type="button" class="${leanOn() ? 'on' : ''}" onclick="setLean(true); openLeanSheet()">Lean</button>
+      <button type="button" class="${leanOn() ? '' : 'on'}" onclick="setLean(false); openLeanSheet()">Full</button>
+    </div>`);
+}
+
+function openHistorySheet() {
+  const recent = JSON.parse(localStorage.getItem('recentSearches') || '[]');
+  openSettingsSheet('Search history', `
+    <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
+    <button type="button" onclick="clearSearchHistory(); openHistorySheet()">Clear history</button>`);
+}
+
+function openResetSheet() {
+  openSettingsSheet('Reset', `
+    <div class="backup-actions">
+      <button type="button" onclick="restoreDefaults()">Restore my settings</button>
+      ${sbSession()?.user ? '<button type="button" onclick="restoreAppDefaults()">Restore app default</button>' : ''}
+      ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
+    </div>
+    <p class="backup-note" style="margin-top:8px;">Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>`);
+}
+
 function renderSettings() {
   const el = document.getElementById('settings');
   if (!el) return;
-  const key = tmdbKey() || '';
-  const recent = JSON.parse(localStorage.getItem('recentSearches') || '[]');
-  el.innerHTML = profileBox() + `
+  const logged = !!sbSession()?.user;
+  el.innerHTML = `
     <div class="backup-box">
-      <div class="stat-label" style="margin-bottom:6px;">Reminders</div>
-      <p class="backup-note">Fires while the app is open. Closed-app reminders wait for the real app.</p>
-      <button type="button" class="tab-toggle${randomRemindOn() ? ' on' : ''}" onclick="toggleRandomRemind()">${randomRemindOn() ? 'Daily reminder on' : 'Daily reminder off'}</button>
-      <label class="meta" style="display:block; margin:10px 0;">Default time
-        <input type="time" value="${reminderTime()}" onchange="setReminderTime(this.value)" style="margin-left:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:6px; border-radius:8px;">
-      </label>
-      ${getReminders().length ? getReminders().map(r => `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #2a2a2a;"><span>${escapeHtml(r.title)} · ${new Date(r.at).toLocaleString()}</span><button type="button" onclick="removeReminder('${r.id}')">Remove</button></div>`).join('') : '<p class="backup-note">No movie reminders yet. Open a movie and tap Remind me.</p>'}
+      <div class="stat-label" style="margin-bottom:6px;">This device</div>
+      <p class="backup-note">You do not need an account to use the app on this device. Explore keeps the list here only.</p>
+      ${logged ? '' : '<button type="button" onclick="startExplore()">Explore</button>'}
     </div>
-    <div class="backup-box lean-extra">
-      <div class="stat-label" style="margin-bottom:8px;">Look</div>
-      <div class="stat-label" style="margin-bottom:6px;">Background</div>
-      <div class="set-grid">
-        <button type="button" class="${themeMode() === 'dark' ? 'on' : ''}" onclick="setThemeMode('dark')">Dark</button>
-        <button type="button" class="${themeMode() === 'light' ? 'on' : ''}" onclick="setThemeMode('light')">Light</button>
-        <button type="button" onclick="openColorPick('bg')">Custom</button>
-      </div>
-      <div class="stat-label" style="margin:12px 0 6px;">Color</div>
-      <div class="set-grid">
-        ${Object.entries(THEME_COLORS).map(([name, hex]) => `<button type="button" class="${themeColor() === hex ? 'on' : ''}" onclick="setThemeColor('${hex}')" style="color:${hex}">${name[0].toUpperCase() + name.slice(1)}</button>`).join('')}
-        <button type="button" onclick="openColorPick('color')">Custom</button>
-      </div>
-      <div class="stat-label" style="margin:12px 0 6px;">Font</div>
-      <div class="set-grid">
-        ${APP_FONTS.map(([name]) => `<button type="button" data-font-pick="${name}" class="${appFont() === name ? 'on' : ''}" onclick="setAppFont('${name}')" style="font-family:${APP_FONTS.find(f => f[0] === name)[1]}">${name}</button>`).join('')}
-        <button type="button" onclick="document.getElementById('fontFile').click()">Import</button>
-      </div>
-      <input id="fontFile" type="file" accept=".ttf,.otf,.woff,.woff2" hidden onchange="importFont(event)">
+    <div class="set-list">
+      <button type="button" onclick="openAccountSheet()">Account</button>
+      <button type="button" onclick="openRemindersSheet()">Reminders</button>
+      <button type="button" onclick="openLookSheet()">Look</button>
+      <button type="button" onclick="openSizeSheet()">Font size</button>
+      <button type="button" onclick="openLeanSheet()">Lean</button>
+      <button type="button" onclick="openHistorySheet()">Search history</button>
+      <button type="button" onclick="openResetSheet()">Reset</button>
     </div>
-    <div class="backup-box">
-      <div class="stat-label" style="margin-bottom:6px;">Lean</div>
-      <p class="backup-note">Lean hides extra chips, folders, and look settings. Full shows everything.</p>
-      <div class="backup-actions">
-        <button type="button" class="${leanOn() ? 'on' : ''}" onclick="setLean(true)">Lean</button>
-        <button type="button" class="${leanOn() ? '' : 'on'}" onclick="setLean(false)">Full</button>
-      </div>
-    </div>
-    <div class="backup-box lean-extra">
-      <div class="stat-label" style="margin-bottom:6px;">Font size</div>
-      <div class="set-grid">
-        <button type="button" data-size-pick="small" class="${fontPreset() === 'small' ? 'on' : ''}" onclick="setFontPreset('small')">Small</button>
-        <button type="button" data-size-pick="medium" class="${fontPreset() === 'medium' ? 'on' : ''}" onclick="setFontPreset('medium')">Medium</button>
-        <button type="button" data-size-pick="large" class="${fontPreset() === 'large' ? 'on' : ''}" onclick="setFontPreset('large')">Large</button>
-      </div>
-    </div>
-    <div class="backup-box">
-      <div class="stat-label" style="margin-bottom:6px;">Search History</div>
-      <p class="backup-note">${recent.length ? recent.length + ' recent searches saved on this device.' : 'No recent searches.'}</p>
-      <button type="button" onclick="clearSearchHistory(); renderSettings();">Clear History</button>
-    </div>
-    <div class="backup-box">
-      <div class="stat-label" style="margin-bottom:6px;">Reset</div>
-      <div class="backup-actions">
-        <button type="button" onclick="restoreDefaults()">Restore my settings</button>
-        ${sbSession()?.user ? '<button type="button" onclick="restoreAppDefaults()">Restore app default</button>' : ''}
-        ${sbSession()?.user ? '' : '<button type="button" onclick="resetMovies()">Reset movies</button>'}
-      </div>
-      ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
-      </div>
-    </div>
-    <p class="backup-note app-foot">Film Ledger v8.81</p>
-  `;
-  bindAuth();
-  if (sbSession()?.user) loadProfile();
+    <p class="backup-note app-foot">Film Ledger v8.82</p>`;
 }
 
 function lookSnapshot() {
