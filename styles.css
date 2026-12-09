@@ -1599,6 +1599,25 @@ select:focus, input:focus, textarea:focus {
   .brand { padding-top: 12px; }
 }
 
+.extra-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.extra-info { flex: 1; min-width: 0; }
+.extra-info .title { font-size: 0.85rem; }
+.extra-info .meta { font-size: 0.72rem; color: #a89880; }
+.detail-pages { flex-wrap: wrap; }
+.detail-pages button {
+  background: transparent;
+  border: none;
+  color: #a89880;
+  padding: 6px 4px;
+  font-size: 0.78rem;
+}
+.detail-pages button.on { color: var(--accent); font-weight: 700; }
+
 .svc-bubble {
   border: none;
   padding: 4px 10px;

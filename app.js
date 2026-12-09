@@ -1097,9 +1097,14 @@ function showDetails(id) {
   const endpoint = m.mediaType === 'tv' ? 'tv' : 'movie';
   
   Promise.all([
-    tmdbFetch(`${endpoint}/${m.tmdbId}&language=en-US&append_to_response=credits,release_dates,videos`).then(r => r.json()),
+    tmdbFetch(`${endpoint}/${m.tmdbId}&language=en-US&append_to_response=credits,release_dates,videos,recommendations,similar`).then(r => r.json()),
     tmdbFetch(`${endpoint}/${m.tmdbId}/watch/providers`).then(r => r.json())
-  ]).then(([details, providers]) => {
+  ]).then(async ([details, providers]) => {
+    let collectionParts = [];
+    if (endpoint === 'movie' && details.belongs_to_collection?.id) {
+      const col = await tmdbFetch(`collection/${details.belongs_to_collection.id}&language=en-US`).then(r => r.json()).catch(() => ({}));
+      collectionParts = col.parts || [];
+    }
     const overview = details.overview || 'No description available.';
     const releaseDate = details.release_date || details.first_air_date || '—';
     const usProviders = providers.results?.US || {};
@@ -1197,6 +1202,36 @@ function showDetails(id) {
     });
     const includedSection = includedBubbles ? `<div style="margin-bottom:10px; display:flex; flex-wrap:wrap; align-items:center; gap:4px;"><span style="color:#a89880; font-size:0.75rem; margin-right:4px;">With subscription:</span>${includedBubbles}</div><div id="svcInfo" class="svc-info" hidden></div>` : '';
 
+    const extraItems = [];
+    const seenExtra = new Set([String(m.tmdbId)]);
+    const yearOf = p => String(p.release_date || p.first_air_date || '').slice(0, 4);
+    collectionParts.forEach(p => {
+      if (seenExtra.has(String(p.id))) return;
+      seenExtra.add(String(p.id));
+      const y = Number(yearOf(p));
+      const label = m.year && y ? (y < m.year ? 'Prequel' : y > m.year ? 'Sequel' : 'Same series') : 'Series';
+      extraItems.push({ id: p.id, title: p.title || p.name, year: yearOf(p), overview: p.overview || '', poster: p.poster_path || '', type: 'movie', label, genres: (p.genre_ids || []).join(',') });
+    });
+    (details.recommendations?.results || []).slice(0, 8).forEach(p => {
+      if (seenExtra.has(String(p.id))) return;
+      seenExtra.add(String(p.id));
+      extraItems.push({ id: p.id, title: p.title || p.name, year: yearOf(p), overview: p.overview || '', poster: p.poster_path || '', type: p.media_type === 'tv' || endpoint === 'tv' ? 'tv' : 'movie', label: 'Related', genres: (p.genre_ids || []).join(',') });
+    });
+    (details.similar?.results || []).slice(0, 6).forEach(p => {
+      if (seenExtra.has(String(p.id))) return;
+      seenExtra.add(String(p.id));
+      extraItems.push({ id: p.id, title: p.title || p.name, year: yearOf(p), overview: p.overview || '', poster: p.poster_path || '', type: p.media_type === 'tv' || endpoint === 'tv' ? 'tv' : 'movie', label: 'Similar', genres: (p.genre_ids || []).join(',') });
+    });
+    window._extraMedia = extraItems;
+    const extraHtml = extraItems.length ? extraItems.map((p, i) => {
+      const inLib = movies.some(x => String(x.tmdbId) === String(p.id) && (x.mediaType || 'movie') === p.type);
+      const poster = p.poster ? `<img src="https://image.tmdb.org/t/p/w92${p.poster}" alt="" style="width:40px; height:60px; object-fit:cover; border-radius:4px;">` : '<div style="width:40px; height:60px; background:#222; border-radius:4px;"></div>';
+      const btn = inLib
+        ? `<span style="color:#16a34a; font-size:0.75rem;">Added</span>`
+        : `<button type="button" onclick="addExtraMedia(${i}, this)">Add</button>`;
+      return `<div class="extra-row">${poster}<div class="extra-info"><div class="title">${escapeHtml(p.title)}</div><div class="meta">${p.year || '—'} · ${p.label}${p.type === 'tv' ? ' · TV' : ''}</div></div>${btn}</div>`;
+    }).join('') : '<p class="backup-note">No sequels, prequels, or related titles found.</p>';
+
     const makeList = (arr) => arr.length ? arr.map(p => `<div style="font-size:0.8rem; margin:2px 0;">${escapeHtml(p.provider_name)}</div>`).join('') : '<div style="color:#a89880; font-size:0.75rem;">—</div>';
 
     const modal = document.createElement('div');
@@ -1215,6 +1250,7 @@ function showDetails(id) {
         <div class="detail-pages" style="display:flex; gap:8px; margin-bottom:10px;">
           <button type="button" class="on" onclick="detailPage(this, 1)">About</button>
           <button type="button" onclick="detailPage(this, 2)">Where to watch</button>
+          <button type="button" onclick="detailPage(this, 3)">Extra media</button>
         </div>
         <div class="detail-page" data-page="1">
           <div style="display:flex; gap:10px; margin-bottom:10px;">
@@ -1244,11 +1280,21 @@ function showDetails(id) {
           ${includedSection || '<p class="backup-note">No subscription places found.</p>'}
           <div style="margin-top:10px;">${makeList([...free, ...flatrate, ...rent, ...buy])}</div>
         </div>
+        <div class="detail-page" data-page="3" hidden>
+          ${extraHtml}
+        </div>
       </div>
     `;
     modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
     document.body.appendChild(modal);
   }).catch(() => alert('Could not load details.'));
+}
+
+function addExtraMedia(i, btn) {
+  const p = (window._extraMedia || [])[i];
+  if (!p) return;
+  addFromSearch(p.id, p.title, p.year, p.genres, p.overview, p.type, p.poster, '', false);
+  if (btn) { btn.textContent = 'Added'; btn.disabled = true; }
 }
 
 function detailPage(btn, page) {
@@ -4050,7 +4096,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.54</p>
+    <p class="backup-note app-foot">Film Ledger v8.55</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
