@@ -3,7 +3,7 @@ const urlsToCache = [
   './',
   './index.html',
   './styles.css?v=8330',
-  './app.js?v=8610',
+  './app.js?v=8620',
   './manifest.json',
   './film-ledger-title.png?v=614',
   './touch736.png'
