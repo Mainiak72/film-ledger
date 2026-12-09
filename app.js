@@ -182,7 +182,18 @@ function buildTop(candidates, pinKey) {
   const forced = sorted.filter(m => m[pinKey] && sorted.indexOf(m) >= 10).slice(0, 10);
   const room = 10 - forced.length;
   const head = sorted.filter(m => !forced.some(f => f.id === m.id)).slice(0, room);
-  return rankedWatched([...head, ...forced]);
+  const list = [...head, ...forced];
+  const rankKey = pinKey === 'pinAllTime' ? 'rankAllTime' : pinKey === 'pinDecade' ? 'rankDecade' : null;
+  if (rankKey && list.some(m => m[rankKey] != null)) {
+    return list.sort((a, b) => {
+      const ao = a[rankKey], bo = b[rankKey];
+      if (ao != null && bo != null) return ao - bo;
+      if (ao != null) return -1;
+      if (bo != null) return 1;
+      return (b.rating || 0) - (a.rating || 0);
+    });
+  }
+  return rankedWatched(list);
 }
 
 function refreshTopSets() {
@@ -1347,14 +1358,29 @@ function renderTop10() {
 }
 
 function moveTop10(id, direction) {
-  const top10 = buildTop(filtered(), 'pinAllTime');
-  swapScores(top10, id, direction);
+  reorderRank(buildTop(filtered(), 'pinAllTime'), id, direction, 'rankAllTime');
 }
 
 function moveWorst(id, direction) {
   const rated = filtered().filter(m => m.rating != null && m.status === 'watched');
   const sorted = [...rated].sort((a, b) => (a.rating || 0) - (b.rating || 0) || (a.title || '').localeCompare(b.title || '')).slice(0, 10);
-  swapScores(sorted, id, direction);
+  reorderRank(sorted, id, direction, 'rankWorst');
+}
+
+function reorderRank(list, id, direction, key) {
+  const idx = list.findIndex(m => m.id === id);
+  if (idx === -1) return;
+  const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+  if (targetIdx < 0 || targetIdx >= list.length) return;
+  const next = list.slice();
+  const [moved] = next.splice(idx, 1);
+  next.splice(targetIdx, 0, moved);
+  next.forEach((m, i) => {
+    const real = movies.find(x => x.id === m.id);
+    if (real) real[key] = i;
+  });
+  save();
+  render();
 }
 
 function swapScores(list, id, direction) {
@@ -3895,7 +3921,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.33</p>
+    <p class="backup-note app-foot">Film Ledger v8.34</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
