@@ -2013,13 +2013,13 @@ nav button.active {
 body.device-ipad.portrait .list-container.large,
 body.device-ipad.font-medium .list-container.large,
 body.device-ipad.font-large .list-container.large {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
 }
 body.device-ipad.landscape .list-container.large,
 body.device-ipad.landscape.font-medium .list-container.large,
 body.device-ipad.landscape.font-large .list-container.large {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -2137,8 +2137,8 @@ body.font-medium nav button.active { font-size: 0.9rem; }
 body.font-medium .genre-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 body.font-medium .genre-chip { font-size: 1rem; }
 body.font-medium .list-container.large { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-body.device-ipad.font-medium .list-container.large { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-body.device-ipad.landscape.font-medium .list-container.large { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+body.device-ipad.font-medium .list-container.large { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+body.device-ipad.landscape.font-medium .list-container.large { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 
 body.font-large { font-size: 31px; }
 body.font-large nav button,
