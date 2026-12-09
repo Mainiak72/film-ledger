@@ -1035,8 +1035,6 @@ button.top-add.on {
 }
 
 .ask-thread {
-  max-height: 50vh;
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
