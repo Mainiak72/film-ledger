@@ -1205,11 +1205,29 @@ function showDetails(id) {
     const extraItems = [];
     const seenExtra = new Set([String(m.tmdbId)]);
     const yearOf = p => String(p.release_date || p.first_air_date || '').slice(0, 4);
+    const episodeNum = (title) => {
+      const hit = String(title || '').match(/episode\s+([ivxlcdm]+|\d+)/i);
+      if (!hit) return null;
+      const raw = hit[1].toUpperCase();
+      if (/^\d+$/.test(raw)) return Number(raw);
+      const map = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+      let n = 0;
+      for (let i = 0; i < raw.length; i++) {
+        const a = map[raw[i]] || 0;
+        const b = map[raw[i + 1]] || 0;
+        n += a < b ? -a : a;
+      }
+      return n || null;
+    };
+    const mineEp = episodeNum(m.title);
     collectionParts.forEach(p => {
       if (seenExtra.has(String(p.id))) return;
       seenExtra.add(String(p.id));
       const y = Number(yearOf(p));
-      const label = m.year && y ? (y < m.year ? 'Prequel' : y > m.year ? 'Sequel' : 'Same series') : 'Series';
+      const theirEp = episodeNum(p.title || p.name);
+      let label = 'Series';
+      if (mineEp && theirEp) label = theirEp < mineEp ? 'Prequel' : theirEp > mineEp ? 'Sequel' : 'Same series';
+      else if (m.year && y) label = y < m.year ? 'Prequel' : y > m.year ? 'Sequel' : 'Same series';
       extraItems.push({ id: p.id, title: p.title || p.name, year: yearOf(p), overview: p.overview || '', poster: p.poster_path || '', type: 'movie', label, genres: (p.genre_ids || []).join(',') });
     });
     (details.recommendations?.results || []).slice(0, 8).forEach(p => {
@@ -4120,7 +4138,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.58</p>
+    <p class="backup-note app-foot">Film Ledger v8.59</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
