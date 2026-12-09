@@ -3579,18 +3579,7 @@ async function sbAuth(path, body) {
   return data;
 }
 
-function bindAuth() {
-  const login = document.querySelector('[data-auth="login"]');
-  const signup = document.querySelector('[data-auth="signup"]');
-  if (login && !login.dataset.bound) {
-    login.dataset.bound = '1';
-    login.addEventListener('click', () => logInAccount());
-  }
-  if (signup && !signup.dataset.bound) {
-    signup.dataset.bound = '1';
-    signup.addEventListener('click', () => signUpAccount());
-  }
-}
+function bindAuth() {}
 
 function authNote(message) {
   const el = document.getElementById('authNote');
@@ -3609,24 +3598,28 @@ async function signUpAccount() {
     });
     return;
   }
-  authNote('Signing up...');
+  authNote('Creating account...');
   try {
     const data = await sbAuth('/auth/v1/signup?redirect_to=' + encodeURIComponent('https://mainiak72.github.io/film-ledger/confirm.html'), { email, password });
     rememberLogin(email, password);
     if (data.access_token) {
       saveSession(data);
       await ensureHiddenName();
-      authNote('New email. Account created. You are in.');
+      authNote('Account created. You are in. No email needed.');
       renderProfile();
     } else if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-      authNote('That email is already signed up. Press Log in.');
+      authNote('That email already has an account. Press Log in. No new email was sent.');
     } else if (data.user) {
-      authNote('New email. Account created. Check your email to confirm, then press Log in.');
+      authNote('Account created. A confirmation email was sent to ' + email + '. Open it, then press Log in. Do not press Create account again.');
     } else {
       authNote('Could not create the account. Try again.');
     }
   } catch (err) {
-    const msg = /already|registered/i.test(err.message) ? 'That email is already signed up. Press Log in.' : err.message;
+    const msg = /rate/i.test(err.message)
+      ? 'Too many emails were sent. Wait about an hour. If you already created the account, just press Log in.'
+      : /already|registered/i.test(err.message)
+      ? 'That email already has an account. Press Log in.'
+      : err.message;
     authNote(msg);
   }
 }
@@ -3639,7 +3632,7 @@ async function recoverAccount() {
   try {
     if (email) {
       await sbAuth('/auth/v1/recover?redirect_to=' + encodeURIComponent('https://mainiak72.github.io/film-ledger/confirm.html'), { email });
-      authNote('Recovery email sent. Use the link to set a new password.');
+      authNote('Password reset email sent to ' + email + '. Open it to set a new password. This is the only email Log in will not send.');
     } else {
       await sbAuth('/auth/v1/otp', { phone });
       authNote('Recovery code sent to that phone. Phone login has to be on in Supabase.');
@@ -3681,7 +3674,11 @@ async function logInAccount() {
     if (nameEl && localStorage.getItem('ledgerName')) nameEl.value = localStorage.getItem('ledgerName');
     if (phoneEl && localStorage.getItem('ledgerPhone')) phoneEl.value = localStorage.getItem('ledgerPhone');
   } catch (err) {
-    const msg = /not confirmed/i.test(err.message) ? 'Confirm the email first, then log in.' : (err.message || 'Login failed');
+    const msg = /not confirmed/i.test(err.message)
+      ? 'This email is not confirmed yet. Use the email already sent, then log in. Log in does not send another email.'
+      : /invalid/i.test(err.message)
+      ? 'Wrong email or password. Log in does not send an email.'
+      : (err.message || 'Login failed');
     authNote(msg);
     const btn = document.querySelector('[data-auth="login"]');
     if (btn) btn.textContent = 'Log in';
@@ -4091,15 +4088,15 @@ function profileBox() {
   if (!session?.user) {
     return `
       <div class="backup-box">
-        <div class="stat-label" style="margin-bottom:6px;">Profile</div>
-        <p class="backup-note">Log in to keep your list. Or explore on this device only.</p>
+        <div class="stat-label" style="margin-bottom:6px;">Account</div>
+        <p class="backup-note">Create account makes a new one and sends one confirmation email. Log in is for an account you already have. It does not send an email.</p>
         <input id="acctEmail" type="email" placeholder="Email" value="${escapeHtml(login.email || '')}" autocomplete="username" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
         <div style="display:flex; gap:6px; margin-bottom:10px;">
           <input id="acctPassword" type="${passwordShown ? 'text' : 'password'}" placeholder="Password" value="${escapeHtml(login.password || '')}" autocomplete="current-password" data-shown="${passwordShown ? '1' : '0'}" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
           <button type="button" onclick="event.stopPropagation(); toggleSecret('acctPassword', this)">${passwordShown ? 'Hide' : 'Show'}</button>
         </div>
         <div class="backup-actions">
-          <button type="button" data-auth="signup" onclick="signUpAccount()">Sign up</button>
+          <button type="button" data-auth="signup" onclick="signUpAccount()">Create account</button>
           <button type="button" data-auth="login" onclick="logInAccount()">Log in</button>
           <button type="button" onclick="recoverAccount()">Forgot password</button>
           <button type="button" onclick="startExplore()">Explore</button>
@@ -4217,7 +4214,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.78</p>
+    <p class="backup-note app-foot">Film Ledger v8.79</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
