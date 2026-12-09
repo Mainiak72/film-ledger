@@ -4017,8 +4017,8 @@ function profileBox() {
         <p class="backup-note">Log in to keep your list. Or explore on this device only.</p>
         <input id="acctEmail" type="email" placeholder="Email" value="${escapeHtml(login.email || '')}" autocomplete="username" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
         <div style="display:flex; gap:6px; margin-bottom:10px;">
-          <input id="acctPassword" type="text" placeholder="Password" value="${escapeHtml(login.password || '')}" autocomplete="current-password" data-shown="0" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; -webkit-text-security:disc;">
-          <button type="button" onclick="toggleSecret('acctPassword', this)">Show</button>
+          <input id="acctPassword" type="${passwordShown ? 'text' : 'password'}" placeholder="Password" value="${escapeHtml(login.password || '')}" autocomplete="current-password" data-shown="${passwordShown ? '1' : '0'}" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
+          <button type="button" onclick="event.stopPropagation(); toggleSecret('acctPassword', this)">${passwordShown ? 'Hide' : 'Show'}</button>
         </div>
         <div class="backup-actions">
           <button type="button" data-auth="signup" onclick="signUpAccount()">Sign up</button>
@@ -4043,8 +4043,8 @@ function profileBox() {
       <input id="profilePhone" type="tel" placeholder="Phone" value="${escapeHtml(localStorage.getItem('ledgerPhone') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <input id="savedEmail" type="email" value="${escapeHtml(login.email || session.user.email || '')}" readonly style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <div style="display:flex; gap:6px; margin-bottom:10px;">
-        <input id="savedPassword" type="text" value="${escapeHtml(login.password || '')}" readonly data-shown="0" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; -webkit-text-security:disc;">
-        <button type="button" onclick="toggleSecret('savedPassword', this)">Show</button>
+        <input id="savedPassword" type="${passwordShown ? 'text' : 'password'}" value="${escapeHtml(login.password || '')}" readonly data-shown="${passwordShown ? '1' : '0'}" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
+        <button type="button" onclick="event.stopPropagation(); toggleSecret('savedPassword', this)">${passwordShown ? 'Hide' : 'Show'}</button>
       </div>
       <div class="backup-actions">
         <button type="button" onclick="saveProfile()">Save</button>
@@ -4061,15 +4061,16 @@ function profileBox() {
     </div>`;
 }
 
+let passwordShown = false;
+
 function toggleSecret(id, btn) {
+  passwordShown = !passwordShown;
   const input = document.getElementById(id);
-  if (!input) return;
-  const show = input.getAttribute('data-shown') !== '1';
-  input.setAttribute('data-shown', show ? '1' : '0');
-  input.type = 'text';
-  input.style.webkitTextSecurity = show ? 'none' : 'disc';
-  input.style.textSecurity = show ? 'none' : 'disc';
-  btn.textContent = show ? 'Hide' : 'Show';
+  if (input) {
+    input.type = passwordShown ? 'text' : 'password';
+    input.setAttribute('data-shown', passwordShown ? '1' : '0');
+  }
+  if (btn) btn.textContent = passwordShown ? 'Hide' : 'Show';
 }
 
 function renderSettings() {
@@ -4138,7 +4139,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.60</p>
+    <p class="backup-note app-foot">Film Ledger v8.61</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
