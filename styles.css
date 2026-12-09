@@ -1346,9 +1346,26 @@ body.device-ipad.landscape.font-large .list-container.large {
 .top10-pedestal .poster,
 .top10-pedestal .poster-placeholder {
   width: 100%;
-  max-height: 62vh;
-  object-fit: contain;
+  height: 46vw;
+  max-height: 260px;
+  object-fit: cover;
   background: #111;
+}
+
+body.device-iphone.landscape .top10-pedestal .poster,
+body.landscape:not(.device-ipad) .top10-pedestal .poster {
+  height: 36vw;
+  max-height: 220px;
+}
+
+body.device-ipad .top10-pedestal .poster {
+  height: 34vw;
+  max-height: 380px;
+}
+
+body.device-ipad.landscape .top10-pedestal .poster {
+  height: 28vw;
+  max-height: 420px;
 }
 
 .top10-rest {

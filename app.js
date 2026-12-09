@@ -1488,12 +1488,22 @@ function renderTop10() {
     if (rest.length) {
       html += `<div class="list-container large top10-rest" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2, rankArrows(m.id, i + 1, allTime.length, 'top'))).join('') + '</div>';
     }
+    setTimeout(() => fillBanner(first), 0);
   } else if (view === 'bullet') {
     html += allTime.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
   } else {
     html += `<div class="list-container medium">` + allTime.map((m, i) => renderItem(m, 'medium', i + 1, rankArrows(m.id, i, allTime.length, 'top'))).join('') + '</div>';
   }
   el.innerHTML = html;
+}
+
+async function fillBanner(m) {
+  if (!m?.tmdbId) return;
+  const endpoint = m.mediaType === 'tv' ? 'tv' : 'movie';
+  const data = await tmdbFetch(`${endpoint}/${m.tmdbId}&language=en-US`).then(r => r.json()).catch(() => ({}));
+  const path = data.backdrop_path || m.poster;
+  const img = document.querySelector('.top10-pedestal .poster');
+  if (img && path) img.src = `https://image.tmdb.org/t/p/w780${path}`;
 }
 
 function moveTop10(id, direction) {
@@ -1559,6 +1569,7 @@ function renderWorst10() {
     const rest = sorted.slice(1);
     html += `<div class="top10-pedestal">${renderItem(first, 'large', 1, rankArrows(first.id, 0, sorted.length, 'worst'))}</div>`;
     if (rest.length) html += `<div class="list-container large top10-rest" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2, rankArrows(m.id, i + 1, sorted.length, 'worst'))).join('') + '</div>';
+    setTimeout(() => fillBanner(first), 0);
   }
   else if (view === 'bullet') html += sorted.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
   else html += sorted.map((m, i) => renderItem(m, 'medium', i + 1)).join('');
@@ -4139,7 +4150,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.61</p>
+    <p class="backup-note app-foot">Film Ledger v8.62</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
