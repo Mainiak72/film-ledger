@@ -1376,16 +1376,19 @@ body.device-ipad .top10-pedestal .poster {
   object-fit: cover;
 }
 
-.top10-pedestal .first-actions {
+.top10-pedestal .poster-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 8px;
 }
-.top10-pedestal .first-actions button {
-  flex: 1;
+.top10-pedestal .poster-actions button {
+  flex: 1 1 auto;
 }
 .top10-pedestal .first-extra {
-  margin-top: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #2e2820;
   text-align: left;
 }
 
