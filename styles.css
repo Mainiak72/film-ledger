@@ -1376,6 +1376,24 @@ body.device-ipad .top10-pedestal .poster {
   object-fit: cover;
 }
 
+.top10-pedestal .poster-title {
+  font-size: 1.05rem;
+  margin-top: 8px;
+}
+.top10-pedestal .poster-meta {
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+.top10-pedestal .poster-desc {
+  font-size: 0.78rem;
+  line-height: 1.4;
+  margin-top: 6px;
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .top10-rest {
   display: grid !important;
   justify-content: center;
