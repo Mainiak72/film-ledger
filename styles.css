@@ -1369,6 +1369,16 @@ body.device-ipad .top10-pedestal .poster {
   object-fit: cover;
 }
 
+.banner-toggle {
+  margin: 8px 0 0;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+}
+
 .top10-pedestal .poster-actions {
   display: flex;
   flex-wrap: wrap;

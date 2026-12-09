@@ -314,7 +314,7 @@ function renderItem(m, view, rank, moves) {
     const isFirst = rank === 1;
     const firstFacts = [year, m.genre, m.country || m.origin || '', m.runtime ? m.runtime + ' min' : '', rating].filter(Boolean).join(' · ');
     const firstDesc = (m.overview || m.notes || '').slice(0, 280);
-    return `<div class="poster-card ${isFirst ? 'first-place' : ''}">
+    return `<div class="poster-card ${isFirst ? 'first-place' : ''} ${isFirst && bannerMode(m.id) === 'poster' ? 'no-banner' : ''}">
       ${isFirst ? '<div class="laurel"></div>' : ''}
       <div onclick="showDetails('${m.id}')" style="cursor:pointer; position:relative;">
         ${rank ? `<div class="poster-rank ${isFirst ? 'gold' : ''}">${rank}</div>` : ''}
@@ -326,6 +326,7 @@ function renderItem(m, view, rank, moves) {
           ? (firstDesc ? `<div class="poster-desc">${escapeHtml(firstDesc)}${firstDesc.length >= 280 ? '…' : ''}</div>` : '')
           : (shortDesc ? `<div class="poster-desc">${escapeHtml(shortDesc)}${shortDesc.length >= 80 ? '…' : ''}</div>` : '')}
       </div>
+      ${isFirst ? `<button type="button" class="banner-toggle" onclick="event.stopPropagation(); toggleBanner('${m.id}')">${bannerMode(m.id) === 'poster' ? 'Wide' : 'Poster'}</button>` : ''}
       <div class="poster-actions" onclick="event.stopPropagation()">${libraryButtons(m, rank, moves)}</div>
       ${isFirst ? `<div class="first-extra" data-id="${m.id}"></div>` : ''}
     </div>`;
@@ -1523,9 +1524,29 @@ async function fillFirstInfo(m) {
     <div class="poster-meta">${names.length ? 'Where to watch · ' + escapeHtml(names.slice(0, 8).join(', ')) : 'No US places listed.'}</div>`;
 }
 
+function bannerMode(id) {
+  try { return JSON.parse(localStorage.getItem('bannerMode') || '{}')[id] || 'wide'; }
+  catch { return 'wide'; }
+}
+
+function toggleBanner(id) {
+  const map = JSON.parse(localStorage.getItem('bannerMode') || '{}');
+  map[id] = map[id] === 'poster' ? 'wide' : 'poster';
+  localStorage.setItem('bannerMode', JSON.stringify(map));
+  render();
+}
+
 async function fillBanner(m) {
+  const card = document.querySelector('.top10-pedestal .poster-card');
   const img = document.querySelector('.top10-pedestal .poster');
-  if (!img || !m?.tmdbId) return;
+  if (!card || !img) return;
+  if (bannerMode(m.id) === 'poster') {
+    card.classList.add('no-banner');
+    if (m.poster) img.src = `https://image.tmdb.org/t/p/w342${m.poster}`;
+    return;
+  }
+  card.classList.remove('no-banner');
+  if (!m?.tmdbId) return;
   const endpoint = m.mediaType === 'tv' ? 'tv' : 'movie';
   const data = await tmdbFetch(`${endpoint}/${m.tmdbId}&language=en-US`).then(r => r.json()).catch(() => ({}));
   const path = data.backdrop_path || m.poster;
@@ -4170,7 +4191,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.70</p>
+    <p class="backup-note app-foot">Film Ledger v8.71</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
