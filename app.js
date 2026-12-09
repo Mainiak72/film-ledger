@@ -3763,10 +3763,9 @@ async function loadProfile() {
   if (foundPhone) localStorage.setItem('ledgerPhone', foundPhone);
   const name = document.getElementById('profileName');
   const phone = document.getElementById('profilePhone');
-  if (name) name.value = localStorage.getItem('ledgerHidden') === '1' ? '' : (localStorage.getItem('ledgerName') || '');
-  if (phone) phone.value = row.phone || localStorage.getItem('ledgerPhone') || '';
+  if (name && document.activeElement !== name) name.value = localStorage.getItem('ledgerHidden') === '1' ? '' : (localStorage.getItem('ledgerName') || '');
+  if (phone && document.activeElement !== phone) phone.value = row.phone || localStorage.getItem('ledgerPhone') || '';
   applyDisplayName();
-  renderSettings();
 }
 
 async function saveNameToAccount(username, phone) {
@@ -3819,8 +3818,8 @@ async function saveProfile() {
     showToast(msg.includes('duplicate') ? 'That username is taken' : (err.message || 'Could not save profile'));
     return;
   }
-  showToast(username ? 'Profile saved' : 'Phone saved');
-  renderSettings();
+  showToast(username ? 'Username saved' : 'Profile saved');
+  applyDisplayName();
 }
 
 function avatarSrc() {
@@ -4113,9 +4112,10 @@ function profileBox() {
         </button>
         <button type="button" onclick="openAvatarPicker()" style="margin-top:8px;">Edit</button>
       </div>
-      <input id="profileName" type="text" placeholder="Username" value="${localStorage.getItem('ledgerHidden') === '1' ? '' : escapeHtml(localStorage.getItem('ledgerName') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
-      <input id="profileBio" type="text" placeholder="Bio" value="${escapeHtml(localStorage.getItem('ledgerBio') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
-      <input id="profilePhone" type="tel" placeholder="Phone" value="${escapeHtml(localStorage.getItem('ledgerPhone') || '')}" onblur="saveProfile()" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <input id="profileName" type="text" placeholder="Username" value="${localStorage.getItem('ledgerHidden') === '1' ? '' : escapeHtml(localStorage.getItem('ledgerName') || '')}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <input id="profileBio" type="text" placeholder="Bio" value="${escapeHtml(localStorage.getItem('ledgerBio') || '')}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <input id="profilePhone" type="tel" placeholder="Phone" value="${escapeHtml(localStorage.getItem('ledgerPhone') || '')}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
+      <button type="button" onclick="saveProfile()">Save profile</button>
       <input id="savedEmail" type="email" value="${escapeHtml(login.email || session.user.email || '')}" readonly style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin-bottom:8px;">
       <div style="display:flex; gap:6px; margin-bottom:10px;">
         <input id="savedPassword" type="${passwordShown ? 'text' : 'password'}" value="${escapeHtml(login.password || '')}" readonly data-shown="${passwordShown ? '1' : '0'}" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
@@ -4159,7 +4159,7 @@ function renderSettings() {
       <p class="backup-note">Fires while the app is open. Closed-app reminders wait for the real app.</p>
       <button type="button" class="tab-toggle${randomRemindOn() ? ' on' : ''}" onclick="toggleRandomRemind()">${randomRemindOn() ? 'Daily reminder on' : 'Daily reminder off'}</button>
       <label class="meta" style="display:block; margin:10px 0;">Default time
-        <input type="time" value="${reminderTime()}" onchange="setReminderTime(this.value); renderSettings();" style="margin-left:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:6px; border-radius:8px;">
+        <input type="time" value="${reminderTime()}" onchange="setReminderTime(this.value)" style="margin-left:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:6px; border-radius:8px;">
       </label>
       ${getReminders().length ? getReminders().map(r => `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #2a2a2a;"><span>${escapeHtml(r.title)} · ${new Date(r.at).toLocaleString()}</span><button type="button" onclick="removeReminder('${r.id}')">Remove</button></div>`).join('') : '<p class="backup-note">No movie reminders yet. Open a movie and tap Remind me.</p>'}
     </div>
@@ -4214,7 +4214,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.80</p>
+    <p class="backup-note app-foot">Film Ledger v8.81</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
