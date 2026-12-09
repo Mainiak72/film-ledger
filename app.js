@@ -3737,30 +3737,51 @@ function pickPhoto() {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = 'image/*';
-  input.onchange = () => {
+  input.style.cssText = 'position:fixed; left:-9999px; top:0;';
+  document.body.appendChild(input);
+  input.onchange = async () => {
     const file = input.files && input.files[0];
+    input.remove();
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const c = document.createElement('canvas');
-        const max = 1200;
-        const scale = Math.min(1, max / Math.max(img.width, img.height));
-        c.width = Math.round(img.width * scale);
-        c.height = Math.round(img.height * scale);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        const src = c.toDataURL('image/jpeg', 0.9);
-        localStorage.setItem('ledgerAvatarRaw', src);
-        openAvatarFit(src);
-      };
-      img.onerror = () => showToast('Could not open that photo');
-      img.src = reader.result;
-    };
-    reader.onerror = () => showToast('Could not read that photo');
-    reader.readAsDataURL(file);
+    try {
+      const src = await photoToData(file);
+      localStorage.setItem('ledgerAvatarRaw', src);
+      openAvatarFit(src);
+    } catch (e) {
+      showToast('Could not open that photo');
+    }
   };
   input.click();
+}
+
+async function photoToData(file) {
+  let bitmap = null;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  } catch (e) {
+    bitmap = null;
+  }
+  const img = bitmap || await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = reject;
+      el.src = reader.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+  const nw = img.width || img.naturalWidth;
+  const nh = img.height || img.naturalHeight;
+  const max = 800;
+  const scale = Math.min(1, max / Math.max(nw, nh));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(nw * scale));
+  c.height = Math.max(1, Math.round(nh * scale));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  if (bitmap && bitmap.close) bitmap.close();
+  return c.toDataURL('image/jpeg', 0.82);
 }
 
 function setAvatar(event) {
@@ -3811,12 +3832,12 @@ function openAvatarFit(src) {
   modal.className = 'sheet';
   modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; display:flex; align-items:center; justify-content:center; padding:20px;';
   modal.innerHTML = `
-    <div style="background:var(--card); border:1px solid #2e2820; border-radius:12px; max-width:320px; width:100%; padding:14px;">
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:12px; max-width:340px; width:100%; padding:14px;">
       <div class="stat-label" style="margin-bottom:8px;">Fit picture</div>
-      <div id="fitBox" style="width:200px; height:200px; margin:0 auto 10px; border-radius:50%; overflow:hidden; border:1px solid var(--border); position:relative; touch-action:none;">
-        <img id="fitImg" src="${src}" alt="" style="position:absolute; left:0; top:0; width:200px; transform-origin:0 0; cursor:grab;">
+      <div id="fitBox" style="width:240px; height:240px; margin:0 auto 10px; border-radius:50%; overflow:hidden; border:1px solid var(--border); position:relative; touch-action:none; background:#111;">
+        <img id="fitImg" src="${src}" alt="" style="position:absolute; left:0; top:0; transform-origin:0 0; cursor:grab; max-width:none;">
       </div>
-      <input id="fitScale" type="range" min="100" max="300" value="140" style="width:100%; margin-bottom:10px;">
+      <input id="fitScale" type="range" min="100" max="400" value="100" style="width:100%; margin-bottom:10px;">
       <div class="backup-actions">
         <button type="button" onclick="saveAvatarFit()">Use this</button>
         <button type="button" onclick="this.closest('.sheet').remove()">Cancel</button>
@@ -3826,24 +3847,46 @@ function openAvatarFit(src) {
   const img = document.getElementById('fitImg');
   const box = document.getElementById('fitBox');
   const scale = document.getElementById('fitScale');
-  let x = 0, y = 0, s = 1.4, drag = null;
+  const BOX = 240;
+  let x = 0, y = 0, s = 1, drag = null, base = { w: BOX, h: BOX };
   const place = () => { img.style.transform = `translate(${x}px, ${y}px) scale(${s})`; };
-  const setScale = () => { s = Number(scale.value) / 100; place(); };
+  const fitCover = () => {
+    const nw = img.naturalWidth || BOX;
+    const nh = img.naturalHeight || BOX;
+    const cover = Math.max(BOX / nw, BOX / nh);
+    base = { w: nw * cover, h: nh * cover };
+    img.style.width = base.w + 'px';
+    img.style.height = base.h + 'px';
+    x = (BOX - base.w) / 2;
+    y = (BOX - base.h) / 2;
+    s = 1;
+    scale.value = 100;
+    place();
+  };
+  const setScale = () => {
+    const next = Number(scale.value) / 100;
+    const cx = BOX / 2, cy = BOX / 2;
+    x = cx - (cx - x) * (next / s);
+    y = cy - (cy - y) * (next / s);
+    s = next;
+    place();
+  };
   scale.oninput = setScale;
   const start = (cx, cy) => { drag = { cx, cy, x, y }; };
   const move = (cx, cy) => { if (!drag) return; x = drag.x + (cx - drag.cx); y = drag.y + (cy - drag.cy); place(); };
-  box.onpointerdown = e => { start(e.clientX, e.clientY); box.setPointerCapture(e.pointerId); };
+  box.onpointerdown = e => { e.preventDefault(); start(e.clientX, e.clientY); box.setPointerCapture(e.pointerId); };
   box.onpointermove = e => move(e.clientX, e.clientY);
   box.onpointerup = () => { drag = null; };
-  setScale();
-  window._avatarFit = { img, box, get: () => ({ x, y, s, src }) };
+  img.onload = fitCover;
+  if (img.complete && img.naturalWidth) fitCover();
+  window._avatarFit = { img, box, get: () => ({ x, y, s, src, base, box: BOX }) };
 }
 
 function saveAvatarFit() {
   const fit = window._avatarFit;
   if (!fit) { showToast('Nothing to save'); return; }
   const { img, get } = fit;
-  const { x, y, s, src } = get();
+  const { x, y, s, src, base, box } = get();
   const size = 256;
   const c = document.createElement('canvas');
   c.width = size;
@@ -3853,10 +3896,17 @@ function saveAvatarFit() {
   ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
   ctx.clip();
   const draw = () => {
-    ctx.drawImage(img, x * (size / 200), y * (size / 200), img.width * s * (size / 200), img.height * s * (size / 200));
-    const data = c.toDataURL('image/jpeg', 0.9);
-    localStorage.setItem('ledgerAvatar', data);
-    if (src) localStorage.setItem('ledgerAvatarRaw', src);
+    const dw = base.w * s * (size / box);
+    const dh = base.h * s * (size / box);
+    ctx.drawImage(img, x * (size / box), y * (size / box), dw, dh);
+    const data = c.toDataURL('image/jpeg', 0.85);
+    try {
+      localStorage.setItem('ledgerAvatar', data);
+      if (src) localStorage.setItem('ledgerAvatarRaw', src);
+    } catch (e) {
+      showToast('Photo is too big to save');
+      return;
+    }
     document.querySelectorAll('.sheet').forEach(el => el.remove());
     renderSettings();
     saveProfile();
@@ -4000,7 +4050,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.53</p>
+    <p class="backup-note app-foot">Film Ledger v8.54</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
