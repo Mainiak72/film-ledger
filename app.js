@@ -157,12 +157,19 @@ function libraryButtons(m, rank, moves) {
     const drop = watchedFilters.folder ? `<button onclick="removeFromThisFolder('${m.id}', ${escapeHtml(JSON.stringify(watchedFilters.folder))})">Remove</button>` : '';
     return `<button onclick="showDetails('${m.id}')">Details</button>${rate}${fav}<button onclick="assignFolder('${m.id}')">Folder</button>${drop}${movesRow}`;
   }
+  if (m.status === 'watchlist') {
+    return `<button onclick="showDetails('${m.id}')">Details</button>`
+      + `<button onclick="assignFolder('${m.id}')">Folder</button>`
+      + `<button onclick="setStatus('${m.id}', 'watching')">Now</button>`
+      + `<button onclick="setStatus('${m.id}', 'next')">Next</button>`
+      + rate
+      + `<button onclick="deleteMovie('${m.id}')" class="del">Del</button>`
+      + (watchlistFilters.folder ? `<button onclick="removeFromThisFolder('${m.id}', ${escapeHtml(JSON.stringify(watchlistFilters.folder))})">Remove</button>` : '');
+  }
   return `<button onclick="showDetails('${m.id}')">Details</button>`
     + (m.status !== 'watchlist' ? `<button onclick="setStatus('${m.id}', 'watchlist')">Watchlist</button>` : '')
     + (m.status !== 'next' ? `<button onclick="setStatus('${m.id}', 'next')">Next</button>` : '')
     + (m.status !== 'watching' ? `<button onclick="setStatus('${m.id}', 'watching')">Now</button>` : '')
-    + (m.status === 'watchlist' ? `<button onclick="assignFolder('${m.id}')">Folder</button>` : '')
-    + (m.status === 'watchlist' && watchlistFilters.folder ? `<button onclick="removeFromThisFolder('${m.id}', ${escapeHtml(JSON.stringify(watchlistFilters.folder))})">Remove</button>` : '')
     + rate + movesRow;
 }
 function viewToggle(tabId) {
@@ -3984,7 +3991,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.41</p>
+    <p class="backup-note app-foot">Film Ledger v8.42</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
