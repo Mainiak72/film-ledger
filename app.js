@@ -3309,21 +3309,19 @@ function appFont() {
 }
 
 function setAppFont(name) {
-  const box = document.querySelector('.container');
-  const top = box ? box.scrollTop : 0;
+  const top = window.scrollY || 0;
   localStorage.setItem('appFont', name);
   applyFont();
   document.querySelectorAll('[data-font-pick]').forEach(b => b.classList.toggle('on', b.dataset.fontPick === name));
-  if (box) box.scrollTop = top;
+  window.scrollTo(0, top);
 }
 
 function setFontPreset(size) {
-  const box = document.querySelector('.container');
-  const top = box ? box.scrollTop : 0;
+  const top = window.scrollY || 0;
   localStorage.setItem('fontPreset', size);
   applyFontPreset();
   document.querySelectorAll('[data-size-pick]').forEach(b => b.classList.toggle('on', b.dataset.sizePick === size));
-  if (box) box.scrollTop = top;
+  window.scrollTo(0, top);
 }
 
 async function importFont(event) {
@@ -4179,7 +4177,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.67</p>
+    <p class="backup-note app-foot">Film Ledger v8.68</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -4882,6 +4880,7 @@ async function openAlly(id) {
         <button type="button" class="sub-tab" onclick="allyList('now', this)">Now</button>
         <button type="button" class="sub-tab" onclick="allyList('next', this)">Next</button>
         <button type="button" class="sub-tab" onclick="allyList('watched', this)">Watched</button>
+        <button type="button" class="sub-tab" onclick="allyList('rankings', this)">Rankings</button>
         <button type="button" class="sub-tab" onclick="allyList('stats', this)">Stats</button>
       </div>
       <div style="display:flex; justify-content:flex-end; margin-top:6px;">${allyViewToggle()}</div>
@@ -4890,10 +4889,18 @@ async function openAlly(id) {
   allyList('watchlist');
 }
 
+function allyRating(m) {
+  const mine = movies.find(x => allySame(m, x));
+  const them = m.rating != null ? m.rating + '%' : '';
+  const me = mine?.rating != null ? `<span style="color:var(--accent);">${mine.rating}%</span>` : '';
+  if (window._allyCompare && (them || me)) return [them, me].filter(Boolean).join(' · ');
+  return them;
+}
+
 function allyCard(m, view) {
   const title = escapeHtml(m.title || '');
   const year = m.year || '';
-  const rating = m.rating != null ? m.rating + '%' : '';
+  const rating = allyRating(m);
   const poster = m.poster ? `<img src="https://image.tmdb.org/t/p/w342${m.poster}" alt="" class="poster">` : '<div class="poster poster-placeholder"></div>';
   if (view === 'bullet') {
     return `<div class="bullet-item"><span class="bullet-title">${title}</span><span class="meta">${year}${rating ? ' · ' + rating : ''}</span></div>`;
@@ -4922,7 +4929,7 @@ function allyList(status, btn) {
 
 function allyChip(kind, value) {
   if (kind === 'folder') window._allyFolder = window._allyFolder === value ? '' : value;
-  if (kind === 'sort') window._allySort = value;
+  if (kind === 'sort') window._allySort = window._allySort === value ? '' : value;
   if (kind === 'compare') window._allyCompare = !window._allyCompare;
   paintAlly();
 }
@@ -4932,6 +4939,17 @@ function paintAlly() {
   const lib = window._ally?.library || [];
   const status = window._allyTab || 'watchlist';
   if (!el) return;
+  if (status === 'rankings') {
+    const top = lib.filter(m => m.rating != null && m.status === 'watched')
+      .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (a.title || '').localeCompare(b.title || ''))
+      .slice(0, 10);
+    if (!top.length) { el.innerHTML = '<p class="backup-note">No rankings yet.</p>'; return; }
+    const view = allyView();
+    const wrap = view === 'large' ? 'list-container large' : view === 'medium' ? 'list-container medium' : '';
+    const html = top.map(m => allyCard(m, view)).join('');
+    el.innerHTML = wrap ? `<div class="${wrap}">${html}</div>` : html;
+    return;
+  }
   if (status === 'stats') {
     const mine = movies;
     const both = lib.filter(m => mine.some(x => allySame(m, x)));
@@ -4969,14 +4987,16 @@ function paintAlly() {
   else if (sort === 'worst') rows.sort((a, b) => (a.rating || 0) - (b.rating || 0));
   else if (sort === 'title') rows.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
   else rows.sort((a, b) => (b.ratedAt || b.addedAt || 0) - (a.ratedAt || a.addedAt || 0));
+  const ratedTab = status === 'watched';
+  const showFolders = status === 'watchlist';
   const chips = `
-    <div class="sub-row" style="flex-wrap:wrap; margin-bottom:6px;">
+    <div class="sub-row" style="flex-wrap:wrap; margin-bottom:6px; align-items:center;">
       <button type="button" class="decade-chip${sort==='recent'?' on':''}" onclick="allyChip('sort','recent')">Recent</button>
-      <button type="button" class="decade-chip${sort==='best'?' on':''}" onclick="allyChip('sort','best')">Highest</button>
-      <button type="button" class="decade-chip${sort==='worst'?' on':''}" onclick="allyChip('sort','worst')">Worst</button>
+      ${ratedTab ? `<button type="button" class="decade-chip${sort==='best'?' on':''}" onclick="allyChip('sort','best')">Highest</button>
+      <button type="button" class="decade-chip${sort==='worst'?' on':''}" onclick="allyChip('sort','worst')">Worst</button>` : ''}
       <button type="button" class="decade-chip${sort==='title'?' on':''}" onclick="allyChip('sort','title')">Title</button>
       <button type="button" class="decade-chip${window._allyCompare?' on':''}" onclick="allyChip('compare')">Compare</button>
-      ${folders.map(f => `<button type="button" class="decade-chip${window._allyFolder===f?' on':''}" onclick="allyChip('folder', ${escapeHtml(JSON.stringify(f))})">${escapeHtml(f)}</button>`).join('')}
+      ${showFolders ? `<span class="chip-bar">|</span>${folders.map(f => `<button type="button" class="decade-chip${window._allyFolder===f?' on':''}" onclick="allyChip('folder', ${escapeHtml(JSON.stringify(f))})">${escapeHtml(f)}</button>`).join('')}` : ''}
     </div>`;
   if (!rows.length) { el.innerHTML = chips + '<p class="backup-note">Nothing here.</p>'; return; }
   const view = allyView();
@@ -5218,16 +5238,15 @@ function confirmAdd(key, fn) {
     const added = movies[movies.length - 1];
     justAdded = { key, tmdbId: added.tmdbId, mediaType: added.mediaType, at: Date.now() };
     paintAdded(added.tmdbId, added.mediaType);
+    paintAllAdded();
   }
 }
 
 function paintAdded(tmdbId, mediaType) {
   const id = String(tmdbId);
-  document.querySelectorAll('.poster-card, .card').forEach(card => {
-    const btn = card.querySelector('.add-btn, .added-btn, [data-add], [data-id]');
-    const btnId = btn?.dataset?.id || btn?.dataset?.add;
-    const direct = card.querySelector(`[data-id="${id}"]`);
-    if (!direct && btnId !== id) return;
+  document.querySelectorAll('.poster-card, .card, .bullet-item').forEach(card => {
+    const hit = card.querySelector(`[data-id="${id}"]`);
+    if (!hit) return;
     card.classList.add('added-halo');
     const b = card.querySelector('.add-btn, .added-btn');
     if (b) {
@@ -5235,6 +5254,20 @@ function paintAdded(tmdbId, mediaType) {
       b.disabled = true;
       b.className = 'added-btn';
     }
+  });
+}
+
+function paintAllAdded() {
+  document.querySelectorAll('.add-btn[data-id]').forEach(btn => {
+    const id = btn.dataset.id;
+    const type = btn.dataset.type || 'movie';
+    const existing = movies.find(x => String(x.tmdbId) === String(id) && (x.mediaType || 'movie') === type);
+    if (!existing) return;
+    const card = btn.closest('.poster-card, .card, .bullet-item');
+    if (card) card.classList.add('added-halo');
+    btn.textContent = 'Added';
+    btn.disabled = true;
+    btn.className = 'added-btn';
   });
 }
 

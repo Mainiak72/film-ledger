@@ -16,10 +16,9 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 html, body {
-  height: 100%;
-  overflow: hidden;
-  max-width: 100%;
+  min-height: 100%;
   overflow-x: hidden;
+  max-width: 100%;
 }
 
 body, button, input, select, textarea, .brand-title {
@@ -727,16 +726,8 @@ nav button.active {
   padding: 16px 18px 80px;
   max-width: 980px;
   margin: 0 auto;
-  flex: 1 1 auto;
-  min-height: 0;
   width: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
-  scroll-behavior: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #3a3328 transparent;
+  overflow: visible;
 }
 
 .container::-webkit-scrollbar { width: 8px; }
