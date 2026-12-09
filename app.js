@@ -179,7 +179,7 @@ function viewToggle(tabId) {
   const mode = getViewMode(tabId);
   return `<div class="view-toggle">
     <button class="${mode==='bullet'?'active':''}" onclick="setViewMode('${tabId}','bullet')" title="Bullet">•</button>
-    <button class="${mode==='medium'?'active':''}" onclick="setViewMode('${tabId}','medium')" title="List">☰</button>
+    <button class="${mode==='medium'?'active':''}" onclick="setViewMode('${tabId}','medium')" title="List"><span class="vt">☰</span></button>
     <button class="${mode==='large'?'active':''}" onclick="setViewMode('${tabId}','large')" title="Posters">▣</button>
   </div>`;
 }
@@ -4030,7 +4030,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.49</p>
+    <p class="backup-note app-foot">Film Ledger v8.50</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();

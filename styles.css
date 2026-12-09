@@ -916,6 +916,26 @@ nav button.active {
   padding: 0;
   border: none;
   border-radius: 0;
+  height: 40px;
+}
+
+.view-toggle button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  width: 44px;
+  height: 40px;
+  padding: 0;
+  margin: 0;
+  border-radius: 8px;
+  font-size: 1.25rem;
+  line-height: 1;
+  font-weight: 500;
+  flex: 0 0 auto;
+  vertical-align: middle;
 }
 
 .search-tools-sticky {
@@ -972,6 +992,7 @@ nav button.active {
   width: 44px;
   height: 40px;
   padding: 0;
+  margin: 0;
   border-radius: 8px;
   font-size: 1.25rem;
   line-height: 1;
@@ -979,7 +1000,11 @@ nav button.active {
   flex: 0 0 auto;
 }
 
-.view-toggle button.active {
+.view-toggle .vt {
+  display: block;
+  line-height: 1;
+  transform: translateY(-1px);
+}
   background: transparent;
   color: var(--accent);
   font-weight: 700;
