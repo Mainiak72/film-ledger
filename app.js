@@ -4214,7 +4214,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.79</p>
+    <p class="backup-note app-foot">Film Ledger v8.80</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -4879,7 +4879,7 @@ async function sendLegionChat(i, movie) {
   await fetch(SUPABASE_URL + '/rest/v1/legion_members', {
     method: 'POST',
     headers: { ...sbHeaders(true), Prefer: 'return=minimal' },
-    body: JSON.stringify({ legion_id: house.id, user_id: session.user.id, role: 'owner' })
+    body: JSON.stringify({ legion_id: house.id, user_id: session.user.id, role: 'member' })
   });
   const res = await fetch(SUPABASE_URL + '/rest/v1/legion_chat', {
     method: 'POST',
