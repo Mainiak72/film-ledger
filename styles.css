@@ -1363,9 +1363,17 @@ body.device-ipad .top10-pedestal .poster {
   max-height: 380px;
 }
 
-body.device-ipad.landscape .top10-pedestal .poster {
-  height: 28vw;
-  max-height: 420px;
+.top10-pedestal .poster-card.no-banner {
+  width: 200px;
+  max-width: 55vw;
+}
+
+.top10-pedestal .poster-card.no-banner .poster,
+.top10-pedestal .poster-card.no-banner .poster-placeholder {
+  width: 100%;
+  height: auto;
+  max-height: none;
+  object-fit: cover;
 }
 
 .top10-rest {

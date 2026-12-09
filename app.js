@@ -1498,12 +1498,18 @@ function renderTop10() {
 }
 
 async function fillBanner(m) {
-  if (!m?.tmdbId) return;
+  const card = document.querySelector('.top10-pedestal .poster-card');
+  const img = document.querySelector('.top10-pedestal .poster');
+  if (!card || !img) return;
+  if (!m?.tmdbId) { card.classList.add('no-banner'); return; }
   const endpoint = m.mediaType === 'tv' ? 'tv' : 'movie';
   const data = await tmdbFetch(`${endpoint}/${m.tmdbId}&language=en-US`).then(r => r.json()).catch(() => ({}));
-  const path = data.backdrop_path || m.poster;
-  const img = document.querySelector('.top10-pedestal .poster');
-  if (img && path) img.src = `https://image.tmdb.org/t/p/w780${path}`;
+  if (data.backdrop_path) {
+    img.src = `https://image.tmdb.org/t/p/w780${data.backdrop_path}`;
+    card.classList.remove('no-banner');
+  } else {
+    card.classList.add('no-banner');
+  }
 }
 
 function moveTop10(id, direction) {
@@ -4150,7 +4156,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.62</p>
+    <p class="backup-note app-foot">Film Ledger v8.63</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
