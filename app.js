@@ -4120,7 +4120,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.56</p>
+    <p class="backup-note app-foot">Film Ledger v8.57</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -4228,19 +4228,68 @@ function saveHouses(list) {
   if (accountReady) saveLibrary();
 }
 
-function paintHouse() {
+function legionMarks() {
+  const draw = (paint) => {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#141210';
+    ctx.beginPath(); ctx.arc(128, 128, 128, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.arc(128, 128, 112, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#d4af37';
+    ctx.strokeStyle = '#d4af37';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    paint(ctx);
+    return c.toDataURL('image/png');
+  };
+  return [
+    draw(ctx => { ctx.font = '700 72px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('SPQR', 128, 136); }),
+    draw(ctx => { ctx.beginPath(); ctx.moveTo(128, 40); ctx.lineTo(150, 110); ctx.lineTo(128, 96); ctx.lineTo(106, 110); ctx.closePath(); ctx.fill(); ctx.fillRect(120, 110, 16, 80); }),
+    draw(ctx => { ctx.beginPath(); ctx.arc(128, 120, 36, 0, Math.PI * 2); ctx.stroke(); ctx.fillRect(124, 150, 8, 40); ctx.fillRect(96, 188, 64, 8); }),
+    draw(ctx => { ctx.font = '700 90px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('X', 128, 136); }),
+    draw(ctx => { ctx.beginPath(); ctx.moveTo(70, 170); ctx.lineTo(128, 50); ctx.lineTo(186, 170); ctx.closePath(); ctx.stroke(); }),
+    draw(ctx => { ctx.fillRect(60, 70, 136, 16); ctx.fillRect(116, 70, 24, 120); })
+  ];
+}
+
+async function paintHouse() {
   const box = document.getElementById('communityBody');
   if (!box) return;
-  const list = houses();
-  const cards = list.map((h, i) => `
+  const session = await ensureSession();
+  const local = houses();
+  let joined = [];
+  if (session?.user?.id) {
+    const mine = await legionFetch('/rest/v1/legion_members?user_id=eq.' + session.user.id + '&select=legion_id,role');
+    const ids = (mine || []).map(r => r.legion_id).filter(Boolean);
+    if (ids.length) {
+      const rows = await legionFetch('/rest/v1/legions?id=in.(' + ids.join(',') + ')&select=id,name,public,bio,avatar,member_limit,owner_id');
+      joined = rows || [];
+    }
+  }
+  const byId = {};
+  local.forEach((h, i) => { if (h.id) byId[h.id] = i; });
+  joined.forEach(r => {
+    if (!byId[r.id] && byId[r.id] !== 0) {
+      local.push({ name: r.name, public: r.public, id: r.id, bio: r.bio || '', avatar: r.avatar || '', limit: r.member_limit || '', owner: r.owner_id });
+    }
+  });
+  saveHouses(local);
+  const cards = local.map((h, i) => `
     <div class="backup-box" style="margin-bottom:8px; cursor:pointer;" onclick="openLegion(${i})">
-      <div class="stat-label">${escapeHtml(h.name)}</div>
-      <p class="backup-note">${h.public ? 'Public' : 'Private'} · tap to open</p>
+      <div style="display:flex; gap:10px; align-items:center;">
+        ${h.avatar ? `<img src="${h.avatar}" alt="" style="width:48px; height:48px; border-radius:50%;">` : '<div style="width:48px; height:48px; border-radius:50%; background:#222;"></div>'}
+        <div>
+          <div class="stat-label">${escapeHtml(h.name)}</div>
+          <p class="backup-note">${h.public ? 'Public' : 'Private'} · tap to open</p>
+        </div>
+      </div>
     </div>`).join('');
-  const make = list.length >= 3 ? '' : `
+  const make = local.length >= 3 ? '' : `
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">New legion</div>
-      <p class="backup-note">${list.length} of 3. Invite allies, kick people, or open it to the public.</p>
+      <p class="backup-note">${local.length} of 3 you can lead.</p>
       <input id="houseNameNew" type="text" placeholder="Legion name" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
       <label class="backup-note"><input id="housePublic" type="checkbox"> Public</label>
       <button type="button" onclick="createHouse()">Create legion</button>
@@ -4383,13 +4432,32 @@ async function answerInvite(id, legionId, status) {
 async function paintPublic() {
   const box = document.getElementById('communityBody');
   if (!box) return;
-  const rows = await legionFetch('/rest/v1/legions?public=eq.true&select=id,name,owner_id&limit=30');
-  if (!rows?.length) { box.innerHTML = `<div class="backup-box"><p class="backup-note">No public legions yet.</p></div>`; return; }
-  box.innerHTML = rows.map(r => `
+  const rows = await legionFetch('/rest/v1/legions?public=eq.true&select=id,name,owner_id,bio,avatar,member_limit&limit=50');
+  if (!rows?.length) { box.innerHTML = `<div class="backup-box"><p class="backup-note">No public legions yet. A public legion shows on every account once the SQL has been run.</p></div>`; return; }
+  const counts = {};
+  for (const r of rows) {
+    const members = await legionFetch('/rest/v1/legion_members?legion_id=eq.' + r.id + '&select=user_id');
+    counts[r.id] = (members || []).length;
+  }
+  rows.sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0));
+  const session = await ensureSession();
+  const mine = houses().map(h => h.id);
+  box.innerHTML = rows.map(r => {
+    const full = r.member_limit && counts[r.id] >= r.member_limit;
+    const joined = mine.includes(r.id);
+    return `
     <div class="backup-box" style="margin-bottom:8px;">
-      <div class="stat-label">${escapeHtml(r.name)}</div>
-      <button type="button" onclick="joinPublic('${r.id}')">Join</button>
-    </div>`).join('');
+      <div style="display:flex; gap:10px; align-items:center;">
+        ${r.avatar ? `<img src="${r.avatar}" alt="" style="width:48px; height:48px; border-radius:50%;">` : '<div style="width:48px; height:48px; border-radius:50%; background:#222;"></div>'}
+        <div style="flex:1;">
+          <div class="stat-label">${escapeHtml(r.name)}</div>
+          <p class="backup-note">${counts[r.id] || 0} members${r.member_limit ? ' · limit ' + r.member_limit : ''}</p>
+          ${r.bio ? `<p class="backup-note">${escapeHtml(r.bio)}</p>` : ''}
+        </div>
+        ${joined ? '<span style="color:#16a34a;">Joined</span>' : (full ? '<span>Full</span>' : `<button type="button" onclick="joinPublic('${r.id}')">Join</button>`)}
+      </div>
+    </div>`;
+  }).join('');
 }
 
 async function joinPublic(id) {
@@ -4400,6 +4468,13 @@ async function joinPublic(id) {
     headers: { Prefer: 'return=minimal' },
     body: JSON.stringify({ legion_id: id, user_id: session.user.id, role: 'member' })
   });
+  const info = await legionFetch('/rest/v1/legions?id=eq.' + id + '&select=id,name,public,bio,avatar,member_limit');
+  const row = (info || [])[0];
+  const list = houses();
+  if (row && !list.some(h => h.id === row.id)) {
+    list.push({ name: row.name, public: row.public, id: row.id, bio: row.bio || '', avatar: row.avatar || '', limit: row.member_limit || '' });
+    saveHouses(list);
+  }
   showToast('Joined');
   paintPublic();
 }
@@ -4409,14 +4484,26 @@ function openLegion(i) {
   const h = list[i];
   const box = document.getElementById('communityBody');
   if (!h || !box) return;
+  const marks = legionMarks();
+  window._legionMarks = marks;
   box.innerHTML = `
     <div class="backup-box">
       <button type="button" onclick="paintHouse()">Back</button>
-      <div class="stat-label" style="margin:8px 0 4px;">${escapeHtml(h.name)}</div>
-      <p class="backup-note">${h.public ? 'Public' : 'Private'}</p>
+      <div style="display:flex; gap:12px; align-items:center; margin:10px 0;">
+        ${h.avatar ? `<img src="${h.avatar}" alt="" style="width:72px; height:72px; border-radius:50%;">` : '<div style="width:72px; height:72px; border-radius:50%; background:#222;"></div>'}
+        <div>
+          <div class="stat-label">${escapeHtml(h.name)}</div>
+          <p class="backup-note">${h.public ? 'Public' : 'Private'}${h.limit ? ' · limit ' + h.limit : ' · no limit'}</p>
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; margin-bottom:10px;">
+        ${marks.map((src, n) => `<button type="button" onclick="setLegionMark(${i}, ${n})" style="background:none; border:none; padding:0;"><img src="${src}" alt="" style="width:40px; height:40px; border-radius:50%;"></button>`).join('')}
+      </div>
       <input id="houseName${i}" type="text" value="${escapeHtml(h.name)}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
+      <textarea id="houseBio${i}" placeholder="Bio" style="width:100%; min-height:60px; background:var(--surface); color:#a89880; border:1px solid #2e2820; border-radius:10px; padding:8px;">${escapeHtml(h.bio || '')}</textarea>
+      <input id="houseLimit${i}" type="number" min="0" placeholder="Member limit, blank for none" value="${h.limit || ''}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
       <div class="backup-actions">
-        <button type="button" onclick="renameHouse(${i})">Rename</button>
+        <button type="button" onclick="saveLegionPage(${i})">Save</button>
         <button type="button" onclick="leaveHouse(${i})">Leave</button>
       </div>
       <div class="stat-label" style="margin:12px 0 6px;">Invite</div>
@@ -4428,12 +4515,39 @@ function openLegion(i) {
       <div id="memberBox"><p class="backup-note">Loading...</p></div>
     </div>`;
   if (h.id) showMembers(h.id);
-  else document.getElementById('memberBox').innerHTML = '<p class="backup-note">Just you. Consul.</p>';
+  else document.getElementById('memberBox').innerHTML = '<p class="backup-note">Consul · you</p>';
+}
+
+function setLegionMark(i, n) {
+  const list = houses();
+  if (!list[i]) return;
+  list[i].avatar = (window._legionMarks || [])[n] || '';
+  saveHouses(list);
+  openLegion(i);
+}
+
+async function saveLegionPage(i) {
+  const list = houses();
+  const h = list[i];
+  if (!h) return;
+  h.name = document.getElementById('houseName' + i)?.value.trim() || h.name;
+  h.bio = document.getElementById('houseBio' + i)?.value.trim() || '';
+  h.limit = document.getElementById('houseLimit' + i)?.value.trim() || '';
+  saveHouses(list);
+  if (h.id) {
+    await legionFetch('/rest/v1/legions?id=eq.' + h.id, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ name: h.name, bio: h.bio, avatar: h.avatar || null, member_limit: h.limit ? Number(h.limit) : null })
+    });
+  }
+  showToast('Legion saved');
+  openLegion(i);
 }
 
 function legionRank(role, index) {
   if (role === 'owner') return 'Consul';
-  return ['Praetor', 'Tribune', 'Centurion', 'Legionary'][Math.min(index, 3)];
+  return ['Praetor', 'Tribune', 'Centurion', 'Legionary', 'Freeman'][Math.min(index, 4)];
 }
 
 async function showMembers(legionId) {
@@ -4451,7 +4565,7 @@ async function showMembers(legionId) {
     const rank = r.role === 'owner' ? 'Consul' : legionRank('member', memberIndex++);
     return `
     <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0;">
-      <span><b>${rank}</b> · ${escapeHtml(names[r.user_id] || r.user_id.slice(0, 8))}</span>
+      <span><b>${rank}</b> ${escapeHtml(names[r.user_id] || r.user_id.slice(0, 8))}</span>
       ${r.role !== 'owner' ? `<button type="button" onclick="kickMember('${legionId}','${r.user_id}')">Kick</button>` : ''}
     </div>`;
   }).join('');
@@ -4574,6 +4688,22 @@ async function loadFriends() {
     </div>`).join('');
 }
 
+function allyView() {
+  return localStorage.getItem('allyView') || 'medium';
+}
+function setAllyView(mode) {
+  localStorage.setItem('allyView', mode);
+  allyList(window._allyTab || 'watchlist');
+}
+function allyViewToggle() {
+  const mode = allyView();
+  return `<div class="view-toggle">
+    <button class="${mode==='bullet'?'active':''}" onclick="setAllyView('bullet')" title="Bullet"><span class="vt vt-dot">•</span></button>
+    <button class="${mode==='medium'?'active':''}" onclick="setAllyView('medium')" title="List"><span class="vt vt-list">☰</span></button>
+    <button class="${mode==='large'?'active':''}" onclick="setAllyView('large')" title="Posters"><span class="vt vt-sq">▣</span></button>
+  </div>`;
+}
+
 async function openAlly(id) {
   const box = document.getElementById('communityBody');
   if (!box) return;
@@ -4595,26 +4725,78 @@ async function openAlly(id) {
       <button type="button" onclick="loadFriends()">Back</button>
       <div class="stat-label" style="margin:8px 0 4px;">${escapeHtml(name)}</div>
       <p class="backup-note">${count == null ? '' : count + ' allies'}${since ? ' · Joined ' + since : ''}</p>
-      <div class="sub-row" style="margin-top:8px;">
+      <div class="sub-row" style="margin-top:8px; flex-wrap:wrap;">
         <button type="button" class="sub-tab on" onclick="allyList('watchlist', this)">Watchlist</button>
-        <button type="button" class="sub-tab" onclick="allyList('watching', this)">Watching</button>
+        <button type="button" class="sub-tab" onclick="allyList('now', this)">Now</button>
+        <button type="button" class="sub-tab" onclick="allyList('next', this)">Next</button>
         <button type="button" class="sub-tab" onclick="allyList('watched', this)">Watched</button>
+        <button type="button" class="sub-tab" onclick="allyList('folders', this)">Folders</button>
+        <button type="button" class="sub-tab" onclick="allyList('compare', this)">Compare</button>
       </div>
+      <div style="display:flex; justify-content:flex-end; margin-top:6px;">${allyViewToggle()}</div>
       <div id="allyList" style="margin-top:8px;"></div>
     </div>`;
   allyList('watchlist');
 }
 
-function allyList(status, btn) {
-  if (btn) {
-    btn.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
+function allyCard(m, view) {
+  const title = escapeHtml(m.title || '');
+  const year = m.year || '';
+  const rating = m.rating != null ? m.rating + '%' : '';
+  const poster = m.poster ? `<img src="https://image.tmdb.org/t/p/w342${m.poster}" alt="" class="poster">` : '<div class="poster poster-placeholder"></div>';
+  if (view === 'bullet') {
+    return `<div class="bullet-item"><span class="bullet-title">${title}</span><span class="meta">${year}${rating ? ' · ' + rating : ''}</span></div>`;
   }
+  if (view === 'large') {
+    return `<div class="poster-card"><div>${poster}<div class="poster-title">${title}</div><div class="poster-meta">${year} ${rating}</div></div></div>`;
+  }
+  const small = m.poster ? `<img src="https://image.tmdb.org/t/p/w185${m.poster}" alt="" class="med-poster">` : '<div class="med-poster med-ph"></div>';
+  const desc = (m.overview || '').slice(0, 120);
+  return `<div class="card med-card"><div class="med-top">${small}<div class="med-body"><div class="title">${title}</div><div class="meta">${year}${m.genre ? ' · ' + escapeHtml(m.genre) : ''} ${rating}</div>${desc ? `<div class="med-desc">${escapeHtml(desc)}</div>` : ''}</div></div></div>`;
+}
+
+function allyList(status, btn) {
+  if (btn) btn.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
+  window._allyTab = status;
   const el = document.getElementById('allyList');
   const lib = window._ally?.library || [];
-  const rows = lib.filter(m => (m.status || 'watchlist') === status || (status === 'watching' && (m.status === 'watching' || m.status === 'next')));
   if (!el) return;
+  if (status === 'folders') {
+    const names = [...new Set(lib.flatMap(m => Array.isArray(m.folders) ? m.folders : (m.folder ? [m.folder] : [])))].filter(f => f && !/^\d{4}s$/.test(f));
+    el.innerHTML = names.length ? names.map(f => {
+      const rows = lib.filter(m => (m.folders || []).includes(f) || m.folder === f);
+      return `<div class="stat-label" style="margin:8px 0 4px;">${escapeHtml(f)}</div>` + rows.map(m => allyCard(m, 'bullet')).join('');
+    }).join('') : '<p class="backup-note">No custom folders.</p>';
+    return;
+  }
+  if (status === 'compare') {
+    const mine = movies;
+    const both = lib.filter(m => mine.some(x => (m.tmdbId && x.tmdbId && String(m.tmdbId) === String(x.tmdbId)) || (m.title && x.title && m.title.toLowerCase() === x.title.toLowerCase())));
+    const theirRated = lib.filter(m => m.rating != null);
+    const myRated = mine.filter(m => m.rating != null);
+    const avg = arr => arr.length ? Math.round(arr.reduce((s, m) => s + (m.rating || 0), 0) / arr.length) : 0;
+    el.innerHTML = `
+      <div class="backup-box" style="margin-bottom:8px;">
+        <div class="stat-label">Side by side</div>
+        <p class="backup-note">They have ${lib.length}. You have ${mine.length}.</p>
+        <p class="backup-note">Their average ${avg(theirRated)}%. Yours ${avg(myRated)}%.</p>
+        <p class="backup-note">${both.length} in common.</p>
+      </div>` + (both.length ? both.map(m => {
+        const me = mine.find(x => (m.tmdbId && x.tmdbId && String(m.tmdbId) === String(x.tmdbId)) || (m.title && x.title && m.title.toLowerCase() === x.title.toLowerCase()));
+        return `<div class="bullet-item"><span class="bullet-title">${escapeHtml(m.title || '')}</span><span class="meta">Them ${m.rating != null ? m.rating + '%' : '—'} · You ${me?.rating != null ? me.rating + '%' : '—'}</span></div>`;
+      }).join('') : '<p class="backup-note">No movies in common yet.</p>');
+    return;
+  }
+  const rows = lib.filter(m => {
+    if (status === 'now') return m.status === 'watching';
+    if (status === 'next') return m.status === 'next';
+    return (m.status || 'watchlist') === status;
+  });
   if (!rows.length) { el.innerHTML = '<p class="backup-note">Nothing here.</p>'; return; }
-  el.innerHTML = rows.map(m => `<div class="bullet-item"><span class="bullet-title">${escapeHtml(m.title || '')}</span><span class="meta">${m.year || ''}${m.rating != null ? ' · ' + m.rating + '%' : ''}</span></div>`).join('');
+  const view = allyView();
+  const wrap = view === 'large' ? 'list-container large' : view === 'medium' ? 'list-container medium' : '';
+  const html = rows.map(m => allyCard(m, view)).join('');
+  el.innerHTML = wrap ? `<div class="${wrap}">${html}</div>` : html;
 }
 
 async function showFriendProfile(id) {

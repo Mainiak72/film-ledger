@@ -55,6 +55,10 @@ create table if not exists public.reviews (
 );
 
 -- Legions. Up to 3 per account. Public or private.
+alter table public.legions add column if not exists bio text;
+alter table public.legions add column if not exists avatar text;
+alter table public.legions add column if not exists member_limit int;
+
 create table if not exists public.legions (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
