@@ -4217,7 +4217,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.77</p>
+    <p class="backup-note app-foot">Film Ledger v8.78</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -4614,6 +4614,7 @@ function openLegion(i) {
       </div>
       <div id="legionSettings${i}">
         <input id="houseName${i}" type="text" value="${escapeHtml(h.name)}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
+        <div class="stat-label" style="margin:8px 0 4px;">Bio</div>
         <textarea id="houseBio${i}" placeholder="Bio" style="width:100%; min-height:60px; background:var(--surface); color:#a89880; border:1px solid #2e2820; border-radius:10px; padding:8px;">${escapeHtml(h.bio || '')}</textarea>
         <input id="houseLimit${i}" type="number" min="0" placeholder="Member limit, blank for none" value="${h.limit || ''}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
         <label class="meta" style="display:block; margin:8px 0;">Clear chat
@@ -4635,9 +4636,9 @@ function openLegion(i) {
       <div class="stat-label" style="margin:12px 0 6px;">Members</div>
       <div id="memberBox"><p class="backup-note">Loading...</p></div>
       <div class="stat-label" style="margin:12px 0 6px;">Chat</div>
-      <div id="legionChat" style="margin-bottom:8px;"></div>
-      <div style="display:flex; gap:6px;">
-        <input id="chatText" type="text" placeholder="Say something" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;" onkeydown="if(event.key==='Enter'){event.preventDefault(); sendLegionChat(${i});}">
+      <div id="legionChat" class="legion-thread"><p class="backup-note">No messages yet.</p></div>
+      <div style="display:flex; gap:6px; margin-top:8px;">
+        <input id="chatText" type="text" placeholder="Message the legion" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;" onkeydown="if(event.key==='Enter'){event.preventDefault(); sendLegionChat(${i});}">
         <button type="button" onclick="openChatMovies(${i})">+</button>
         <button type="button" onclick="sendLegionChat(${i})">Send</button>
       </div>
@@ -4868,7 +4869,7 @@ async function loadLegionChat(i) {
     const people = await legionFetch('/rest/v1/profiles?id=in.(' + ids.join(',') + ')&select=id,username');
     (people || []).forEach(p => { names[p.id] = p.username || 'Ally'; });
   }
-  box.innerHTML = (rows || []).length ? rows.map(r => `<div style="padding:4px 0;"><b>${escapeHtml(names[r.user_id] || 'Ally')}</b> ${escapeHtml(r.body || '')}${r.movie ? ` <span class="meta">· ${escapeHtml(r.movie)}</span>` : ''}</div>`).join('') : '<p class="backup-note">No messages yet.</p>';
+  box.innerHTML = (rows || []).length ? rows.map(r => `<div class="legion-msg"><b>${escapeHtml(names[r.user_id] || 'Ally')}</b> ${escapeHtml(r.body || '')}${r.movie ? ` <span class="meta">· ${escapeHtml(r.movie)}</span>` : ''}</div>`).join('') : '<p class="backup-note">No messages yet.</p>';
 }
 
 async function sendLegionChat(i, movie) {
@@ -4878,12 +4879,17 @@ async function sendLegionChat(i, movie) {
   if (!session?.user?.id) { showToast('Log in first'); return; }
   if (!house?.id) { showToast('Save the legion first'); return; }
   if (!text && !movie) return;
+  await fetch(SUPABASE_URL + '/rest/v1/legion_members', {
+    method: 'POST',
+    headers: { ...sbHeaders(true), Prefer: 'return=minimal' },
+    body: JSON.stringify({ legion_id: house.id, user_id: session.user.id, role: 'owner' })
+  });
   const res = await fetch(SUPABASE_URL + '/rest/v1/legion_chat', {
     method: 'POST',
     headers: { ...sbHeaders(true), Prefer: 'return=minimal' },
     body: JSON.stringify({ legion_id: house.id, user_id: session.user.id, body: text, movie: movie || '' })
   });
-  if (!res.ok) { showToast('Could not send. Save the legion and try again.'); return; }
+  if (!res.ok) { showToast('Chat could not send'); return; }
   const input = document.getElementById('chatText');
   if (input) input.value = '';
   loadLegionChat(i);
@@ -5152,16 +5158,75 @@ function allyCard(m, view) {
   const title = escapeHtml(m.title || '');
   const year = m.year || '';
   const rating = allyRating(m);
+  const mine = movies.find(x => allySame(m, x));
+  const key = encodeURIComponent(JSON.stringify({ tmdbId: m.tmdbId || '', title: m.title || '', year: m.year || '', poster: m.poster || '', overview: m.overview || '', genre: m.genre || '', mediaType: m.mediaType || 'movie' }));
+  const actions = mine
+    ? `<button type="button" onclick="showDetails('${mine.id}')">Details</button>`
+    : `<button type="button" onclick="showAllyDetails('${key}')">Details</button><button type="button" onclick="addAllyMovie('${key}')">Add</button>`;
   const poster = m.poster ? `<img src="https://image.tmdb.org/t/p/w342${m.poster}" alt="" class="poster">` : '<div class="poster poster-placeholder"></div>';
   if (view === 'bullet') {
-    return `<div class="bullet-item"><span class="bullet-title">${title}</span><span class="meta">${year}${rating ? ' · ' + rating : ''}</span></div>`;
+    return `<div class="bullet-item"><span class="bullet-title">${title}</span><span class="meta">${year}${rating ? ' · ' + rating : ''}</span><span class="bullet-actions">${actions}</span></div>`;
   }
   if (view === 'large') {
-    return `<div class="poster-card"><div>${poster}<div class="poster-title">${title}</div><div class="poster-meta">${year} ${rating}</div></div></div>`;
+    return `<div class="poster-card"><div onclick="${mine ? `showDetails('${mine.id}')` : `showAllyDetails('${key}')`}">${poster}<div class="poster-title">${title}</div><div class="poster-meta">${year} ${rating}</div></div><div class="poster-actions">${actions}</div></div>`;
   }
   const small = m.poster ? `<img src="https://image.tmdb.org/t/p/w185${m.poster}" alt="" class="med-poster">` : '<div class="med-poster med-ph"></div>';
   const desc = (m.overview || '').slice(0, 120);
-  return `<div class="card med-card"><div class="med-top">${small}<div class="med-body"><div class="title">${title}</div><div class="meta">${year}${m.genre ? ' · ' + escapeHtml(m.genre) : ''} ${rating}</div>${desc ? `<div class="med-desc">${escapeHtml(desc)}</div>` : ''}</div></div></div>`;
+  return `<div class="card med-card"><div class="med-top">${small}<div class="med-body"><div class="title">${title}</div><div class="meta">${year}${m.genre ? ' · ' + escapeHtml(m.genre) : ''} ${rating}</div>${desc ? `<div class="med-desc">${escapeHtml(desc)}</div>` : ''}</div></div><div class="item-actions">${actions}</div></div>`;
+}
+
+function allyPayload(key) {
+  try { return JSON.parse(decodeURIComponent(key)); } catch { return null; }
+}
+
+function showAllyDetails(key) {
+  const m = allyPayload(key);
+  if (!m) return;
+  const mine = movies.find(x => allySame(m, x));
+  if (mine) { showDetails(mine.id); return; }
+  document.querySelectorAll('.sheet').forEach(el => el.remove());
+  const modal = document.createElement('div');
+  modal.className = 'sheet';
+  modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; display:flex; align-items:center; justify-content:center; padding:20px;';
+  const poster = m.poster ? `<img src="https://image.tmdb.org/t/p/w342${m.poster}" alt="" style="width:120px; border-radius:8px;">` : '';
+  modal.innerHTML = `
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:12px; max-width:360px; width:100%; padding:14px;">
+      <div style="display:flex; gap:12px;">
+        ${poster}
+        <div>
+          <div class="stat-label">${escapeHtml(m.title || '')}</div>
+          <p class="backup-note">${escapeHtml([m.year, m.genre].filter(Boolean).join(' · '))}</p>
+        </div>
+      </div>
+      ${m.overview ? `<p class="backup-note" style="margin-top:10px;">${escapeHtml(m.overview)}</p>` : ''}
+      <div class="backup-actions" style="margin-top:12px;">
+        <button type="button" onclick="addAllyMovie('${key}'); this.closest('.sheet').remove();">Add</button>
+        <button type="button" onclick="this.closest('.sheet').remove()">Close</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+}
+
+function addAllyMovie(key) {
+  const m = allyPayload(key);
+  if (!m || !m.title) return;
+  if (movies.some(x => allySame(m, x))) { showToast('Already in your list'); return; }
+  movies.push({
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    title: m.title,
+    year: m.year || '',
+    genre: m.genre || '',
+    overview: m.overview || '',
+    poster: m.poster || '',
+    tmdbId: m.tmdbId || '',
+    mediaType: m.mediaType || 'movie',
+    status: 'watchlist',
+    addedAt: Date.now(),
+    rating: null
+  });
+  save();
+  showToast('Added to watchlist');
+  paintAlly();
 }
 
 function allySame(a, b) {
