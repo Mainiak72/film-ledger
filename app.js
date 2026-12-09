@@ -133,7 +133,7 @@ function setViewMode(tabId, mode) {
   else if (tabId === 'seasonal') renderSeasonal(seasonalPage);
   else if (tabId === 'recs') renderRecommendations(recsPage);
   else if (tabId === 'watchlist') renderList('watchlist', m => m.status === 'watchlist');
-  else if (tabId === 'watching') renderList('watching', m => m.status === 'watching');
+  else if (tabId === 'watching') renderWatching();
   else if (tabId === 'worst') renderWorst10();
   else if (tabId === 'search') refreshSearchView();
   else render();
@@ -159,7 +159,8 @@ function libraryButtons(m, rank, moves) {
   }
   return `<button onclick="showDetails('${m.id}')">Details</button>`
     + (m.status !== 'watchlist' ? `<button onclick="setStatus('${m.id}', 'watchlist')">Watchlist</button>` : '')
-    + (m.status !== 'watching' ? `<button onclick="setStatus('${m.id}', 'watching')">Watching</button>` : '')
+    + (m.status !== 'next' ? `<button onclick="setStatus('${m.id}', 'next')">Next</button>` : '')
+    + (m.status !== 'watching' ? `<button onclick="setStatus('${m.id}', 'watching')">Now</button>` : '')
     + (m.status === 'watchlist' ? `<button onclick="assignFolder('${m.id}')">Folder</button>` : '')
     + (m.status === 'watchlist' && watchlistFilters.folder ? `<button onclick="removeFromThisFolder('${m.id}', ${escapeHtml(JSON.stringify(watchlistFilters.folder))})">Remove</button>` : '')
     + rate + movesRow;
@@ -745,7 +746,7 @@ function renderSearchTab() {
 function render() {
   refreshTopSets();
   renderList('watchlist', m => m.status === 'watchlist');
-  renderList('watching', m => m.status === 'watching');
+  renderWatching();
   renderAllTime();
   renderTop10();
   renderDecades();
@@ -754,6 +755,47 @@ function render() {
   renderRecommendations(recsPage);
   renderStats();
   renderSettings();
+}
+
+function watchingSub() {
+  return localStorage.getItem('watchingSub') || 'now';
+}
+
+function setWatchingSub(which) {
+  localStorage.setItem('watchingSub', which);
+  renderWatching();
+}
+
+function renderWatching() {
+  const el = document.getElementById('watching');
+  if (!el) return;
+  const sub = watchingSub();
+  const status = sub === 'next' ? 'next' : 'watching';
+  let list = filtered().filter(m => m.status === status);
+  const q = (window._watchingQuery || '').toLowerCase();
+  if (q) list = list.filter(m => (m.title || '').toLowerCase().includes(q));
+  list = sortWatchlist(list);
+  const view = getViewMode('watching');
+  const empty = sub === 'next'
+    ? 'Nothing next. Move a title here when it is the one you will start.'
+    : 'Nothing in progress. Move a title here when you start it.';
+  el.innerHTML = `
+    ${tabHead(`<span class="tab-count">${list.length} ${sub === 'next' ? 'next' : 'now'}</span>`, 'watching')}
+    <div class="search-sub">
+      <button type="button" class="sub-tab${sub === 'now' ? ' on' : ''}" onclick="setWatchingSub('now')">Now</button>
+      <button type="button" class="sub-tab${sub === 'next' ? ' on' : ''}" onclick="setWatchingSub('next')">Next</button>
+    </div>
+    <div class="watch-main">
+      ${leanOn() ? '' : `<input id="watchingQuery" type="text" placeholder="Search" value="${escapeHtml(window._watchingQuery || '')}" oninput="window._watchingQuery=this.value; renderWatching()" style="width:100%; margin-bottom:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:10px; border-radius:8px;">`}
+      <div class="sort-chips">
+        <button type="button" class="${watchSort() === 'recent' ? 'on' : ''}" onclick="setWatchSort('recent')">Recent</button>
+        <button type="button" class="${watchSort() === 'oldest' ? 'on' : ''}" onclick="setWatchSort('oldest')">Oldest</button>
+        <button type="button" class="${watchSort() === 'title' ? 'on' : ''}" onclick="setWatchSort('title')">Title</button>
+      </div>
+      <div class="list-container ${view}">
+        ${list.length ? list.map(m => renderItem(m, view)).join('') : `<div class="empty">${empty}</div>`}
+      </div>
+    </div>`;
 }
 
 function decadeFolder(year) {
@@ -3942,7 +3984,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.40</p>
+    <p class="backup-note app-foot">Film Ledger v8.41</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
