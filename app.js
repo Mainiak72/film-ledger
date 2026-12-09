@@ -647,19 +647,15 @@ async function sendAsk() {
     const raw = data.text || data.error || data.message || ('Ask failed (' + res.status + ')');
     const reply = typeof raw === 'string' ? raw : JSON.stringify(raw);
     const titles = [...reply.matchAll(/TITLE:\s*([^\n(]+)(?:\((\d{4})\))?/g)].map(m => ({ title: m[1].trim(), year: m[2] || '' }));
-    let cards = '';
+    const found = [];
     if (titles.length) {
-      const found = [];
       for (const t of titles.slice(0, 5)) {
         const hits = await tmdbFetch(`search/movie?query=${encodeURIComponent(t.title)}&year=${t.year || ''}`).then(r => r.json()).catch(() => ({ results: [] }));
         const hit = hits.results?.[0];
         if (hit) found.push(hit);
       }
-      if (found.length) {
-        window._askHits = found;
-        cards = askCards(found);
-      }
     }
+    const cards = found.length ? askCards(found) : '';
     const next = askLog().filter(m => m.content !== 'Looking...');
     next.push({ role: 'assistant', content: reply, cards, hits: found });
     saveAsk(next);
@@ -3899,7 +3895,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.31</p>
+    <p class="backup-note app-foot">Film Ledger v8.32</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();

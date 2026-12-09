@@ -43,17 +43,25 @@ serve(async (req) => {
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'grok-4-1-fast-non-reasoning',
+      model: 'grok-4.3',
       messages: [{ role: 'system', content: system }, ...messages],
       temperature: 0.4
     })
   });
   const data = await res.json().catch(() => ({}));
-  const text = data?.choices?.[0]?.message?.content
-    || (typeof data?.error === 'string' ? data.error : data?.error?.message)
-    || 'No reply from Grok';
+  if (!res.ok) {
+    const why = (typeof data?.error === 'string' ? data.error : data?.error?.message) || ('xAI said ' + res.status);
+    const hint = /key|auth|invalid|unauthorized/i.test(why)
+      ? ' The XAI_KEY secret is wrong or missing. Set it in Supabase secrets, then redeploy ask.'
+      : '';
+    return new Response(JSON.stringify({ error: why + hint }), {
+      status: 500,
+      headers: { ...cors, 'Content-Type': 'application/json' }
+    });
+  }
+  const text = data?.choices?.[0]?.message?.content || 'No reply from Grok';
   return new Response(JSON.stringify({ text }), {
-    status: res.ok ? 200 : 500,
+    status: 200,
     headers: { ...cors, 'Content-Type': 'application/json' }
   });
 });
