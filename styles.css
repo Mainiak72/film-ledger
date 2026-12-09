@@ -1053,7 +1053,7 @@ nav button.active {
 }
 .med-card .item-actions button {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: 0 !important;
   font-size: 0.72rem;
   padding: 7px 4px;
   white-space: nowrap;
@@ -1193,7 +1193,7 @@ body.device-ipad.landscape.font-large .list-container.large {
   color: var(--text);
   font-size: 0.78rem;
   padding: 6px 4px;
-  min-width: 44px;
+  min-width: 0;
   text-align: center;
   white-space: nowrap;
   line-height: 1;
@@ -1265,7 +1265,7 @@ body.device-ipad.landscape.font-large .list-container.large {
   color: var(--text);
   font-size: 0.78rem;
   padding: 6px 4px;
-  min-width: 44px;
+  min-width: 0;
   text-align: center;
   white-space: nowrap;
   line-height: 1;
@@ -2206,13 +2206,17 @@ body.font-large .container { padding-left: 8px; padding-right: 8px; }
 input, select, textarea, button, .add-btn {
   touch-action: manipulation;
 }
-.add-btn, .poster-actions button, .bullet-actions button {
-  min-height: 44px;
-  min-width: 72px;
-  padding: 10px 16px;
-  position: relative;
-  z-index: 2;
+.poster-actions button,
+.med-card .item-actions button,
+body.device-ipad .poster-actions button,
+body.device-ipad .med-card .item-actions button {
+  min-width: 0;
+  min-height: 28px;
+  padding: 6px 2px;
+  font-size: 0.72rem;
 }
+.poster-card { overflow: visible; }
+.poster-actions { overflow: visible; }
 
 .tour {
   position: fixed;
