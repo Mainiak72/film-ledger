@@ -993,14 +993,39 @@ nav button.active {
 }
 
 .view-toggle .vt {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  height: 1em;
+  display: block;
+  width: 16px;
+  height: 16px;
+  position: relative;
+  flex: 0 0 auto;
 }
-.view-toggle .vt-list { transform: translateY(-1px); }
-.view-toggle .vt-sq { transform: translateY(-1.4px); }
+.view-toggle .vt-dot::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translate(-50%, -50%);
+}
+.view-toggle .vt-list {
+  width: 14px;
+  height: 2px;
+  background: currentColor;
+  border-radius: 1px;
+  box-shadow: 0 -5px 0 currentColor, 0 5px 0 currentColor;
+  align-self: center;
+}
+.view-toggle .vt-sq {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  box-sizing: border-box;
+  border-radius: 2px;
+  align-self: center;
+}
 
 .view-toggle button.active {
   background: transparent;
