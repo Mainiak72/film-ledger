@@ -38,13 +38,18 @@ serve(async (req) => {
       headers: { ...cors, 'Content-Type': 'application/json' }
     });
   }
+  const fromLibrary = !!body.fromLibrary;
+  const library = Array.isArray(body.library) ? body.library.slice(0, 40) : [];
+  const rule = fromLibrary
+    ? `They checked Recommend from my library. Prefer titles they already have when they fit. Their library: ${library.join(', ') || 'empty'}.`
+    : 'They unchecked Recommend from my library. Do not suggest a title they already own. Offer new ones.';
 
   const res = await fetch('https://api.x.ai/v1/chat/completions', {
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model: 'grok-4.3',
-      messages: [{ role: 'system', content: system }, ...messages],
+      messages: [{ role: 'system', content: system + '\n' + rule }, ...messages],
       temperature: 0.4
     })
   });

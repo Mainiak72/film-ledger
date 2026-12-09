@@ -621,6 +621,10 @@ function renderAsk() {
       <input id="askInput" type="text" placeholder="A scene you remember, or a mood..." style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();sendAsk();}">
       <button type="button" onclick="sendAsk()">Send</button>
     </div>
+    <label class="backup-note" style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+      <input id="askFromLibrary" type="checkbox" ${localStorage.getItem('askFromLibrary') === '1' ? 'checked' : ''} onchange="localStorage.setItem('askFromLibrary', this.checked ? '1' : '0')">
+      Recommend from my library
+    </label>
     <div class="backup-actions" style="margin-top:6px;">
       <button type="button" onclick="clearAsk()">Clear chat</button>
     </div>`;
@@ -649,21 +653,27 @@ async function sendAsk() {
   renderAsk();
   try {
     const session = sbSession();
+    const fromLibrary = localStorage.getItem('askFromLibrary') === '1';
+    const mine = movies.map(m => m.title).filter(Boolean).slice(0, 40);
     const res = await fetch(SUPABASE_URL + '/functions/v1/ask', {
       method: 'POST',
       headers: { ...sbHeaders(!!session), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: log.map(m => ({ role: m.role, content: m.content })) })
+      body: JSON.stringify({ messages: log.map(m => ({ role: m.role, content: m.content })), fromLibrary, library: fromLibrary ? mine : [] })
     });
     const data = await res.json().catch(() => ({}));
     const raw = data.text || data.error || data.message || ('Ask failed (' + res.status + ')');
     const reply = typeof raw === 'string' ? raw : JSON.stringify(raw);
     const titles = [...reply.matchAll(/TITLE:\s*([^\n(]+)(?:\((\d{4})\))?/g)].map(m => ({ title: m[1].trim(), year: m[2] || '' }));
     const found = [];
+    const allowMine = localStorage.getItem('askFromLibrary') === '1';
     if (titles.length) {
       for (const t of titles.slice(0, 5)) {
         const hits = await tmdbFetch(`search/movie?query=${encodeURIComponent(t.title)}&year=${t.year || ''}`).then(r => r.json()).catch(() => ({ results: [] }));
         const hit = hits.results?.[0];
-        if (hit) found.push(hit);
+        if (!hit) continue;
+        const owned = movies.some(x => String(x.tmdbId) === String(hit.id));
+        if (!allowMine && owned) continue;
+        found.push(hit);
       }
     }
     const cards = found.length ? askCards(found) : '';
@@ -3927,7 +3937,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.35</p>
+    <p class="backup-note app-foot">Film Ledger v8.36</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
