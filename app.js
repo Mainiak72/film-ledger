@@ -326,22 +326,19 @@ function renderItem(m, view, rank, moves) {
   }
 
   // medium
-  const medDesc = (m.overview || m.notes || '').slice(0, 140);
-  const smallPoster = m.poster
-    ? `<img src="https://image.tmdb.org/t/p/w185${m.poster}" style="width:64px; height:96px; border-radius:6px; object-fit:cover; margin-right:12px; flex-shrink:0;">`
-    : '<div style="width:64px; height:96px; background:#222; border-radius:6px; margin-right:12px; flex-shrink:0;"></div>';
+  const medDesc = (m.overview || m.notes || '').slice(0, 90);
+  const medPoster = m.poster
+    ? `<img src="https://image.tmdb.org/t/p/w342${m.poster}" alt="" class="poster">`
+    : '<div class="poster poster-placeholder"></div>';
   return `
-    <div class="card" style="cursor:pointer;" onclick="showDetails('${m.id}')">
-      <div class="movie-item" style="align-items:flex-start;">
-        ${smallPoster}
-        <div class="movie-info" style="flex:1; min-width:0;">
-          <div class="title">${titleHtml}</div>
-          <div class="meta">${year} ${m.genre ? '· ' + m.genre : ''}</div>
-          ${medDesc ? `<div class="meta" style="margin-top:4px; white-space:normal;">${escapeHtml(medDesc)}${medDesc.length >= 140 ? '…' : ''}</div>` : ''}
-        </div>
-        ${rating}
+    <div class="card med-card" onclick="showDetails('${m.id}')">
+      ${medPoster}
+      <div class="med-body">
+        <div class="title">${titleHtml}</div>
+        <div class="meta">${year} ${rating}</div>
+        ${medDesc ? `<div class="meta med-desc">${escapeHtml(medDesc)}${medDesc.length >= 90 ? '…' : ''}</div>` : ''}
       </div>
-      <div class="item-actions grid-3" onclick="event.stopPropagation()">${libraryButtons(m, rank, moves, 'medium')}</div>
+      <div class="item-actions" onclick="event.stopPropagation()">${libraryButtons(m, rank, moves)}</div>
     </div>`;
 }
 
@@ -4029,7 +4026,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.47</p>
+    <p class="backup-note app-foot">Film Ledger v8.48</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
