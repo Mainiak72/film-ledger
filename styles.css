@@ -1376,6 +1376,19 @@ body.device-ipad .top10-pedestal .poster {
   object-fit: cover;
 }
 
+.top10-pedestal .first-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.top10-pedestal .first-actions button {
+  flex: 1;
+}
+.top10-pedestal .first-extra {
+  margin-top: 8px;
+  text-align: left;
+}
+
 .top10-pedestal .poster-title {
   font-size: 1.05rem;
   margin-top: 8px;

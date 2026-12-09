@@ -326,7 +326,12 @@ function renderItem(m, view, rank, moves) {
           ? (firstDesc ? `<div class="poster-desc">${escapeHtml(firstDesc)}${firstDesc.length >= 280 ? '…' : ''}</div>` : '')
           : (shortDesc ? `<div class="poster-desc">${escapeHtml(shortDesc)}${shortDesc.length >= 80 ? '…' : ''}</div>` : '')}
       </div>
-      <div class="poster-actions" onclick="event.stopPropagation()">${libraryButtons(m, rank, moves)}</div>
+      <div class="poster-actions first-actions" onclick="event.stopPropagation()">
+        ${isFirst
+          ? `<button onclick="showDetails('${m.id}')">Details</button><button onclick="deleteMovie('${m.id}')" class="del">Del</button>`
+          : libraryButtons(m, rank, moves)}
+      </div>
+      ${isFirst ? `<div class="first-extra" data-id="${m.id}"></div>` : ''}
     </div>`;
   }
 
@@ -1493,13 +1498,33 @@ function renderTop10() {
     if (rest.length) {
       html += `<div class="list-container large top10-rest" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2, rankArrows(m.id, i + 1, allTime.length, 'top'))).join('') + '</div>';
     }
-    setTimeout(() => fillBanner(first), 0);
+    setTimeout(() => { fillBanner(first); fillFirstInfo(first); }, 0);
   } else if (view === 'bullet') {
     html += allTime.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
   } else {
     html += `<div class="list-container medium">` + allTime.map((m, i) => renderItem(m, 'medium', i + 1, rankArrows(m.id, i, allTime.length, 'top'))).join('') + '</div>';
   }
   el.innerHTML = html;
+}
+
+async function fillFirstInfo(m) {
+  const box = document.querySelector('.first-extra');
+  if (!box || !m?.tmdbId) return;
+  const endpoint = m.mediaType === 'tv' ? 'tv' : 'movie';
+  const [details, providers] = await Promise.all([
+    tmdbFetch(`${endpoint}/${m.tmdbId}&language=en-US&append_to_response=videos`).then(r => r.json()).catch(() => ({})),
+    tmdbFetch(`${endpoint}/${m.tmdbId}/watch/providers`).then(r => r.json()).catch(() => ({}))
+  ]);
+  const videos = (details.videos?.results || []).filter(v => v.site === 'YouTube');
+  const trailer = videos.find(v => v.type === 'Trailer' && v.official) || videos.find(v => v.type === 'Trailer') || videos[0];
+  const trailerLink = trailer ? `<a class="trailer-link" href="https://www.youtube.com/watch?v=${trailer.key}" target="_blank" rel="noopener">▶ ${escapeHtml(trailer.name || 'Trailer')}</a>` : '';
+  const us = providers.results?.US || {};
+  const names = [...(us.flatrate || []), ...(us.free || []), ...(us.ads || []), ...(us.rent || []), ...(us.buy || [])]
+    .map(p => p.provider_name)
+    .filter((v, i, a) => a.indexOf(v) === i);
+  box.innerHTML = `
+    ${trailerLink ? `<div style="margin:8px 0;">${trailerLink}</div>` : ''}
+    <div class="poster-meta">${names.length ? 'Where to watch · ' + escapeHtml(names.slice(0, 8).join(', ')) : 'No US places listed.'}</div>`;
 }
 
 async function fillBanner(m) {
@@ -1580,7 +1605,7 @@ function renderWorst10() {
     const rest = sorted.slice(1);
     html += `<div class="top10-pedestal">${renderItem(first, 'large', 1, rankArrows(first.id, 0, sorted.length, 'worst'))}</div>`;
     if (rest.length) html += `<div class="list-container large top10-rest" style="margin-top:16px;">` + rest.map((m, i) => renderItem(m, 'large', i + 2, rankArrows(m.id, i + 1, sorted.length, 'worst'))).join('') + '</div>';
-    setTimeout(() => fillBanner(first), 0);
+    setTimeout(() => { fillBanner(first); fillFirstInfo(first); }, 0);
   }
   else if (view === 'bullet') html += sorted.map((m, i) => renderItem(m, 'bullet', i + 1)).join('');
   else html += sorted.map((m, i) => renderItem(m, 'medium', i + 1)).join('');
@@ -4161,7 +4186,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.64</p>
+    <p class="backup-note app-foot">Film Ledger v8.65</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
