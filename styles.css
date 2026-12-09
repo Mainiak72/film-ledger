@@ -993,49 +993,30 @@ nav button.active {
   color: var(--accent);
 }
 
-.list-container.medium {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-body.device-ipad .list-container.medium,
-body.device-ipad.portrait .list-container.medium {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-}
-body.device-ipad.landscape .list-container.medium,
-body.wide.landscape .list-container.medium {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 12px;
-}
-.med-card {
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-}
-.med-card .poster,
-.med-card .poster-placeholder {
-  width: 100%;
-  aspect-ratio: 2 / 3;
+.list-container.medium { display: block; }
+.med-card { margin-bottom: 10px; padding: 10px; cursor: pointer; }
+.med-top { display: flex; gap: 12px; align-items: flex-start; }
+.med-poster {
+  width: 78px;
+  height: 117px;
   object-fit: cover;
-  border-radius: 10px 10px 0 0;
+  border-radius: 6px;
+  flex-shrink: 0;
+  background: #222;
 }
-.med-body { padding: 8px 8px 0; }
-.med-card .title { font-size: 0.78rem; line-height: 1.2; }
-.med-card .meta, .med-card .poster-desc { font-size: 0.68rem; }
-.med-card .item-actions {
-  margin-top: auto;
-  padding: 6px;
-  gap: 2px;
+.med-ph { border: 1px solid var(--border); }
+.med-body { flex: 1; min-width: 0; }
+.med-card .title { font-size: 1rem; line-height: 1.25; }
+.med-card .meta { font-size: 0.82rem; margin-top: 2px; }
+.med-desc {
+  margin-top: 6px;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  color: #a89880;
+  white-space: normal;
 }
-.med-card .item-actions button {
-  min-width: 0;
-  font-size: 0.62rem;
-  padding: 5px 2px;
-}
+.med-card .item-actions { margin-top: 8px; }
+.med-card .item-actions button { font-size: 0.78rem; min-width: 56px; padding: 7px 8px; }
 .item-actions button {
   flex: 1 1 auto;
   min-width: 64px;
@@ -1108,37 +1089,10 @@ button.top-add.on {
 
 .poster-rank.gold { background: var(--gold); }
 
-.list-container.medium {
+.list-container.large {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-.list-container.medium .card {
-  margin-bottom: 0;
-  padding: 0;
-  overflow: hidden;
-  cursor: pointer;
-}
-.med-card .poster,
-.med-card .poster-placeholder {
-  width: 100%;
-  aspect-ratio: 2 / 3;
-  object-fit: cover;
-  display: block;
-  border-radius: 0;
-}
-.med-body { padding: 6px 8px 0; }
-.med-card .title { font-size: 0.78rem; line-height: 1.2; }
-.med-desc { white-space: normal; font-size: 0.68rem; line-height: 1.25; margin-top: 3px; }
-.med-card .item-actions { padding: 4px 6px 8px; gap: 2px; }
-.med-card .item-actions button { min-width: 0; flex: 1 1 45%; font-size: 0.68rem; padding: 5px 2px; }
-body.device-ipad .list-container.medium,
-body.device-ipad.portrait .list-container.medium {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-}
-body.device-ipad.landscape .list-container.medium,
-body.wide.landscape .list-container.medium {
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 body.device-ipad .list-container.large,
 body.device-ipad.portrait .list-container.large,

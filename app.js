@@ -325,18 +325,22 @@ function renderItem(m, view, rank, moves) {
     </div>`;
   }
 
-  // medium
-  const medDesc = (m.overview || m.notes || '').slice(0, 90);
+  // medium — full info card
+  const medDesc = (m.overview || m.notes || '').slice(0, 220);
+  const country = m.country || m.origin || '';
+  const facts = [year, m.genre, country, m.runtime ? m.runtime + ' min' : ''].filter(Boolean).join(' · ');
   const medPoster = m.poster
-    ? `<img src="https://image.tmdb.org/t/p/w342${m.poster}" alt="" class="poster">`
-    : '<div class="poster poster-placeholder"></div>';
+    ? `<img src="https://image.tmdb.org/t/p/w185${m.poster}" alt="" class="med-poster">`
+    : '<div class="med-poster med-ph"></div>';
   return `
     <div class="card med-card" onclick="showDetails('${m.id}')">
-      ${medPoster}
-      <div class="med-body">
-        <div class="title">${titleHtml}</div>
-        <div class="meta">${year} ${rating}</div>
-        ${medDesc ? `<div class="poster-desc">${escapeHtml(medDesc)}${medDesc.length >= 90 ? '…' : ''}</div>` : ''}
+      <div class="med-top">
+        ${medPoster}
+        <div class="med-body">
+          <div class="title">${titleHtml}</div>
+          <div class="meta">${facts} ${rating}</div>
+          ${medDesc ? `<div class="med-desc">${escapeHtml(medDesc)}${medDesc.length >= 220 ? '…' : ''}</div>` : ''}
+        </div>
       </div>
       <div class="item-actions" onclick="event.stopPropagation()">${libraryButtons(m, rank, moves, 'medium')}</div>
     </div>`;
@@ -4026,7 +4030,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.48</p>
+    <p class="backup-note app-foot">Film Ledger v8.49</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
