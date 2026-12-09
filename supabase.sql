@@ -55,6 +55,24 @@ create table if not exists public.reviews (
 );
 
 -- Legions. Up to 3 per account. Public or private.
+create table if not exists public.legion_chat (
+  id uuid primary key default gen_random_uuid(),
+  legion_id uuid not null references public.legions(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  body text,
+  movie text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.legion_chat enable row level security;
+drop policy if exists "legion chat" on public.legion_chat;
+create policy "legion chat" on public.legion_chat
+  for all using (
+    exists (select 1 from public.legion_members m where m.legion_id = legion_chat.legion_id and m.user_id = auth.uid())
+  ) with check (
+    exists (select 1 from public.legion_members m where m.legion_id = legion_chat.legion_id and m.user_id = auth.uid())
+  );
+
 alter table public.legions add column if not exists bio text;
 alter table public.legions add column if not exists avatar text;
 alter table public.legions add column if not exists member_limit int;

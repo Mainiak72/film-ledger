@@ -4120,7 +4120,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.57</p>
+    <p class="backup-note app-foot">Film Ledger v8.58</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -4250,7 +4250,12 @@ function legionMarks() {
     draw(ctx => { ctx.beginPath(); ctx.arc(128, 120, 36, 0, Math.PI * 2); ctx.stroke(); ctx.fillRect(124, 150, 8, 40); ctx.fillRect(96, 188, 64, 8); }),
     draw(ctx => { ctx.font = '700 90px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('X', 128, 136); }),
     draw(ctx => { ctx.beginPath(); ctx.moveTo(70, 170); ctx.lineTo(128, 50); ctx.lineTo(186, 170); ctx.closePath(); ctx.stroke(); }),
-    draw(ctx => { ctx.fillRect(60, 70, 136, 16); ctx.fillRect(116, 70, 24, 120); })
+    draw(ctx => { ctx.fillRect(60, 70, 136, 16); ctx.fillRect(116, 70, 24, 120); }),
+    draw(ctx => {
+      ctx.beginPath(); ctx.moveTo(128, 48); ctx.lineTo(196, 176); ctx.lineTo(60, 176); ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(128, 128, 16, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(128, 128, 6, 0, Math.PI * 2); ctx.fill();
+    })
   ];
 }
 
@@ -4496,8 +4501,9 @@ function openLegion(i) {
           <p class="backup-note">${h.public ? 'Public' : 'Private'}${h.limit ? ' · limit ' + h.limit : ' · no limit'}</p>
         </div>
       </div>
-      <div style="display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; margin-bottom:10px;">
-        ${marks.map((src, n) => `<button type="button" onclick="setLegionMark(${i}, ${n})" style="background:none; border:none; padding:0;"><img src="${src}" alt="" style="width:40px; height:40px; border-radius:50%;"></button>`).join('')}
+      <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-bottom:10px;">
+        ${marks.map((src, n) => `<button type="button" onclick="setLegionMark(${i}, ${n})" style="background:none; border:none; padding:0;"><img src="${src}" alt="" style="width:48px; height:48px; border-radius:50%;"></button>`).join('')}
+        <button type="button" onclick="pickLegionPhoto(${i})" style="background:none; border:1px solid #2e2820; border-radius:50%; width:48px; height:48px; color:#a89880;">+</button>
       </div>
       <input id="houseName${i}" type="text" value="${escapeHtml(h.name)}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
       <textarea id="houseBio${i}" placeholder="Bio" style="width:100%; min-height:60px; background:var(--surface); color:#a89880; border:1px solid #2e2820; border-radius:10px; padding:8px;">${escapeHtml(h.bio || '')}</textarea>
@@ -4506,16 +4512,103 @@ function openLegion(i) {
         <button type="button" onclick="saveLegionPage(${i})">Save</button>
         <button type="button" onclick="leaveHouse(${i})">Leave</button>
       </div>
-      <div class="stat-label" style="margin:12px 0 6px;">Invite</div>
-      <div style="display:flex; gap:6px;">
-        <input id="inviteName${i}" type="text" placeholder="Username" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
-        <button type="button" onclick="inviteToLegion(${i})">Invite</button>
-      </div>
+      <div class="stat-label" style="margin:12px 0 6px;">Invite allies</div>
+      <div id="inviteList${i}"><p class="backup-note">Loading allies...</p></div>
       <div class="stat-label" style="margin:12px 0 6px;">Ranks</div>
       <div id="memberBox"><p class="backup-note">Loading...</p></div>
+      <div class="stat-label" style="margin:12px 0 6px;">Chat</div>
+      <div id="legionChat" style="max-height:220px; overflow-y:auto; margin-bottom:8px;"></div>
+      <div style="display:flex; gap:6px;">
+        <input id="chatText" type="text" placeholder="Say something, or drop a movie" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
+        <button type="button" onclick="sendLegionChat(${i})">Send</button>
+      </div>
+      <div id="chatMovies" style="margin-top:6px;"></div>
     </div>`;
-  if (h.id) showMembers(h.id);
-  else document.getElementById('memberBox').innerHTML = '<p class="backup-note">Consul · you</p>';
+  if (h.id) { showMembers(h.id); loadInviteList(i); loadLegionChat(i); }
+  else document.getElementById('memberBox').innerHTML = '<p class="backup-note">Consul you</p>';
+}
+
+function pickLegionPhoto(i) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.style.cssText = 'position:fixed; left:-9999px; top:0;';
+  document.body.appendChild(input);
+  input.onchange = async () => {
+    const file = input.files && input.files[0];
+    input.remove();
+    if (!file) return;
+    try {
+      const src = await photoToData(file);
+      const list = houses();
+      if (!list[i]) return;
+      list[i].avatar = src;
+      saveHouses(list);
+      openLegion(i);
+    } catch (e) { showToast('Could not open that photo'); }
+  };
+  input.click();
+}
+
+async function loadInviteList(i) {
+  const box = document.getElementById('inviteList' + i);
+  const session = await ensureSession();
+  if (!box || !session?.user?.id) return;
+  const res = await fetch(SUPABASE_URL + '/rest/v1/friendships?or=(requester.eq.' + session.user.id + ',addressee.eq.' + session.user.id + ')&status=eq.accepted&select=requester,addressee', { headers: sbHeaders(true) });
+  const rows = res.ok ? await res.json() : [];
+  const ids = [...new Set(rows.flatMap(r => [r.requester, r.addressee]).filter(id => id !== session.user.id))];
+  if (!ids.length) { box.innerHTML = '<p class="backup-note">No allies to invite.</p>'; return; }
+  const people = await fetch(SUPABASE_URL + '/rest/v1/profiles?id=in.(' + ids.join(',') + ')&select=id,username', { headers: sbHeaders(true) });
+  const list = people.ok ? await people.json() : [];
+  box.innerHTML = list.map(p => `<div style="display:flex; justify-content:space-between; align-items:center; padding:4px 0;"><span>${escapeHtml(p.username || 'Ally')}</span><button type="button" onclick="inviteFriendToLegion(${i}, '${p.id}')">Invite</button></div>`).join('');
+}
+
+async function inviteFriendToLegion(i, userId) {
+  const session = await ensureSession();
+  const house = houses()[i];
+  if (!session?.user?.id || !house?.id) { showToast('Save the legion first'); return; }
+  await legionFetch('/rest/v1/legion_invites', {
+    method: 'POST',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ legion_id: house.id, from_id: session.user.id, to_id: userId, status: 'pending' })
+  });
+  showToast('Invited');
+}
+
+async function loadLegionChat(i) {
+  const house = houses()[i];
+  const box = document.getElementById('legionChat');
+  const picks = document.getElementById('chatMovies');
+  if (!box || !house?.id) return;
+  const rows = await legionFetch('/rest/v1/legion_chat?legion_id=eq.' + house.id + '&select=id,user_id,body,movie,created_at&order=created_at.asc&limit=40');
+  const ids = [...new Set((rows || []).map(r => r.user_id))];
+  const names = {};
+  if (ids.length) {
+    const people = await legionFetch('/rest/v1/profiles?id=in.(' + ids.join(',') + ')&select=id,username');
+    (people || []).forEach(p => { names[p.id] = p.username || 'Ally'; });
+  }
+  box.innerHTML = (rows || []).length ? rows.map(r => `<div style="padding:4px 0;"><b>${escapeHtml(names[r.user_id] || 'Ally')}</b> ${escapeHtml(r.body || '')}${r.movie ? ` <span class="meta">· ${escapeHtml(r.movie)}</span>` : ''}</div>`).join('') : '<p class="backup-note">No messages yet.</p>';
+  box.scrollTop = box.scrollHeight;
+  if (picks) picks.innerHTML = movies.slice(0, 8).map(m => `<button type="button" onclick="dropMovieChat(${i}, ${escapeHtml(JSON.stringify(m.title))})">${escapeHtml(m.title)}</button>`).join(' ');
+}
+
+async function sendLegionChat(i, movie) {
+  const house = houses()[i];
+  const session = await ensureSession();
+  const text = document.getElementById('chatText')?.value.trim() || '';
+  if (!house?.id || !session?.user?.id || (!text && !movie)) return;
+  await legionFetch('/rest/v1/legion_chat', {
+    method: 'POST',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ legion_id: house.id, user_id: session.user.id, body: text, movie: movie || '' })
+  });
+  const input = document.getElementById('chatText');
+  if (input) input.value = '';
+  loadLegionChat(i);
+}
+
+function dropMovieChat(i, title) {
+  sendLegionChat(i, title);
 }
 
 function setLegionMark(i, n) {
@@ -4730,8 +4823,7 @@ async function openAlly(id) {
         <button type="button" class="sub-tab" onclick="allyList('now', this)">Now</button>
         <button type="button" class="sub-tab" onclick="allyList('next', this)">Next</button>
         <button type="button" class="sub-tab" onclick="allyList('watched', this)">Watched</button>
-        <button type="button" class="sub-tab" onclick="allyList('folders', this)">Folders</button>
-        <button type="button" class="sub-tab" onclick="allyList('compare', this)">Compare</button>
+        <button type="button" class="sub-tab" onclick="allyList('stats', this)">Stats</button>
       </div>
       <div style="display:flex; justify-content:flex-end; margin-top:6px;">${allyViewToggle()}</div>
       <div id="allyList" style="margin-top:8px;"></div>
@@ -4755,48 +4847,83 @@ function allyCard(m, view) {
   return `<div class="card med-card"><div class="med-top">${small}<div class="med-body"><div class="title">${title}</div><div class="meta">${year}${m.genre ? ' · ' + escapeHtml(m.genre) : ''} ${rating}</div>${desc ? `<div class="med-desc">${escapeHtml(desc)}</div>` : ''}</div></div></div>`;
 }
 
+function allySame(a, b) {
+  if (a.tmdbId && b.tmdbId && String(a.tmdbId) === String(b.tmdbId)) return true;
+  return a.title && b.title && a.title.toLowerCase() === b.title.toLowerCase();
+}
+
 function allyList(status, btn) {
   if (btn) btn.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === btn));
   window._allyTab = status;
+  window._allyFolder = '';
+  window._allySort = 'recent';
+  window._allyCompare = false;
+  paintAlly();
+}
+
+function allyChip(kind, value) {
+  if (kind === 'folder') window._allyFolder = window._allyFolder === value ? '' : value;
+  if (kind === 'sort') window._allySort = value;
+  if (kind === 'compare') window._allyCompare = !window._allyCompare;
+  paintAlly();
+}
+
+function paintAlly() {
   const el = document.getElementById('allyList');
   const lib = window._ally?.library || [];
+  const status = window._allyTab || 'watchlist';
   if (!el) return;
-  if (status === 'folders') {
-    const names = [...new Set(lib.flatMap(m => Array.isArray(m.folders) ? m.folders : (m.folder ? [m.folder] : [])))].filter(f => f && !/^\d{4}s$/.test(f));
-    el.innerHTML = names.length ? names.map(f => {
-      const rows = lib.filter(m => (m.folders || []).includes(f) || m.folder === f);
-      return `<div class="stat-label" style="margin:8px 0 4px;">${escapeHtml(f)}</div>` + rows.map(m => allyCard(m, 'bullet')).join('');
-    }).join('') : '<p class="backup-note">No custom folders.</p>';
-    return;
-  }
-  if (status === 'compare') {
+  if (status === 'stats') {
     const mine = movies;
-    const both = lib.filter(m => mine.some(x => (m.tmdbId && x.tmdbId && String(m.tmdbId) === String(x.tmdbId)) || (m.title && x.title && m.title.toLowerCase() === x.title.toLowerCase())));
+    const both = lib.filter(m => mine.some(x => allySame(m, x)));
+    const ratedBoth = both.filter(m => m.rating != null && mine.some(x => allySame(m, x) && x.rating != null));
     const theirRated = lib.filter(m => m.rating != null);
     const myRated = mine.filter(m => m.rating != null);
     const avg = arr => arr.length ? Math.round(arr.reduce((s, m) => s + (m.rating || 0), 0) / arr.length) : 0;
+    const closer = ratedBoth.map(m => {
+      const me = mine.find(x => allySame(m, x));
+      return { title: m.title, them: m.rating, me: me?.rating, gap: Math.abs((m.rating || 0) - (me?.rating || 0)) };
+    }).sort((a, b) => a.gap - b.gap);
     el.innerHTML = `
       <div class="backup-box" style="margin-bottom:8px;">
         <div class="stat-label">Side by side</div>
         <p class="backup-note">They have ${lib.length}. You have ${mine.length}.</p>
         <p class="backup-note">Their average ${avg(theirRated)}%. Yours ${avg(myRated)}%.</p>
-        <p class="backup-note">${both.length} in common.</p>
-      </div>` + (both.length ? both.map(m => {
-        const me = mine.find(x => (m.tmdbId && x.tmdbId && String(m.tmdbId) === String(x.tmdbId)) || (m.title && x.title && m.title.toLowerCase() === x.title.toLowerCase()));
-        return `<div class="bullet-item"><span class="bullet-title">${escapeHtml(m.title || '')}</span><span class="meta">Them ${m.rating != null ? m.rating + '%' : '—'} · You ${me?.rating != null ? me.rating + '%' : '—'}</span></div>`;
-      }).join('') : '<p class="backup-note">No movies in common yet.</p>');
+        <p class="backup-note">${both.length} in common. ${ratedBoth.length} you both rated.</p>
+        <p class="backup-note">Closest taste: ${closer[0] ? escapeHtml(closer[0].title) + ' · ' + closer[0].gap + ' apart' : '—'}</p>
+      </div>` + (ratedBoth.length ? ratedBoth.map(m => {
+        const me = mine.find(x => allySame(m, x));
+        return `<div class="bullet-item"><span class="bullet-title">${escapeHtml(m.title || '')}</span><span class="meta">Them ${m.rating}% · You ${me?.rating}%</span></div>`;
+      }).join('') : '<p class="backup-note">No rated movies in common yet.</p>');
     return;
   }
-  const rows = lib.filter(m => {
+  let rows = lib.filter(m => {
     if (status === 'now') return m.status === 'watching';
     if (status === 'next') return m.status === 'next';
     return (m.status || 'watchlist') === status;
   });
-  if (!rows.length) { el.innerHTML = '<p class="backup-note">Nothing here.</p>'; return; }
+  const folders = [...new Set(rows.flatMap(m => Array.isArray(m.folders) ? m.folders : (m.folder ? [m.folder] : [])))].filter(f => f && !/^\d{4}s$/.test(f));
+  if (window._allyFolder) rows = rows.filter(m => (m.folders || []).includes(window._allyFolder) || m.folder === window._allyFolder);
+  if (window._allyCompare) rows = rows.filter(m => m.rating != null && movies.some(x => allySame(m, x) && x.rating != null));
+  const sort = window._allySort || 'recent';
+  if (sort === 'best') rows.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+  else if (sort === 'worst') rows.sort((a, b) => (a.rating || 0) - (b.rating || 0));
+  else if (sort === 'title') rows.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+  else rows.sort((a, b) => (b.ratedAt || b.addedAt || 0) - (a.ratedAt || a.addedAt || 0));
+  const chips = `
+    <div class="sub-row" style="flex-wrap:wrap; margin-bottom:6px;">
+      <button type="button" class="decade-chip${sort==='recent'?' on':''}" onclick="allyChip('sort','recent')">Recent</button>
+      <button type="button" class="decade-chip${sort==='best'?' on':''}" onclick="allyChip('sort','best')">Highest</button>
+      <button type="button" class="decade-chip${sort==='worst'?' on':''}" onclick="allyChip('sort','worst')">Worst</button>
+      <button type="button" class="decade-chip${sort==='title'?' on':''}" onclick="allyChip('sort','title')">Title</button>
+      <button type="button" class="decade-chip${window._allyCompare?' on':''}" onclick="allyChip('compare')">Compare</button>
+      ${folders.map(f => `<button type="button" class="decade-chip${window._allyFolder===f?' on':''}" onclick="allyChip('folder', ${escapeHtml(JSON.stringify(f))})">${escapeHtml(f)}</button>`).join('')}
+    </div>`;
+  if (!rows.length) { el.innerHTML = chips + '<p class="backup-note">Nothing here.</p>'; return; }
   const view = allyView();
   const wrap = view === 'large' ? 'list-container large' : view === 'medium' ? 'list-container medium' : '';
   const html = rows.map(m => allyCard(m, view)).join('');
-  el.innerHTML = wrap ? `<div class="${wrap}">${html}</div>` : html;
+  el.innerHTML = chips + (wrap ? `<div class="${wrap}">${html}</div>` : html);
 }
 
 async function showFriendProfile(id) {
