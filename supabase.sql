@@ -65,6 +65,7 @@ create table if not exists public.legions (
 
 alter table public.legions add column if not exists bio text;
 alter table public.legions add column if not exists avatar text;
+alter table public.legions add column if not exists banner text;
 alter table public.legions add column if not exists member_limit int;
 
 create table if not exists public.legion_members (

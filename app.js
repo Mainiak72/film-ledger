@@ -4191,7 +4191,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.72</p>
+    <p class="backup-note app-foot">Film Ledger v8.73</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -4340,7 +4340,7 @@ async function paintHouse() {
     const mine = await legionFetch('/rest/v1/legion_members?user_id=eq.' + session.user.id + '&select=legion_id,role');
     const ids = (mine || []).map(r => r.legion_id).filter(Boolean);
     if (ids.length) {
-      const rows = await legionFetch('/rest/v1/legions?id=in.(' + ids.join(',') + ')&select=id,name,public,bio,avatar,member_limit,owner_id');
+      const rows = await legionFetch('/rest/v1/legions?id=in.(' + ids.join(',') + ')&select=id,name,public,bio,avatar,banner,member_limit,owner_id');
       joined = rows || [];
     }
   }
@@ -4348,7 +4348,7 @@ async function paintHouse() {
   local.forEach((h, i) => { if (h.id) byId[h.id] = i; });
   joined.forEach(r => {
     if (!byId[r.id] && byId[r.id] !== 0) {
-      local.push({ name: r.name, public: r.public, id: r.id, bio: r.bio || '', avatar: r.avatar || '', limit: r.member_limit || '', owner: r.owner_id });
+      local.push({ name: r.name, public: r.public, id: r.id, bio: r.bio || '', avatar: r.avatar || '', banner: r.banner || '', limit: r.member_limit || '', owner: r.owner_id });
     }
   });
   saveHouses(local);
@@ -4544,11 +4544,11 @@ async function joinPublic(id) {
     headers: { Prefer: 'return=minimal' },
     body: JSON.stringify({ legion_id: id, user_id: session.user.id, role: 'member' })
   });
-  const info = await legionFetch('/rest/v1/legions?id=eq.' + id + '&select=id,name,public,bio,avatar,member_limit');
+  const info = await legionFetch('/rest/v1/legions?id=eq.' + id + '&select=id,name,public,bio,avatar,banner,member_limit');
   const row = (info || [])[0];
   const list = houses();
   if (row && !list.some(h => h.id === row.id)) {
-    list.push({ name: row.name, public: row.public, id: row.id, bio: row.bio || '', avatar: row.avatar || '', limit: row.member_limit || '' });
+    list.push({ name: row.name, public: row.public, id: row.id, bio: row.bio || '', avatar: row.avatar || '', banner: row.banner || '', limit: row.member_limit || '' });
     saveHouses(list);
   }
   showToast('Joined');
@@ -4560,19 +4560,25 @@ function openLegion(i) {
   const h = list[i];
   const box = document.getElementById('communityBody');
   if (!h || !box) return;
-  const isConsul = true;
+  const bannerStyle = h.banner ? `background-image:url('${h.banner.replace(/'/g, '')}')` : '';
   box.innerHTML = `
-    <div class="backup-box">
-      <button type="button" onclick="paintHouse()">Back</button>
-      <div style="display:flex; gap:12px; align-items:center; margin:10px 0;">
-        <button type="button" onclick="openLegionPicture(${i})" style="background:none; border:none; padding:0;">
-          ${h.avatar ? `<img src="${h.avatar}" alt="" style="width:72px; height:72px; border-radius:50%;">` : '<div style="width:72px; height:72px; border-radius:50%; background:#222;"></div>'}
+    <div class="backup-box legion-page">
+      <div class="legion-banner" style="${bannerStyle}">
+        ${h.banner ? '' : '<span class="legion-banner-empty">Banner</span>'}
+        <button type="button" class="legion-banner-edit" onclick="openLegionBanner(${i})">Edit banner</button>
+      </div>
+      <div class="legion-head">
+        <button type="button" class="legion-pfp" onclick="openLegionPicture(${i})">
+          ${h.avatar ? `<img src="${h.avatar}" alt="">` : '<div></div>'}
         </button>
-        <div>
+        <div class="legion-meta">
           <div class="stat-label">${escapeHtml(h.name)}</div>
           <p class="backup-note">${h.public ? 'Public' : 'Private'}${h.limit ? ' · limit ' + h.limit : ' · no limit'}</p>
-          <button type="button" onclick="openLegionPicture(${i})">Edit picture</button>
         </div>
+      </div>
+      <div class="legion-nav">
+        <button type="button" onclick="paintHouse()">Back</button>
+        <button type="button" class="master-save" onclick="saveLegionPage(${i})">Save legion</button>
       </div>
       <div id="legionSettings${i}">
         <input id="houseName${i}" type="text" value="${escapeHtml(h.name)}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
@@ -4587,7 +4593,6 @@ function openLegion(i) {
           </select>
         </label>
         <div class="backup-actions">
-          <button type="button" onclick="saveLegionPage(${i})">Save</button>
           <button type="button" onclick="clearLegionChat(${i})">Clear chat</button>
           <button type="button" onclick="leaveHouse(${i})">Leave</button>
         </div>
@@ -4607,6 +4612,29 @@ function openLegion(i) {
     </div>`;
   if (h.id) { showMembers(h.id, i); loadLegionChat(i); }
   else document.getElementById('memberBox').innerHTML = '<p class="backup-note">Just you. Consul.</p>';
+}
+
+function openLegionBanner(i) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.style.cssText = 'position:fixed; left:-9999px; top:0;';
+  document.body.appendChild(input);
+  input.onchange = async () => {
+    const file = input.files && input.files[0];
+    input.remove();
+    if (!file) return;
+    try {
+      const src = await photoToData(file);
+      const list = houses();
+      if (!list[i]) return;
+      list[i].banner = src;
+      saveHouses(list);
+      showToast('Banner set. Press Save legion to keep it.');
+      openLegion(i);
+    } catch (e) { showToast('Could not open that photo'); }
+  };
+  input.click();
 }
 
 function openLegionPicture(i) {
@@ -4803,7 +4831,7 @@ async function saveLegionPage(i) {
     await legionFetch('/rest/v1/legions?id=eq.' + h.id, {
       method: 'PATCH',
       headers: { Prefer: 'return=minimal' },
-      body: JSON.stringify({ name: h.name, bio: h.bio, avatar: h.avatar || null, member_limit: h.limit ? Number(h.limit) : null })
+      body: JSON.stringify({ name: h.name, bio: h.bio, avatar: h.avatar || null, banner: h.banner || null, member_limit: h.limit ? Number(h.limit) : null })
     });
   }
   showToast('Legion saved');
@@ -4964,10 +4992,16 @@ async function loadFriends() {
 }
 
 function allyView() {
-  return localStorage.getItem('allyView') || 'medium';
+  const key = 'ally-' + (window._allyTab || 'watchlist');
+  const views = JSON.parse(localStorage.getItem('viewModes') || '{}');
+  return views[key] || 'large';
 }
 function setAllyView(mode) {
-  localStorage.setItem('allyView', mode);
+  const key = 'ally-' + (window._allyTab || 'watchlist');
+  const views = JSON.parse(localStorage.getItem('viewModes') || '{}');
+  views[key] = mode;
+  localStorage.setItem('viewModes', JSON.stringify(views));
+  if (accountReady) saveLibrary();
   allyList(window._allyTab || 'watchlist');
 }
 function allyViewToggle() {
