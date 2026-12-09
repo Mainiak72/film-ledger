@@ -336,9 +336,9 @@ function renderItem(m, view, rank, moves) {
       <div class="med-body">
         <div class="title">${titleHtml}</div>
         <div class="meta">${year} ${rating}</div>
-        ${medDesc ? `<div class="meta med-desc">${escapeHtml(medDesc)}${medDesc.length >= 90 ? '…' : ''}</div>` : ''}
+        ${medDesc ? `<div class="poster-desc">${escapeHtml(medDesc)}${medDesc.length >= 90 ? '…' : ''}</div>` : ''}
       </div>
-      <div class="item-actions" onclick="event.stopPropagation()">${libraryButtons(m, rank, moves)}</div>
+      <div class="item-actions" onclick="event.stopPropagation()">${libraryButtons(m, rank, moves, 'medium')}</div>
     </div>`;
 }
 

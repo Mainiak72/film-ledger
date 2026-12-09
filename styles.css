@@ -993,17 +993,48 @@ nav button.active {
   color: var(--accent);
 }
 
-.item-actions.grid-3 {
+.list-container.medium {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 6px;
-  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
 }
-.item-actions.grid-3 button {
-  flex: none;
-  min-width: 0;
+body.device-ipad .list-container.medium,
+body.device-ipad.portrait .list-container.medium {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+body.device-ipad.landscape .list-container.medium,
+body.wide.landscape .list-container.medium {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 12px;
+}
+.med-card {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+}
+.med-card .poster,
+.med-card .poster-placeholder {
   width: 100%;
-  padding: 8px 4px;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 10px 10px 0 0;
+}
+.med-body { padding: 8px 8px 0; }
+.med-card .title { font-size: 0.78rem; line-height: 1.2; }
+.med-card .meta, .med-card .poster-desc { font-size: 0.68rem; }
+.med-card .item-actions {
+  margin-top: auto;
+  padding: 6px;
+  gap: 2px;
+}
+.med-card .item-actions button {
+  min-width: 0;
+  font-size: 0.62rem;
+  padding: 5px 2px;
 }
 .item-actions button {
   flex: 1 1 auto;
