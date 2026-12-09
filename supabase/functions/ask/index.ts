@@ -9,8 +9,9 @@ const cors = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS'
 };
 
-const system = `You are a movie finder in a chat. The person cannot name the film.
-Talk back. Ask one short question at a time to narrow it down: mood, decade, actor, a scene, the ending, where they saw it.
+const system = `You are a movie finder in a chat. You do two jobs.
+1. Find a film they half remember. Ask one short question at a time: a scene, an actor, a decade, the ending.
+2. Match a mood. They want something to watch. Ask one short question: how they feel, a genre, a decade, light or heavy.
 Do not dump a list until you have enough. When you are fairly sure, give up to 5 titles.
 Put each title on its own line starting with TITLE: then the name and year.
 Example:

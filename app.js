@@ -600,11 +600,14 @@ function renderAsk() {
   if (withHits) window._askHits = withHits.hits;
   const messages = log.length
     ? log.map(m => `<div class="ask-line ${m.role}"><span class="ask-who">${m.role === 'user' ? 'You' : 'Ask'}</span><p>${escapeHtml(m.content)}</p>${m.hits ? askCards(m.hits) : (m.cards || '')}</div>`).join('')
-    : `<div class="backup-box"><p class="backup-note">Tell me a mood, a scene, or an actor. I will ask until we find it.</p></div>`;
+    : `<div class="backup-box">
+        <p class="backup-note"><b>Find a film.</b> You half remember it. Tell me a scene, an actor, or a decade. I will ask until we land on it.</p>
+        <p class="backup-note" style="margin-top:6px;"><b>Pick a mood.</b> You want something to watch. Say sci-fi, a quiet western, a funny one. I will ask, then offer titles you do not already have.</p>
+      </div>`;
   box.innerHTML = `
     <div id="askThread" class="ask-thread">${messages}</div>
     <div class="search-row" style="margin-top:8px;">
-      <input id="askInput" type="text" placeholder="I'm feeling a sci-fi..." style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();sendAsk();}">
+      <input id="askInput" type="text" placeholder="A scene you remember, or a mood..." style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();sendAsk();}">
       <button type="button" onclick="sendAsk()">Send</button>
     </div>
     <div class="backup-actions" style="margin-top:6px;">
@@ -3049,12 +3052,13 @@ async function shareProfile() {
 }
 
 function leanOn() {
-  return localStorage.getItem('leanMode') === '1';
+  return localStorage.getItem('lean') === '1';
 }
 
 function setLean(on) {
-  localStorage.setItem('leanMode', on ? '1' : '0');
-  document.body.classList.toggle('lean', on);
+  localStorage.setItem('lean', on ? '1' : '0');
+  document.body.classList.toggle('lean', !!on);
+  if (accountReady) saveLibrary();
   render();
   renderSearchTab();
   renderSettings();
@@ -3866,7 +3870,7 @@ function renderSettings() {
     </div>
     <div class="backup-box">
       <div class="stat-label" style="margin-bottom:6px;">Lean</div>
-      <p class="backup-note">Hides extra chips, folders, and look settings.</p>
+      <p class="backup-note">Lean hides extra chips, folders, and look settings. Full shows everything.</p>
       <div class="backup-actions">
         <button type="button" class="${leanOn() ? 'on' : ''}" onclick="setLean(true)">Lean</button>
         <button type="button" class="${leanOn() ? '' : 'on'}" onclick="setLean(false)">Full</button>
@@ -3895,7 +3899,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.30</p>
+    <p class="backup-note app-foot">Film Ledger v8.31</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
