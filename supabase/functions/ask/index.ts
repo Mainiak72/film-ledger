@@ -19,8 +19,23 @@ TITLE: Blade Runner (1982)
 After the titles, ask if any of those sound right.
 Keep it short. No spoilers unless they ask.`;
 
+const PAID = ['teague.n@icloud.com'];
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+
+  const token = (req.headers.get('Authorization') || '').replace('Bearer ', '');
+  let email = '';
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1] || ''));
+    email = String(payload.email || '').toLowerCase();
+  } catch { email = ''; }
+  if (!PAID.includes(email)) {
+    return new Response(JSON.stringify({ error: 'Ask is for paid accounts only.' }), {
+      status: 403,
+      headers: { ...cors, 'Content-Type': 'application/json' }
+    });
+  }
 
   const key = (Deno.env.get('XAI_KEY') || '').trim();
   if (!key) {
