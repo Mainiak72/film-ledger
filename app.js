@@ -1614,10 +1614,13 @@ function renderSeasonal(page = 1) {
   const decadeQ = decade === 'all' ? '' : (endpoint === 'tv'
     ? `&first_air_date.gte=${decade}-01-01&first_air_date.lte=${Number(decade)+9}-12-31`
     : `&primary_release_date.gte=${decade}-01-01&primary_release_date.lte=${Number(decade)+9}-12-31`);
-    tmdbFetch(`discover/${endpoint}&with_genres=${genreId}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false${decadeQ}`)
-    .then(r => r.json()).then(data => {
-      const results = (data.results || []).slice(0, 20);
-      if (!results.length) { el.innerHTML = `<div class="empty">No ${label} ${typeLabel.toLowerCase()} found.</div>`; return; }
+  fetchUnaddedPage(
+    p => `discover/${endpoint}&with_genres=${genreId}&language=en-US&page=${p}&sort_by=popularity.desc&include_adult=false${decadeQ}`,
+    endpoint,
+    page
+  ).then(data => {
+      const results = data.results || [];
+      if (!results.length) { el.innerHTML = `<div class="empty">No new ${label} ${typeLabel.toLowerCase()} found.</div>`; return; }
       const view = getViewMode('seasonal');
       window.lastSearchResults = results.map(m => ({ ...m, media_type: endpoint }));
       el.innerHTML = tabHead(`<h3>${label} ${typeLabel}</h3>`, 'seasonal', 'seasonal') + seasonPick + `<div class="list-container ${view}">` + results.map(m => {
@@ -1715,9 +1718,10 @@ function loadPopularRecs(el, page) {
 
 function paintRecommendations(el, items, page, seed, seeds, watched, pick, decade) {
   const view = getViewMode('recs');
+  const fresh = items.filter(m => !alreadyAdded(m.id, m.endpoint));
   const per = 20;
-  const total = Math.max(1, Math.ceil(items.length / per));
-  const pageItems = items.slice((page - 1) * per, page * per);
+  const total = Math.max(1, Math.ceil(fresh.length / per));
+  const pageItems = fresh.slice((page - 1) * per, page * per);
   window.lastSearchResults = pageItems;
   const bar = pageBar(page, total, 'renderRecommendations');
   const cards = pageItems.map((m, idx) => {
@@ -2191,9 +2195,11 @@ function searchByGenres(page, apiKey, resultsEl) {
   const keywords = searchGenres.map(name => MAIN_GENRES.find(([n]) => n === name)?.[2]).filter(Boolean).join(',');
   const keyQ = keywords ? `&with_keywords=${keywords}` : '';
   window._discover = { type: 'genres', name: label, page, endpoint };
-  tmdbFetch(`discover/${endpoint}&with_genres=${ids}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false${date}${anime}${keyQ}`)
-    .then(r => r.json())
-    .then(data => { window._discoverData = data; paintDiscover(resultsEl, data, endpoint, label, page); })
+  fetchUnaddedPage(
+    p => `discover/${endpoint}&with_genres=${ids}&language=en-US&page=${p}&sort_by=popularity.desc&include_adult=false${date}${anime}${keyQ}`,
+    endpoint,
+    page
+  ).then(data => { window._discoverData = data; paintDiscover(resultsEl, data, endpoint, label, page); })
     .catch(() => resultsEl.innerHTML = '<div class="empty">Genre search failed.</div>');
 }
 
@@ -2270,9 +2276,11 @@ function showGenreResults(genreId, name, page = 1) {
   const endpoint = currentMode === 'tv' ? 'tv' : 'movie';
   window._discover = { type: 'genre', genreId, name, page };
   resultsEl.innerHTML = '<div class="empty">Loading ' + escapeHtml(name) + '...</div>';
-  tmdbFetch(`discover/${endpoint}&with_genres=${genreId}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false`)
-    .then(r => r.json())
-    .then(data => { window._discover.endpoint = endpoint; window._discoverData = data; paintDiscover(resultsEl, data, endpoint, name, page); })
+  fetchUnaddedPage(
+    p => `discover/${endpoint}&with_genres=${genreId}&language=en-US&page=${p}&sort_by=popularity.desc&include_adult=false`,
+    endpoint,
+    page
+  ).then(data => { window._discover.endpoint = endpoint; window._discoverData = data; paintDiscover(resultsEl, data, endpoint, name, page); })
     .catch(() => resultsEl.innerHTML = '<div class="empty">Failed to load genre.</div>');
 }
 
@@ -2282,9 +2290,11 @@ function showCompanyResults(companyId, name, page = 1) {
   const endpoint = currentMode === 'tv' ? 'tv' : 'movie';
   window._discover = { type: 'company', companyId, name, page };
   resultsEl.innerHTML = '<div class="empty">Loading ' + escapeHtml(name) + '...</div>';
-  tmdbFetch(`discover/${endpoint}&with_companies=${companyId}&language=en-US&page=${page}&sort_by=popularity.desc&include_adult=false`)
-    .then(r => r.json())
-    .then(data => { window._discover.endpoint = endpoint; window._discoverData = data; paintDiscover(resultsEl, data, endpoint, name, page); })
+  fetchUnaddedPage(
+    p => `discover/${endpoint}&with_companies=${companyId}&language=en-US&page=${p}&sort_by=popularity.desc&include_adult=false`,
+    endpoint,
+    page
+  ).then(data => { window._discover.endpoint = endpoint; window._discoverData = data; paintDiscover(resultsEl, data, endpoint, name, page); })
     .catch(() => resultsEl.innerHTML = '<div class="empty">Failed to load studio.</div>');
 }
 
@@ -2299,15 +2309,39 @@ function alreadyAdded(id, endpoint) {
   return movies.some(x => String(x.tmdbId) === String(id) && (x.mediaType || 'movie') === (endpoint || 'movie'));
 }
 
+async function fetchUnaddedPage(buildPath, endpoint, displayPage, size = 20) {
+  const need = displayPage * size;
+  const collected = [];
+  let tmdbPage = 1;
+  let totalPages = 1;
+  let more = true;
+  while (collected.length < need && tmdbPage <= totalPages && tmdbPage <= 100) {
+    const data = await tmdbFetch(buildPath(tmdbPage)).then(r => r.json()).catch(() => ({}));
+    totalPages = Math.min(data.total_pages || 1, 500);
+    const batch = data.results || [];
+    if (!batch.length) { more = false; break; }
+    for (const m of batch) {
+      if (!alreadyAdded(m.id, endpoint)) collected.push(m);
+    }
+    tmdbPage++;
+    more = tmdbPage <= totalPages;
+  }
+  const start = (displayPage - 1) * size;
+  return {
+    results: collected.slice(start, start + size),
+    total_pages: more || collected.length > start + size ? displayPage + 1 : displayPage,
+    page: displayPage
+  };
+}
+
 function paintDiscover(resultsEl, data, endpoint, label, page) {
-  const hideAdded = window._discover && window._discover.type === 'genres';
-  const hits = (data.results || []).filter(m => !hideAdded || !alreadyAdded(m.id, endpoint));
+  const hits = data.results || [];
   window.lastSearchResults = hits.map(m => ({ ...m, media_type: endpoint }));
   const view = getViewMode('search');
   const items = hits.map((m, idx) => renderSearchItem(m, idx, endpoint, view)).join('');
   const total = data.total_pages || 1;
   const bar = pageBar(page, Math.min(total, 50), 'discoverPage');
-  const decadePick = hideAdded ? `
+  const decadePick = window._discover && window._discover.type === 'genres' ? `
     <div class="pick-row">
       <label>Decade
         <select onchange="setGenreDecade(this.value)">
@@ -3991,7 +4025,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.43</p>
+    <p class="backup-note app-foot">Film Ledger v8.44</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -4661,6 +4695,7 @@ function confirmAdd(key, fn) {
     const added = movies[movies.length - 1];
     justAdded = { key, tmdbId: added.tmdbId, mediaType: added.mediaType, at: Date.now() };
     paintAdded(added.tmdbId, added.mediaType);
+    if (window._discover && window._discover.type) discoverPage(window._discover.page || 1);
   }
 }
 
