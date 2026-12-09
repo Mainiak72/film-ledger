@@ -4005,6 +4005,20 @@ function saveAvatarFit() {
     const dh = base.h * s * (size / box);
     ctx.drawImage(img, x * (size / box), y * (size / box), dw, dh);
     const data = c.toDataURL('image/jpeg', 0.85);
+    if (window._legionFitIndex != null) {
+      const list = houses();
+      const idx = window._legionFitIndex;
+      if (list[idx]) {
+        list[idx].avatar = data;
+        saveHouses(list);
+        if (list[idx].id) legionFetch('/rest/v1/legions?id=eq.' + list[idx].id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ avatar: data }) });
+      }
+      window._legionFitIndex = null;
+      document.querySelectorAll('.sheet').forEach(el => el.remove());
+      openLegion(idx);
+      showToast('Picture saved');
+      return;
+    }
     try {
       localStorage.setItem('ledgerAvatar', data);
       if (src) localStorage.setItem('ledgerAvatarRaw', src);
@@ -4156,7 +4170,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.69</p>
+    <p class="backup-note app-foot">Film Ledger v8.70</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -4525,43 +4539,74 @@ function openLegion(i) {
   const h = list[i];
   const box = document.getElementById('communityBody');
   if (!h || !box) return;
-  const marks = legionMarks();
-  window._legionMarks = marks;
+  const isConsul = true;
   box.innerHTML = `
     <div class="backup-box">
       <button type="button" onclick="paintHouse()">Back</button>
       <div style="display:flex; gap:12px; align-items:center; margin:10px 0;">
-        ${h.avatar ? `<img src="${h.avatar}" alt="" style="width:72px; height:72px; border-radius:50%;">` : '<div style="width:72px; height:72px; border-radius:50%; background:#222;"></div>'}
+        <button type="button" onclick="openLegionPicture(${i})" style="background:none; border:none; padding:0;">
+          ${h.avatar ? `<img src="${h.avatar}" alt="" style="width:72px; height:72px; border-radius:50%;">` : '<div style="width:72px; height:72px; border-radius:50%; background:#222;"></div>'}
+        </button>
         <div>
           <div class="stat-label">${escapeHtml(h.name)}</div>
           <p class="backup-note">${h.public ? 'Public' : 'Private'}${h.limit ? ' · limit ' + h.limit : ' · no limit'}</p>
+          <button type="button" onclick="openLegionPicture(${i})">Edit picture</button>
         </div>
       </div>
-      <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-bottom:10px;">
-        ${marks.map((src, n) => `<button type="button" onclick="setLegionMark(${i}, ${n})" style="background:none; border:none; padding:0;"><img src="${src}" alt="" style="width:48px; height:48px; border-radius:50%;"></button>`).join('')}
-        <button type="button" onclick="pickLegionPhoto(${i})" style="background:none; border:1px solid #2e2820; border-radius:50%; width:48px; height:48px; color:#a89880;">+</button>
+      <div id="legionSettings${i}">
+        <input id="houseName${i}" type="text" value="${escapeHtml(h.name)}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
+        <textarea id="houseBio${i}" placeholder="Bio" style="width:100%; min-height:60px; background:var(--surface); color:#a89880; border:1px solid #2e2820; border-radius:10px; padding:8px;">${escapeHtml(h.bio || '')}</textarea>
+        <input id="houseLimit${i}" type="number" min="0" placeholder="Member limit, blank for none" value="${h.limit || ''}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
+        <label class="meta" style="display:block; margin:8px 0;">Clear chat
+          <select id="houseClear${i}" style="margin-left:8px; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:6px; border-radius:8px;">
+            <option value="never"${h.chatClear==='never'||!h.chatClear?' selected':''}>Never</option>
+            <option value="day"${h.chatClear==='day'?' selected':''}>Every day</option>
+            <option value="week"${h.chatClear==='week'?' selected':''}>Every week</option>
+            <option value="month"${h.chatClear==='month'?' selected':''}>Every month</option>
+          </select>
+        </label>
+        <div class="backup-actions">
+          <button type="button" onclick="saveLegionPage(${i})">Save</button>
+          <button type="button" onclick="clearLegionChat(${i})">Clear chat</button>
+          <button type="button" onclick="leaveHouse(${i})">Leave</button>
+        </div>
       </div>
-      <input id="houseName${i}" type="text" value="${escapeHtml(h.name)}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
-      <textarea id="houseBio${i}" placeholder="Bio" style="width:100%; min-height:60px; background:var(--surface); color:#a89880; border:1px solid #2e2820; border-radius:10px; padding:8px;">${escapeHtml(h.bio || '')}</textarea>
-      <input id="houseLimit${i}" type="number" min="0" placeholder="Member limit, blank for none" value="${h.limit || ''}" style="width:100%; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px; margin:8px 0;">
-      <div class="backup-actions">
-        <button type="button" onclick="saveLegionPage(${i})">Save</button>
-        <button type="button" onclick="leaveHouse(${i})">Leave</button>
+      <div class="backup-actions" style="margin-top:10px;">
+        <button type="button" id="inviteBtn${i}" onclick="openInviteList(${i})">Invite allies</button>
       </div>
-      <div class="stat-label" style="margin:12px 0 6px;">Invite allies</div>
-      <div id="inviteList${i}"><p class="backup-note">Loading allies...</p></div>
       <div class="stat-label" style="margin:12px 0 6px;">Ranks</div>
       <div id="memberBox"><p class="backup-note">Loading...</p></div>
       <div class="stat-label" style="margin:12px 0 6px;">Chat</div>
-      <div id="legionChat" style="max-height:220px; overflow-y:auto; margin-bottom:8px;"></div>
+      <div id="legionChat" style="margin-bottom:8px;"></div>
       <div style="display:flex; gap:6px;">
-        <input id="chatText" type="text" placeholder="Say something, or drop a movie" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
+        <input id="chatText" type="text" placeholder="Say something" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
+        <button type="button" onclick="openChatMovies(${i})">+</button>
         <button type="button" onclick="sendLegionChat(${i})">Send</button>
       </div>
-      <div id="chatMovies" style="margin-top:6px;"></div>
     </div>`;
-  if (h.id) { showMembers(h.id); loadInviteList(i); loadLegionChat(i); }
-  else document.getElementById('memberBox').innerHTML = '<p class="backup-note">Consul you</p>';
+  if (h.id) { showMembers(h.id, i); loadLegionChat(i); }
+  else document.getElementById('memberBox').innerHTML = '<p class="backup-note">Just you. Consul.</p>';
+}
+
+function openLegionPicture(i) {
+  document.querySelectorAll('.sheet').forEach(el => el.remove());
+  const marks = legionMarks();
+  window._legionMarks = marks;
+  const modal = document.createElement('div');
+  modal.className = 'sheet';
+  modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; display:flex; align-items:center; justify-content:center; padding:20px;';
+  modal.innerHTML = `
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:12px; max-width:320px; width:100%; padding:14px;">
+      <div class="stat-label" style="margin-bottom:8px;">Legion picture</div>
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:10px;">
+        ${marks.map((src, n) => `<button type="button" onclick="setLegionMark(${i}, ${n})" style="background:none; border:none; padding:0;"><img src="${src}" alt="" style="width:72px; height:72px; border-radius:50%;"></button>`).join('')}
+      </div>
+      <div class="backup-actions">
+        <button type="button" onclick="pickLegionPhoto(${i})">From photos</button>
+        <button type="button" onclick="this.closest('.sheet').remove()">Cancel</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
 }
 
 function pickLegionPhoto(i) {
@@ -4576,14 +4621,85 @@ function pickLegionPhoto(i) {
     if (!file) return;
     try {
       const src = await photoToData(file);
-      const list = houses();
-      if (!list[i]) return;
-      list[i].avatar = src;
-      saveHouses(list);
-      openLegion(i);
+      window._legionFitIndex = i;
+      openAvatarFit(src);
     } catch (e) { showToast('Could not open that photo'); }
   };
   input.click();
+}
+
+async function openInviteList(i) {
+  document.querySelectorAll('.sheet').forEach(el => el.remove());
+  const session = await ensureSession();
+  if (!session?.user?.id) return;
+  const res = await fetch(SUPABASE_URL + '/rest/v1/friendships?or=(requester.eq.' + session.user.id + ',addressee.eq.' + session.user.id + ')&status=eq.accepted&select=requester,addressee', { headers: sbHeaders(true) });
+  const rows = res.ok ? await res.json() : [];
+  const ids = [...new Set(rows.flatMap(r => [r.requester, r.addressee]).filter(id => id !== session.user.id))];
+  const people = ids.length ? await fetch(SUPABASE_URL + '/rest/v1/profiles?id=in.(' + ids.join(',') + ')&select=id,username', { headers: sbHeaders(true) }).then(r => r.ok ? r.json() : []) : [];
+  const modal = document.createElement('div');
+  modal.className = 'sheet';
+  modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; display:flex; align-items:center; justify-content:center; padding:20px;';
+  modal.innerHTML = `
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:12px; max-width:340px; width:100%; padding:14px; max-height:70vh; overflow:auto;">
+      <div class="stat-label" style="margin-bottom:8px;">Invite allies</div>
+      ${people.length ? people.map(p => `<div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0;"><span>${escapeHtml(p.username || 'Ally')}</span><button type="button" onclick="inviteFriendToLegion(${i}, '${p.id}')">Invite</button></div>`).join('') : '<p class="backup-note">No allies to invite.</p>'}
+      <div class="backup-actions" style="margin-top:10px;"><button type="button" onclick="this.closest('.sheet').remove()">Close</button></div>
+    </div>`;
+  document.body.appendChild(modal);
+}
+
+function openChatMovies(i) {
+  document.querySelectorAll('.sheet').forEach(el => el.remove());
+  const groups = [
+    ['Watchlist', movies.filter(m => m.status === 'watchlist')],
+    ['Watching', movies.filter(m => m.status === 'watching' || m.status === 'next')],
+    ['Watched', movies.filter(m => m.status === 'watched')]
+  ];
+  const modal = document.createElement('div');
+  modal.className = 'sheet';
+  modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; display:flex; align-items:center; justify-content:center; padding:20px;';
+  modal.innerHTML = `
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:12px; max-width:360px; width:100%; padding:14px; max-height:70vh; overflow:auto;">
+      <div class="stat-label" style="margin-bottom:8px;">Drop a movie</div>
+      ${groups.map(([label, list]) => `<div class="stat-label" style="margin:8px 0 4px;">${label}</div>${list.length ? list.slice(0, 30).map(m => `<button type="button" style="display:block; width:100%; text-align:left; margin:2px 0;" onclick="dropMovieChat(${i}, ${escapeHtml(JSON.stringify(m.title))}); this.closest('.sheet').remove();">${escapeHtml(m.title)}</button>`).join('') : '<p class="backup-note">None.</p>'}`).join('')}
+      <div class="backup-actions" style="margin-top:10px;"><button type="button" onclick="this.closest('.sheet').remove()">Close</button></div>
+    </div>`;
+  document.body.appendChild(modal);
+}
+
+const RANK_ORDER = ['Consul', 'Praetor', 'Tribune', 'Centurion', 'Legionary', 'Freeman'];
+
+function canKick(myRank, theirRank) {
+  const me = RANK_ORDER.indexOf(myRank);
+  const them = RANK_ORDER.indexOf(theirRank);
+  if (me < 0 || them < 0 || them <= me) return false;
+  if (myRank === 'Consul') return true;
+  if (myRank === 'Praetor') return them - me > 1;
+  return false;
+}
+
+function canInvite(rank) {
+  return rank === 'Consul' || rank === 'Praetor' || rank === 'Tribune';
+}
+
+async function clearLegionChat(i) {
+  const house = houses()[i];
+  if (!house?.id) return;
+  await legionFetch('/rest/v1/legion_chat?legion_id=eq.' + house.id, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+  house.chatCleared = Date.now();
+  saveHouses(houses());
+  loadLegionChat(i);
+  showToast('Chat cleared');
+}
+
+async function maybeClearChat(i) {
+  const house = houses()[i];
+  if (!house?.id || !house.chatClear || house.chatClear === 'never') return;
+  const span = house.chatClear === 'day' ? 86400000 : house.chatClear === 'week' ? 604800000 : 2592000000;
+  if (Date.now() - (house.chatCleared || 0) < span) return;
+  await legionFetch('/rest/v1/legion_chat?legion_id=eq.' + house.id, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+  house.chatCleared = Date.now();
+  saveHouses(houses());
 }
 
 async function loadInviteList(i) {
@@ -4614,8 +4730,8 @@ async function inviteFriendToLegion(i, userId) {
 async function loadLegionChat(i) {
   const house = houses()[i];
   const box = document.getElementById('legionChat');
-  const picks = document.getElementById('chatMovies');
   if (!box || !house?.id) return;
+  await maybeClearChat(i);
   const rows = await legionFetch('/rest/v1/legion_chat?legion_id=eq.' + house.id + '&select=id,user_id,body,movie,created_at&order=created_at.asc&limit=40');
   const ids = [...new Set((rows || []).map(r => r.user_id))];
   const names = {};
@@ -4624,8 +4740,6 @@ async function loadLegionChat(i) {
     (people || []).forEach(p => { names[p.id] = p.username || 'Ally'; });
   }
   box.innerHTML = (rows || []).length ? rows.map(r => `<div style="padding:4px 0;"><b>${escapeHtml(names[r.user_id] || 'Ally')}</b> ${escapeHtml(r.body || '')}${r.movie ? ` <span class="meta">· ${escapeHtml(r.movie)}</span>` : ''}</div>`).join('') : '<p class="backup-note">No messages yet.</p>';
-  box.scrollTop = box.scrollHeight;
-  if (picks) picks.innerHTML = movies.slice(0, 8).map(m => `<button type="button" onclick="dropMovieChat(${i}, ${escapeHtml(JSON.stringify(m.title))})">${escapeHtml(m.title)}</button>`).join(' ');
 }
 
 async function sendLegionChat(i, movie) {
@@ -4662,6 +4776,7 @@ async function saveLegionPage(i) {
   h.name = document.getElementById('houseName' + i)?.value.trim() || h.name;
   h.bio = document.getElementById('houseBio' + i)?.value.trim() || '';
   h.limit = document.getElementById('houseLimit' + i)?.value.trim() || '';
+  h.chatClear = document.getElementById('houseClear' + i)?.value || 'never';
   saveHouses(list);
   if (h.id) {
     await legionFetch('/rest/v1/legions?id=eq.' + h.id, {
@@ -4679,10 +4794,11 @@ function legionRank(role, index) {
   return ['Praetor', 'Tribune', 'Centurion', 'Legionary', 'Freeman'][Math.min(index, 4)];
 }
 
-async function showMembers(legionId) {
+async function showMembers(legionId, i) {
   const rows = await legionFetch('/rest/v1/legion_members?legion_id=eq.' + legionId + '&select=user_id,role');
   const box = document.getElementById('memberBox');
   if (!box) return;
+  const session = await ensureSession();
   if (!rows?.length) { box.innerHTML = '<p class="backup-note">Just you. Consul.</p>'; return; }
   const ids = rows.map(r => r.user_id);
   const people = await legionFetch('/rest/v1/profiles?id=in.(' + ids.join(',') + ')&select=id,username');
@@ -4690,20 +4806,29 @@ async function showMembers(legionId) {
   (people || []).forEach(p => { names[p.id] = p.username || 'No name'; });
   const ordered = [...rows].sort((a, b) => (a.role === 'owner' ? -1 : 1) - (b.role === 'owner' ? -1 : 1));
   let memberIndex = 0;
-  box.innerHTML = ordered.map(r => {
+  const ranked = ordered.map(r => {
     const rank = r.role === 'owner' ? 'Consul' : legionRank('member', memberIndex++);
-    return `
+    return { ...r, rank };
+  });
+  const me = ranked.find(r => r.user_id === session?.user?.id);
+  const myRank = me?.rank || 'Freeman';
+  window._myLegionRank = myRank;
+  const settings = document.getElementById('legionSettings' + i);
+  if (settings) settings.style.display = myRank === 'Consul' ? '' : 'none';
+  const invite = document.getElementById('inviteBtn' + i);
+  if (invite) invite.style.display = canInvite(myRank) ? '' : 'none';
+  box.innerHTML = ranked.map(r => `
     <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0;">
-      <span><b>${rank}</b> ${escapeHtml(names[r.user_id] || r.user_id.slice(0, 8))}</span>
-      ${r.role !== 'owner' ? `<button type="button" onclick="kickMember('${legionId}','${r.user_id}')">Kick</button>` : ''}
-    </div>`;
-  }).join('');
+      <span><b>${r.rank}</b> ${escapeHtml(names[r.user_id] || r.user_id.slice(0, 8))}</span>
+      ${canKick(myRank, r.rank) ? `<button type="button" onclick="kickMember('${legionId}','${r.user_id}')">Kick</button>` : ''}
+    </div>`).join('');
 }
 
 async function kickMember(legionId, userId) {
   await legionFetch('/rest/v1/legion_members?legion_id=eq.' + legionId + '&user_id=eq.' + userId, { method: 'DELETE' });
   showToast('Kicked');
-  showMembers(legionId);
+  const idx = houses().findIndex(h => h.id === legionId);
+  showMembers(legionId, idx);
 }
 
 function setCommunity(which) {
