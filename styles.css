@@ -734,6 +734,7 @@ nav button.active {
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+  scroll-behavior: auto;
   scrollbar-width: thin;
   scrollbar-color: #3a3328 transparent;
 }
@@ -1345,6 +1346,7 @@ body.device-ipad.landscape.font-large .list-container.large {
 
 .top10-pedestal .poster,
 .top10-pedestal .poster-placeholder {
+  display: block;
   width: 100%;
   height: 46vw;
   max-height: 260px;
@@ -1386,6 +1388,7 @@ body.device-ipad .top10-pedestal .poster {
   flex: 1 1 auto;
 }
 .top10-pedestal .first-extra {
+  min-height: 48px;
   margin-top: 10px;
   padding-top: 8px;
   border-top: 1px solid #2e2820;
