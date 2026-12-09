@@ -2818,6 +2818,8 @@ function addFromSearch(tmdbId, title, year, genreIds, overview, mediaType, poste
   fillCredits(item);
   renderList('watchlist', m => m.status === 'watchlist');
   markSearchResultAdded(tmdbId, mediaType, title);
+  paintAdded(tmdbId, mediaType);
+  paintAllAdded();
   } catch (err) {
     showToast('Could not add: ' + (err.message || 'error'));
   }
@@ -2844,35 +2846,12 @@ async function fillCredits(m) {
 
 function markSearchResultAdded(tmdbId, mediaType, title) {
   const id = String(tmdbId);
-  document.querySelectorAll('button').forEach(btn => {
-    const onclick = btn.getAttribute('onclick') || '';
-    let hit = false;
-    const indexMatch = onclick.match(/addFromSearchIndex\((\d+)\)/);
-    if (indexMatch && window.lastSearchResults) {
-      const item = window.lastSearchResults[parseInt(indexMatch[1], 10)];
-      hit = !!(item && String(item.id) === id);
-    }
-    if (!hit) {
-      const direct = onclick.match(/addFromSearch\(\s*(\d+)/);
-      hit = !!(direct && direct[1] === id);
-    }
-    if (!hit) return;
-
-    btn.textContent = 'Add';
-    btn.disabled = false;
-    btn.style.background = '';
-    btn.style.borderColor = '';
-    btn.style.color = '';
-
-    const card = btn.closest('.card') || btn.closest('.poster-card');
-    if (card) {
-      card.style.borderLeft = '4px solid #4ade80';
-      card.style.background = '#1a2e1a';
-      const titleEl = card.querySelector('.title, .poster-title');
-      if (titleEl && !titleEl.querySelector('.added-tag')) {
-        titleEl.insertAdjacentHTML('beforeend', ' <span class="added-tag">Added</span>');
-      }
-    }
+  document.querySelectorAll(`[data-id="${id}"]`).forEach(btn => {
+    const card = btn.closest('.poster-card, .card, .bullet-item, .search-box');
+    if (card) card.classList.add('added-halo');
+    btn.textContent = 'Added';
+    btn.disabled = true;
+    btn.className = 'added-btn';
   });
 }
 
@@ -4177,7 +4156,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.68</p>
+    <p class="backup-note app-foot">Film Ledger v8.69</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -4891,9 +4870,9 @@ async function openAlly(id) {
 
 function allyRating(m) {
   const mine = movies.find(x => allySame(m, x));
-  const them = m.rating != null ? m.rating + '%' : '';
-  const me = mine?.rating != null ? `<span style="color:var(--accent);">${mine.rating}%</span>` : '';
-  if (window._allyCompare && (them || me)) return [them, me].filter(Boolean).join(' · ');
+  const them = m.rating != null ? `<span class="ally-them">${m.rating}%</span>` : '';
+  const me = mine?.rating != null ? `<span class="ally-me">${mine.rating}%</span>` : '';
+  if (window._allyCompare) return [them, me].filter(Boolean).join(' · ');
   return them;
 }
 
@@ -4970,7 +4949,7 @@ function paintAlly() {
         <p class="backup-note">Closest taste: ${closer[0] ? escapeHtml(closer[0].title) + ' · ' + closer[0].gap + ' apart' : '—'}</p>
       </div>` + (ratedBoth.length ? ratedBoth.map(m => {
         const me = mine.find(x => allySame(m, x));
-        return `<div class="bullet-item"><span class="bullet-title">${escapeHtml(m.title || '')}</span><span class="meta">Them ${m.rating}% · You ${me?.rating}%</span></div>`;
+        return `<div class="bullet-item"><span class="bullet-title">${escapeHtml(m.title || '')}</span><span class="meta">Them ${m.rating}% · You <span class="ally-me">${me?.rating}%</span></span></div>`;
       }).join('') : '<p class="backup-note">No rated movies in common yet.</p>');
     return;
   }
@@ -4982,21 +4961,27 @@ function paintAlly() {
   const folders = [...new Set(rows.flatMap(m => Array.isArray(m.folders) ? m.folders : (m.folder ? [m.folder] : [])))].filter(f => f && !/^\d{4}s$/.test(f));
   if (window._allyFolder) rows = rows.filter(m => (m.folders || []).includes(window._allyFolder) || m.folder === window._allyFolder);
   if (window._allyCompare) rows = rows.filter(m => m.rating != null && movies.some(x => allySame(m, x) && x.rating != null));
-  const sort = window._allySort || 'recent';
+  const sort = window._allySort || '';
   if (sort === 'best') rows.sort((a, b) => (b.rating || 0) - (a.rating || 0));
   else if (sort === 'worst') rows.sort((a, b) => (a.rating || 0) - (b.rating || 0));
   else if (sort === 'title') rows.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
-  else rows.sort((a, b) => (b.ratedAt || b.addedAt || 0) - (a.ratedAt || a.addedAt || 0));
+  else if (sort === 'recent') rows.sort((a, b) => (b.ratedAt || b.addedAt || 0) - (a.ratedAt || a.addedAt || 0));
   const ratedTab = status === 'watched';
   const showFolders = status === 'watchlist';
+  const on = (kind, value) => {
+    if (kind === 'sort') return sort === value;
+    if (kind === 'compare') return !!window._allyCompare;
+    if (kind === 'folder') return window._allyFolder === value;
+    return false;
+  };
   const chips = `
     <div class="sub-row" style="flex-wrap:wrap; margin-bottom:6px; align-items:center;">
-      <button type="button" class="decade-chip${sort==='recent'?' on':''}" onclick="allyChip('sort','recent')">Recent</button>
-      ${ratedTab ? `<button type="button" class="decade-chip${sort==='best'?' on':''}" onclick="allyChip('sort','best')">Highest</button>
-      <button type="button" class="decade-chip${sort==='worst'?' on':''}" onclick="allyChip('sort','worst')">Worst</button>` : ''}
-      <button type="button" class="decade-chip${sort==='title'?' on':''}" onclick="allyChip('sort','title')">Title</button>
-      <button type="button" class="decade-chip${window._allyCompare?' on':''}" onclick="allyChip('compare')">Compare</button>
-      ${showFolders ? `<span class="chip-bar">|</span>${folders.map(f => `<button type="button" class="decade-chip${window._allyFolder===f?' on':''}" onclick="allyChip('folder', ${escapeHtml(JSON.stringify(f))})">${escapeHtml(f)}</button>`).join('')}` : ''}
+      <button type="button" class="decade-chip${on('sort','recent')?' on':''}" onclick="allyChip('sort','recent')">Recent</button>
+      ${ratedTab ? `<button type="button" class="decade-chip${on('sort','best')?' on':''}" onclick="allyChip('sort','best')">Highest</button>
+      <button type="button" class="decade-chip${on('sort','worst')?' on':''}" onclick="allyChip('sort','worst')">Worst</button>` : ''}
+      <button type="button" class="decade-chip${on('sort','title')?' on':''}" onclick="allyChip('sort','title')">Title</button>
+      <button type="button" class="decade-chip${on('compare')?' on':''}" onclick="allyChip('compare')">Compare</button>
+      ${showFolders && folders.length ? `<span class="chip-bar">|</span>${folders.map(f => `<button type="button" class="decade-chip${on('folder', f)?' on':''}" onclick="allyChip('folder', ${escapeHtml(JSON.stringify(f))})">${escapeHtml(f)}</button>`).join('')}` : ''}
     </div>`;
   if (!rows.length) { el.innerHTML = chips + '<p class="backup-note">Nothing here.</p>'; return; }
   const view = allyView();

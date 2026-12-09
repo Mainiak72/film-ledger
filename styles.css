@@ -1588,10 +1588,20 @@ body.device-ipad.landscape .top10-rest {
   min-width: 0;
   overflow: visible;
 }
-.decade-chip.on {
-  color: var(--accent);
-  border-color: var(--accent);
-  font-weight: 700;
+.chip-bar {
+  color: var(--muted);
+  padding: 0 4px;
+  font-size: 0.9rem;
+}
+.ally-me { color: var(--accent); font-weight: 700; }
+.ally-them { color: var(--text); }
+.decade-chip:not(.on),
+.genre-chip:not(.on),
+.sub-tab:not(.on) {
+  color: var(--text);
+  border-color: var(--border);
+  background: transparent;
+  font-weight: 500;
 }
 
 .bullet-actions {
