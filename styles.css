@@ -1459,13 +1459,16 @@ body.device-ipad .top10-pedestal .poster {
 }
 
 .banner-toggle {
-  margin: 8px 0 0;
+  display: block;
+  margin: 10px auto 0;
   background: transparent;
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 4px 10px;
-  font-size: 0.75rem;
+  padding: 8px 14px;
+  font-size: 0.8rem;
+  position: relative;
+  z-index: 2;
 }
 
 .top10-pedestal .poster-actions {
@@ -1821,9 +1824,6 @@ select:focus, input:focus, textarea:focus {
 @media (max-width: 480px) {
   .list-container.large {
     grid-template-columns: repeat(2, 1fr);
-  }
-  .top10-pedestal .poster-card {
-    width: 170px;
   }
   nav button { font-size: 0.72rem; padding: 6px 10px; }
   .container { padding: 12px 14px 100px; }
