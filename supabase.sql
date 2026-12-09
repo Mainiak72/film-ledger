@@ -67,6 +67,17 @@ alter table public.legions add column if not exists bio text;
 alter table public.legions add column if not exists avatar text;
 alter table public.legions add column if not exists banner text;
 alter table public.legions add column if not exists member_limit int;
+alter table public.legions add column if not exists is_public boolean not null default false;
+
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'legions' and column_name = 'public'
+  ) then
+    execute 'update public.legions set is_public = "public" where "public" = true';
+  end if;
+end $$;
 
 create table if not exists public.legion_members (
   legion_id uuid not null references public.legions(id) on delete cascade,
@@ -159,7 +170,7 @@ create policy "read friend counts" on public.friendships
 
 create policy "read legions" on public.legions
   for select using (
-    public = true
+    is_public = true
     or owner_id = auth.uid()
     or exists (
       select 1 from public.legion_members m

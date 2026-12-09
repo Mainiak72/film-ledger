@@ -4217,7 +4217,7 @@ function renderSettings() {
       ${sbSession()?.user ? '<p class="backup-note" style="margin-top:8px;">Save list stores your movies, views, colors, font, and legions. A legion is a name you keep, up to 3. Making one saves itself. Friends can join later. Nothing is shared yet. Restore my settings brings back the look you last saved. Restore app default puts the original look back.</p>' : ''}
       </div>
     </div>
-    <p class="backup-note app-foot">Film Ledger v8.76</p>
+    <p class="backup-note app-foot">Film Ledger v8.77</p>
   `;
   bindAuth();
   if (sbSession()?.user) loadProfile();
@@ -4366,7 +4366,7 @@ async function paintHouse() {
     const mine = await legionFetch('/rest/v1/legion_members?user_id=eq.' + session.user.id + '&select=legion_id,role');
     const ids = (mine || []).map(r => r.legion_id).filter(Boolean);
     if (ids.length) {
-      const rows = await legionFetch('/rest/v1/legions?id=in.(' + ids.join(',') + ')&select=id,name,public,bio,avatar,banner,member_limit,owner_id');
+      const rows = await legionFetch('/rest/v1/legions?id=in.(' + ids.join(',') + ')&select=id,name,is_public,bio,avatar,banner,member_limit,owner_id');
       joined = rows || [];
     }
   }
@@ -4374,7 +4374,7 @@ async function paintHouse() {
   local.forEach((h, i) => { if (h.id) byId[h.id] = i; });
   joined.forEach(r => {
     if (!byId[r.id] && byId[r.id] !== 0) {
-      local.push({ name: r.name, public: r.public, id: r.id, bio: r.bio || '', avatar: r.avatar || '', banner: r.banner || '', limit: r.member_limit || '', owner: r.owner_id });
+      local.push({ name: r.name, public: r.is_public, id: r.id, bio: r.bio || '', avatar: r.avatar || '', banner: r.banner || '', limit: r.member_limit || '', owner: r.owner_id });
     }
   });
   saveHouses(local);
@@ -4439,7 +4439,7 @@ async function createLegionServer(name, isPublic) {
   const rows = await legionFetch('/rest/v1/legions', {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
-    body: JSON.stringify({ owner_id: session.user.id, name, public: !!isPublic })
+    body: JSON.stringify({ owner_id: session.user.id, name, is_public: !!isPublic })
   });
   const legion = Array.isArray(rows) ? rows[0] : null;
   if (legion?.id) {
@@ -4467,7 +4467,7 @@ async function inviteToLegion(i) {
     const rows = await legionFetch('/rest/v1/legions', {
       method: 'POST',
       headers: { Prefer: 'return=representation' },
-      body: JSON.stringify({ owner_id: session.user.id, name: house.name, public: !!house.public })
+      body: JSON.stringify({ owner_id: session.user.id, name: house.name, is_public: !!house.public })
     });
     const made = Array.isArray(rows) ? rows[0] : null;
     if (!made?.id) { showToast('Could not save the legion'); return; }
@@ -4534,7 +4534,7 @@ async function answerInvite(id, legionId, status) {
 async function paintPublic() {
   const box = document.getElementById('communityBody');
   if (!box) return;
-  const rows = await legionFetch('/rest/v1/legions?public=eq.true&select=id,name,owner_id,bio,avatar,member_limit&limit=50');
+  const rows = await legionFetch('/rest/v1/legions?is_public=eq.true&select=id,name,owner_id,bio,avatar,banner,member_limit&limit=50');
   if (!rows?.length) { box.innerHTML = `<div class="backup-box"><p class="backup-note">No public legions yet. A public legion shows on every account once the SQL has been run.</p></div>`; return; }
   const counts = {};
   for (const r of rows) {
@@ -4570,11 +4570,11 @@ async function joinPublic(id) {
     headers: { Prefer: 'return=minimal' },
     body: JSON.stringify({ legion_id: id, user_id: session.user.id, role: 'member' })
   });
-  const info = await legionFetch('/rest/v1/legions?id=eq.' + id + '&select=id,name,public,bio,avatar,banner,member_limit');
+  const info = await legionFetch('/rest/v1/legions?id=eq.' + id + '&select=id,name,is_public,bio,avatar,banner,member_limit');
   const row = (info || [])[0];
   const list = houses();
   if (row && !list.some(h => h.id === row.id)) {
-    list.push({ name: row.name, public: row.public, id: row.id, bio: row.bio || '', avatar: row.avatar || '', banner: row.banner || '', limit: row.member_limit || '' });
+    list.push({ name: row.name, public: row.is_public, id: row.id, bio: row.bio || '', avatar: row.avatar || '', banner: row.banner || '', limit: row.member_limit || '' });
     saveHouses(list);
   }
   showToast('Joined');
@@ -4586,12 +4586,18 @@ function openLegion(i) {
   const h = list[i];
   const box = document.getElementById('communityBody');
   if (!h || !box) return;
-  const bannerStyle = h.banner ? `background-image:url('${h.banner.replace(/'/g, '')}')` : '';
+  const pos = h.bannerPos || { x: 50, y: 50, scale: 100 };
+  const bannerStyle = h.banner
+    ? `background-image:url('${h.banner.replace(/'/g, '')}'); background-position:${pos.x}% ${pos.y}%; background-size:${pos.scale}%;`
+    : '';
   box.innerHTML = `
     <div class="backup-box legion-page">
       <div class="legion-banner" style="${bannerStyle}">
         ${h.banner ? '' : '<span class="legion-banner-empty">Banner</span>'}
-        <button type="button" class="legion-banner-edit" onclick="openLegionBanner(${i})">Edit banner</button>
+        <div class="legion-banner-tools">
+          <button type="button" class="legion-banner-edit" onclick="openLegionBanner(${i})">Edit banner</button>
+          ${h.banner ? `<button type="button" class="legion-banner-edit" onclick="openBannerFit(${i})">Position</button>` : ''}
+        </div>
       </div>
       <div class="legion-head">
         <button type="button" class="legion-pfp" onclick="openLegionPicture(${i})">
@@ -4626,18 +4632,66 @@ function openLegion(i) {
       <div class="backup-actions" style="margin-top:10px;">
         <button type="button" id="inviteBtn${i}" onclick="openInviteList(${i})">Invite allies</button>
       </div>
-      <div class="stat-label" style="margin:12px 0 6px;">Ranks</div>
+      <div class="stat-label" style="margin:12px 0 6px;">Members</div>
       <div id="memberBox"><p class="backup-note">Loading...</p></div>
       <div class="stat-label" style="margin:12px 0 6px;">Chat</div>
       <div id="legionChat" style="margin-bottom:8px;"></div>
       <div style="display:flex; gap:6px;">
-        <input id="chatText" type="text" placeholder="Say something" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;">
+        <input id="chatText" type="text" placeholder="Say something" style="flex:1; background:var(--surface); color:#a89880; border:1px solid #2e2820; padding:11px; border-radius:10px;" onkeydown="if(event.key==='Enter'){event.preventDefault(); sendLegionChat(${i});}">
         <button type="button" onclick="openChatMovies(${i})">+</button>
         <button type="button" onclick="sendLegionChat(${i})">Send</button>
       </div>
     </div>`;
   if (h.id) { showMembers(h.id, i); loadLegionChat(i); }
-  else document.getElementById('memberBox').innerHTML = '<p class="backup-note">Just you. Consul.</p>';
+  else document.getElementById('memberBox').innerHTML = rankRow('Consul', displayName());
+}
+
+function openBannerFit(i) {
+  const list = houses();
+  const h = list[i];
+  if (!h?.banner) return;
+  document.querySelectorAll('.sheet').forEach(el => el.remove());
+  const pos = h.bannerPos || { x: 50, y: 50, scale: 100 };
+  const modal = document.createElement('div');
+  modal.className = 'sheet';
+  modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:999; display:flex; align-items:center; justify-content:center; padding:20px;';
+  modal.innerHTML = `
+    <div style="background:var(--card); border:1px solid #2e2820; border-radius:12px; max-width:420px; width:100%; padding:14px;">
+      <div class="stat-label" style="margin-bottom:8px;">Position banner</div>
+      <div id="bannerFit" style="width:100%; height:140px; border-radius:10px; overflow:hidden; background:#111 center/cover no-repeat; touch-action:none; background-image:url('${h.banner.replace(/'/g, '')}'); background-position:${pos.x}% ${pos.y}%; background-size:${pos.scale}%;"></div>
+      <input id="bannerScale" type="range" min="100" max="250" value="${pos.scale}" style="width:100%; margin:10px 0;">
+      <div class="backup-actions">
+        <button type="button" onclick="saveBannerFit(${i})">Use this</button>
+        <button type="button" onclick="this.closest('.sheet').remove()">Cancel</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  const box = document.getElementById('bannerFit');
+  const scale = document.getElementById('bannerScale');
+  let x = pos.x, y = pos.y, drag = null;
+  const paint = () => { box.style.backgroundPosition = x + '% ' + y + '%'; box.style.backgroundSize = scale.value + '%'; };
+  scale.oninput = paint;
+  box.onpointerdown = e => { drag = { cx: e.clientX, cy: e.clientY, x, y }; box.setPointerCapture(e.pointerId); };
+  box.onpointermove = e => {
+    if (!drag) return;
+    x = Math.max(0, Math.min(100, drag.x - (e.clientX - drag.cx) / 3));
+    y = Math.max(0, Math.min(100, drag.y - (e.clientY - drag.cy) / 2));
+    paint();
+  };
+  box.onpointerup = () => { drag = null; };
+  window._bannerFit = { get: () => ({ x, y, scale: Number(scale.value) }) };
+}
+
+function saveBannerFit(i) {
+  const fit = window._bannerFit;
+  if (!fit) return;
+  const list = houses();
+  if (!list[i]) return;
+  list[i].bannerPos = fit.get();
+  saveHouses(list);
+  document.querySelectorAll('.sheet').forEach(el => el.remove());
+  showToast('Position set. Press Save legion to keep it.');
+  openLegion(i);
 }
 
 function openLegionBanner(i) {
@@ -4821,12 +4875,15 @@ async function sendLegionChat(i, movie) {
   const house = houses()[i];
   const session = await ensureSession();
   const text = document.getElementById('chatText')?.value.trim() || '';
-  if (!house?.id || !session?.user?.id || (!text && !movie)) return;
-  await legionFetch('/rest/v1/legion_chat', {
+  if (!session?.user?.id) { showToast('Log in first'); return; }
+  if (!house?.id) { showToast('Save the legion first'); return; }
+  if (!text && !movie) return;
+  const res = await fetch(SUPABASE_URL + '/rest/v1/legion_chat', {
     method: 'POST',
-    headers: { Prefer: 'return=minimal' },
+    headers: { ...sbHeaders(true), Prefer: 'return=minimal' },
     body: JSON.stringify({ legion_id: house.id, user_id: session.user.id, body: text, movie: movie || '' })
   });
+  if (!res.ok) { showToast('Could not send. Save the legion and try again.'); return; }
   const input = document.getElementById('chatText');
   if (input) input.value = '';
   loadLegionChat(i);
@@ -4857,11 +4914,20 @@ async function saveLegionPage(i) {
     await legionFetch('/rest/v1/legions?id=eq.' + h.id, {
       method: 'PATCH',
       headers: { Prefer: 'return=minimal' },
-      body: JSON.stringify({ name: h.name, bio: h.bio, avatar: h.avatar || null, banner: h.banner || null, member_limit: h.limit ? Number(h.limit) : null })
+      body: JSON.stringify({ name: h.name, bio: h.bio, avatar: h.avatar || null, banner: h.banner || null, is_public: !!h.public, member_limit: h.limit ? Number(h.limit) : null })
     });
   }
   showToast('Legion saved');
   openLegion(i);
+}
+
+function rankRow(rank, name, kick) {
+  const key = (rank || 'freeman').toLowerCase();
+  return `<div class="rank-row rank-${key}">
+    <span class="rank-badge">${escapeHtml(rank)}</span>
+    <span class="rank-name">${escapeHtml(name)}</span>
+    ${kick || ''}
+  </div>`;
 }
 
 function legionRank(role, index) {
@@ -4874,7 +4940,7 @@ async function showMembers(legionId, i) {
   const box = document.getElementById('memberBox');
   if (!box) return;
   const session = await ensureSession();
-  if (!rows?.length) { box.innerHTML = '<p class="backup-note">Just you. Consul.</p>'; return; }
+  if (!rows?.length) { box.innerHTML = rankRow('Consul', displayName()); return; }
   const ids = rows.map(r => r.user_id);
   const people = await legionFetch('/rest/v1/profiles?id=in.(' + ids.join(',') + ')&select=id,username');
   const names = {};
@@ -4892,11 +4958,11 @@ async function showMembers(legionId, i) {
   if (settings) settings.style.display = myRank === 'Consul' ? '' : 'none';
   const invite = document.getElementById('inviteBtn' + i);
   if (invite) invite.style.display = canInvite(myRank) ? '' : 'none';
-  box.innerHTML = ranked.map(r => `
-    <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0;">
-      <span><b>${r.rank}</b> ${escapeHtml(names[r.user_id] || r.user_id.slice(0, 8))}</span>
-      ${canKick(myRank, r.rank) ? `<button type="button" onclick="kickMember('${legionId}','${r.user_id}')">Kick</button>` : ''}
-    </div>`).join('');
+  box.innerHTML = ranked.map(r => rankRow(
+    r.rank,
+    names[r.user_id] || r.user_id.slice(0, 8),
+    canKick(myRank, r.rank) ? `<button type="button" onclick="kickMember('${legionId}','${r.user_id}')">Kick</button>` : ''
+  )).join('');
 }
 
 async function kickMember(legionId, userId) {

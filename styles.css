@@ -957,10 +957,15 @@ nav button.active {
   justify-content: center;
 }
 .legion-banner-empty { color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.75rem; }
-.legion-banner-edit {
+.legion-banner-tools {
   position: absolute;
   right: 10px;
   top: 10px;
+  display: flex;
+  gap: 6px;
+}
+.legion-banner-edit {
+  position: static;
   background: rgba(0,0,0,0.55);
   color: #fff;
   border: 1px solid rgba(255,255,255,0.25);
@@ -968,6 +973,31 @@ nav button.active {
   padding: 6px 10px;
   font-size: 0.75rem;
 }
+.rank-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid #2e2820;
+}
+.rank-badge {
+  min-width: 84px;
+  text-align: center;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.rank-consul .rank-badge { color: #111; background: var(--accent); border-color: var(--accent); }
+.rank-praetor .rank-badge { color: var(--accent); border-color: var(--accent); }
+.rank-tribune .rank-badge { border-color: #8a7a55; }
+.rank-centurion .rank-badge { border-color: #6a5a40; }
+.rank-legionary .rank-badge { color: var(--muted); }
+.rank-freeman .rank-badge { color: var(--muted); border-color: #3a342c; }
+.rank-name { flex: 1; }
 .legion-head {
   display: flex;
   gap: 12px;
