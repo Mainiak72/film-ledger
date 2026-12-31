@@ -1121,3 +1121,175 @@ html body .ty-editor-picture{width:96px;height:96px}
   .landing .landing-imperial-art { height: 160px; }
   .landing .landing-imperial-art img { width: min(110%, 300px); }
 }
+
+/* Basher 1.2.3 — responsive presentation; all controls remain available. */
+html body #shell .ty-header {
+  padding-top:env(safe-area-inset-top,0px)!important;
+  padding-bottom:0!important;
+  background:var(--bg)!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+html body #shell .ty-header #media-switch[hidden]{display:none!important}
+html body #shell #main{
+  padding-left:max(var(--ty-pad),env(safe-area-inset-left,0px))!important;
+  padding-right:max(var(--ty-pad),env(safe-area-inset-right,0px))!important;
+  padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))!important;
+}
+html body #shell .bottom-nav{
+  padding-left:env(safe-area-inset-left,0px)!important;
+  padding-right:env(safe-area-inset-right,0px)!important;
+  padding-bottom:calc(4px + env(safe-area-inset-bottom,0px))!important;
+  background:var(--bg)!important;
+}
+html body #shell .ty-header .ty-head-grid{
+  padding-left:max(var(--ty-pad),env(safe-area-inset-left,0px))!important;
+  padding-right:max(var(--ty-pad),env(safe-area-inset-right,0px))!important;
+}
+html body .landing{
+  padding-top:max(clamp(20px,5vw,48px),env(safe-area-inset-top,0px))!important;
+  padding-bottom:max(clamp(20px,5vw,48px),env(safe-area-inset-bottom,0px))!important;
+}
+html body #main .basher-filter-toggle,html body #main .basher-active-chips{display:none!important}
+html body #main .basher-library-search{
+  display:flex;align-items:center;gap:8px;width:100%;min-width:0;
+  border-bottom:1px solid var(--ty-rule);color:var(--ty-ink);
+}
+html body #main .basher-library-search:focus-within{border-color:var(--ty-ink)}
+html body #main #library-controls .basher-library-search input.library-search{flex:1;min-width:0;width:0!important;border:0!important;margin:0!important;padding-inline:3px!important}
+html body #main #search-form #basher-search-submit,
+html body #main .basher-filter-toggle{
+  min-width:44px!important;min-height:44px!important;width:44px!important;
+  flex:none!important;padding:0!important;color:var(--ty-ink)!important;
+}
+html body #main .basher-library-search>.ty-icon,
+html body #main #basher-search-submit .ty-icon,
+html body #main .basher-filter-toggle .ty-icon,
+html body #main .view-symbols .ty-icon{width:20px;height:20px}
+html body #main #search-form .search-field{gap:4px!important}
+html body #main #search-form #query{min-width:0}
+html body #main .basher-forum-card{display:flex!important;flex-direction:row;align-items:flex-start;gap:12px!important;padding:14px 0!important}
+html body #main .basher-forum-card .community-symbol{flex:none;width:40px;height:40px;background:none!important;border:0!important}
+html body #main .basher-forum-card .community-symbol .ty-icon{width:26px;height:26px}
+html body #main .basher-forum-card>div:last-child{min-width:0;display:grid;gap:5px}
+html body #main .basher-forum-card h2{font-size:1.18rem}
+html body #main .basher-forum-card p{font-size:.9rem;line-height:1.4}
+html body #main .basher-forum-card span{font-size:.76rem}
+html body #main .basher-danger-setting .button{color:var(--muted)!important}
+html body #main .basher-danger-setting .button:hover,html body #main .basher-danger-setting .button:focus-visible{color:var(--danger)!important}
+
+/* The compact layout is selected by screen size, or explicitly in Modus. */
+html.basher-compact body #main #search-filters>.genre-grid.ty-balanced-genres,
+html.basher-compact body #main #search-filters>.search-filter-row,
+html.basher-compact body #main #library-controls>:is(.ty-lib-filters,.filters,.sort-chips),
+html.basher-compact body #main .basher-discover-link{display:none!important}
+html.basher-compact body #main .basher-filter-toggle{display:inline-flex!important;align-items:center;justify-content:center}
+html.basher-compact body #main .basher-active-chips{display:flex!important;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:4px 0 2px;width:100%;min-width:0}
+html.basher-compact body #main button.basher-active-chip{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;max-width:100%;
+  padding:4px 8px!important;border:1px solid var(--ty-rule)!important;border-radius:7px!important;
+  background:var(--accent-tint)!important;color:var(--ty-ink)!important;font-size:var(--ty-caption-size)!important;
+}
+.basher-active-chip span{min-width:0;overflow-wrap:anywhere}
+.basher-active-chip .ty-icon{width:14px;height:14px;flex:none}
+html.basher-compact body #main .page-heading{margin-bottom:6px!important;gap:6px}
+html.basher-compact body #main h1{font-size:clamp(1.55rem,6vw,2.25rem)!important}
+html.basher-compact body #main #search-form{margin-top:4px!important}
+html.basher-compact body #main #library-controls{margin:4px 0 8px!important}
+html.basher-compact body #main :is(#library-tabs,#profile-tabs,#discovery-tabs){gap:2px 8px!important;margin:0 0 4px!important;justify-content:center!important}
+html.basher-compact body #main :is(#library-tabs,#profile-tabs,#discovery-tabs) button{padding-inline:4px!important}
+html.basher-compact body #main .library-header-row{margin:2px 0!important}
+html.basher-compact body #main .ty-rec-bar{padding:0!important;margin:0!important;gap:4px!important}
+html.basher-compact body #main .basher-rec-label,html.basher-compact body #main .basher-rec-help{display:none!important}
+html.basher-compact body #main .ty-rec-label{width:100%;max-width:100%;flex:1!important;margin:0!important}
+html.basher-compact body #main .ty-rec-select{width:100%!important;max-width:100%!important;min-height:44px!important}
+html.basher-compact body #main .ty-results-heading{margin-top:4px!important;margin-bottom:4px!important}
+html body #main .basher-page-count[hidden]{display:none!important}
+html.basher-compact body #main .ty-results-heading:has(.basher-page-count[hidden]){justify-content:flex-end!important}
+html.basher-compact body #main .ty-rank-toolbar{display:flex!important;flex-direction:column;align-items:center;gap:4px!important;margin-block:4px 10px}
+html.basher-compact body #main .ty-rank-toolbar>.segmented{justify-content:center;max-width:100%;flex-wrap:wrap}
+html.basher-compact body #main .ty-rank-toolbar>.view-symbols{align-self:center}
+html.basher-compact body #main .profile-card{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px!important;margin-bottom:8px!important}
+html.basher-compact body #main .profile-card .profile-left{flex:1;min-width:0;gap:10px}
+html.basher-compact body #main .profile-card .profile-left>div:last-child{min-width:0}
+html.basher-compact body #main .profile-card .ty-profile-avatar{width:52px;height:52px}
+html.basher-compact body #main .profile-card h2{font-size:1.15rem!important}
+html.basher-compact body #main .profile-card>.button{max-width:100%;white-space:normal!important}
+html.basher-compact body #main .community-grid{grid-template-columns:minmax(0,1fr);gap:0!important}
+html.basher-compact body #main .community-grid .basher-forum-card+.basher-forum-card{border-top:1px solid var(--ty-rule)!important}
+html.basher-compact body #main #community .intro{margin-bottom:6px;font-size:.9rem}
+html.basher-compact body #settings-content .ty-modus-nav{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 6px!important;
+  margin:0 0 4px!important;padding:0 0 4px!important;
+}
+html.basher-compact body #settings-content .ty-modus-nav button{width:100%;white-space:normal!important;padding-inline:2px!important}
+html.basher-compact body #settings-content .setting{
+  display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;
+  margin:0!important;padding:12px 0!important;border-bottom:1px solid var(--ty-rule)!important;
+}
+html.basher-compact body #settings-content .setting>div:first-child{min-width:0;max-width:100%}
+html.basher-compact body #settings-content .setting>div:nth-child(2){width:auto;max-width:100%;min-width:0}
+html.basher-compact body #settings-content .setting>button{max-width:100%;white-space:normal!important;overflow-wrap:anywhere;padding-inline:6px!important}
+html.basher-compact body #settings-content .setting:has(> :is(.swatches,.ty-poses,.segmented)){grid-template-columns:minmax(0,1fr);gap:6px}
+html.basher-compact body #settings-content .setting> :is(.swatches,.ty-poses,.segmented){width:100%;display:flex;flex-wrap:wrap;justify-content:center!important;align-items:center;gap:4px 8px!important}
+html.basher-compact body #settings-content .setting>select{max-width:min(42vw,220px)!important;min-width:0}
+html.basher-compact body #settings-content .setting:last-child{border-bottom:0!important}
+html.basher-compact body #settings-content .swatch{width:44px;height:44px}
+html.basher-compact body #settings-content .ty-modus-identity{padding:8px 0;gap:10px}
+html.basher-compact body #settings-content .ty-modus-person{gap:10px}
+html.basher-compact body #settings-content .ty-modus-person .ty-profile-avatar{width:52px;height:52px}
+html.basher-compact body #settings-content .setting .ty-poses>.ty-pose{flex:0 1 calc(25% - 8px);min-width:70px;padding-inline:2px!important}
+html.basher-compact body #settings-content .basher-danger-setting{margin-top:12px!important}
+
+/* Real dialog: native focus trap, scrollable content, reachable actions. */
+html body dialog.basher-filter-sheet[open]{
+  position:fixed!important;inset:auto 0 0!important;margin:0 auto!important;
+  width:min(100%,540px)!important;max-width:100%!important;
+  max-height:85vh!important;max-height:min(85dvh,760px)!important;
+  display:flex!important;flex-direction:column;overflow:hidden!important;
+  border:1px solid var(--ty-rule)!important;border-radius:18px 18px 0 0!important;
+  background:var(--bg)!important;padding:0!important;
+}
+html body .basher-filter-sheet .modal-top{flex:none;padding:8px max(14px,env(safe-area-inset-right,0px)) 8px max(14px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--ty-rule)!important}
+html body .basher-filter-sheet #modal-body{
+  flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding:14px max(14px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px))!important;
+}
+.basher-filter-form{display:grid;gap:10px;min-width:0}
+.basher-filter-form>.field{margin:0}
+.basher-filter-form>.field select{width:100%;min-height:44px}
+.basher-sheet-genres{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;min-width:0}
+html body .basher-sheet-genres>button.basher-sheet-chip{
+  flex:0 1 calc((100% - 10px)/3);min-width:0;min-height:44px;
+  padding:6px 4px!important;white-space:normal!important;overflow-wrap:anywhere;
+  background:var(--surface)!important;border:1px solid var(--ty-rule)!important;border-radius:7px!important;
+  font-size:var(--ty-control-size)!important;color:var(--muted)!important;
+}
+html body .basher-sheet-genres>button.basher-sheet-chip[aria-pressed=true]{background:var(--accent-tint)!important;border-color:var(--ty-ink)!important;color:var(--ty-ink)!important}
+html body .basher-sheet-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px;position:sticky;bottom:0;background:var(--bg);padding-top:8px;border-top:1px solid var(--ty-rule);z-index:1}
+html body .basher-sheet-actions>.button{min-height:44px;width:100%;white-space:normal}
+html body .basher-sheet-actions>.primary{background:var(--accent)!important;color:var(--accent-ink)!important;border-radius:8px!important}
+.basher-manage-folders{justify-self:start}
+@media(max-width:429px){
+  html body .basher-sheet-genres>button.basher-sheet-chip{flex-basis:calc((100% - 5px)/2)}
+}
+@media(max-width:700px),(max-width:1000px) and (max-height:500px) and (pointer:coarse){
+  html body #shell .ty-header .ty-head-grid,
+  html body #shell .ty-header .ty-head-grid:not(:has(>.ty-head-status)){grid-template-columns:minmax(0,1fr)!important;gap:0!important;padding-top:4px!important}
+  html body #shell .ty-header .ty-head-grid>.ty-head-brand{
+    grid-column:1/-1!important;grid-row:1!important;justify-self:center!important;
+    max-width:100%;padding:4px 0!important;text-align:center;
+  }
+  html body #shell .ty-header .ty-head-grid>.ty-head-acct,
+  html body #shell .ty-header .ty-head-grid>.ty-head-status{display:none!important}
+  html body #shell .ty-head-grid>.ty-head-brand .ty-brand .tyche-wordmark{font-size:clamp(16px,5vw,24px)!important}
+  html body #shell .ty-head-grid>#media-switch{grid-row:2!important;grid-column:1/-1!important;justify-self:center}
+  html body #shell .bottom-nav .ty-nav-items button{min-height:54px!important}
+  html body #main .view-symbols button{min-width:44px!important;min-height:44px!important}
+  html body #shell #main{padding-top:10px!important}
+}
+@media(max-width:350px){
+  html.basher-compact body #settings-content .setting{grid-template-columns:minmax(0,1fr)}
+  html.basher-compact body #settings-content .setting>button{justify-self:start}
+  html.basher-compact body #settings-content .setting>select{max-width:100%!important}
+  html.basher-compact body #settings-content .setting .ty-poses>.ty-pose{flex:0 1 calc(50% - 8px)}
+}

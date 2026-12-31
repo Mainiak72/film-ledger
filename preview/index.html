@@ -11,10 +11,10 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=122-imperial">
+  <link rel="stylesheet" href="styles.css?v=123-mobile">
   <link rel="stylesheet" href="tyche-wordmark.css">
   <script defer src="cloud.js"></script>
-  <script defer src="app.js"></script>
+  <script defer src="app.js?v=123-mobile"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -50,7 +50,7 @@
     </header>
     <main id="main" tabindex="-1">
       <section id="library" class="screen" hidden aria-labelledby="library-title">
-        <div class="page-heading"><div><p class="eyebrow">YOUR COLLECTION</p><h1 id="library-title">Archive</h1></div><button class="button secondary compact" data-nav="search">Discover titles <span aria-hidden="true">↗</span></button></div>
+        <div class="page-heading"><div><h1 id="library-title">Archive</h1></div><button class="button secondary compact basher-discover-link" data-nav="search">Discover titles <span aria-hidden="true">↗</span></button></div>
         <div id="library-tabs" class="tabs" aria-label="Archive categories"></div>
         <div class="library-header-row">
           <div id="library-summary" class="summary-line"></div>
@@ -60,8 +60,8 @@
         <div id="library-content" aria-live="polite"></div>
       </section>
       <section id="search" class="screen" hidden aria-labelledby="search-title">
-        <div class="page-heading"><div><p class="eyebrow">FIND SOMETHING GREAT</p><h1 id="search-title">Inquire</h1></div><div id="search-view"></div></div>
-        <form id="search-form" class="search-form" role="search"><label class="sr-only" for="query">Search movies and TV</label><div class="search-field"><span aria-hidden="true">⌕</span><input id="query" type="search" placeholder="Movies, series, and more…" autocomplete="off"><button id="clear-query" type="button" aria-label="Clear search" title="Clear search" hidden>×</button><button type="submit" class="button primary">Search</button></div></form>
+        <div class="page-heading"><div><h1 id="search-title">Inquire</h1></div><div id="search-view"></div></div>
+        <form id="search-form" class="search-form" role="search"><label class="sr-only" for="query">Search movies and TV</label><div class="search-field"><button id="basher-search-submit" type="submit" class="icon-button" aria-label="Search" title="Search">⌕</button><input id="query" type="search" placeholder="Search titles…" autocomplete="off" enterkeyhint="search"><button id="clear-query" type="button" aria-label="Clear search" title="Clear search" hidden>×</button><span id="basher-search-filter-slot"></span></div></form>
         <div id="search-filters"></div>
         <section id="search-results-section" class="section-block" aria-labelledby="results-title" hidden><div class="section-heading"><h2 id="results-title">Results</h2><span id="result-count" class="muted"></span></div><div id="search-results" aria-live="polite"></div></section>
         <div id="discovery-tabs" class="tabs discovery-tabs"
@@ -72,20 +72,20 @@
         <section id="ask-panel" class="section-block ask-section" aria-labelledby="ask-title" hidden><div class="section-heading"><div><h2 id="ask-title">Ask</h2><p class="muted">Your personal cinema conversation.</p></div></div><div id="ask-content"></div></section>
       </section>
       <section id="profile" class="screen" hidden aria-labelledby="profile-title">
-        <div class="page-heading"><div><p class="eyebrow">YOUR WATCHING LIFE</p><h1 id="profile-title">Persona</h1></div><button class="button secondary compact" data-nav="settings">Modus</button></div>
+        <div class="page-heading"><div><h1 id="profile-title">Persona</h1></div></div>
         <div id="profile-account"></div><div id="profile-tabs" class="tabs" aria-label="Persona sections"></div><div id="profile-content"></div>
       </section>
       <section id="community" class="screen" hidden aria-labelledby="community-title">
-        <div class="page-heading"><div><p class="eyebrow">WATCH TOGETHER</p><h1 id="community-title">Forum</h1></div></div>
+        <div class="page-heading"><div><h1 id="community-title">Forum</h1></div></div>
         <p class="intro">A space for film lovers, built around the stories we share.</p>
         <div class="community-grid">
-          <article class="panel"><div class="community-symbol" aria-hidden="true">◎</div><h2>Patrons</h2><p>Connect with fellow patrons of cinema.</p><span class="muted">Not available yet</span></article>
-          <article class="panel"><div class="community-symbol" aria-hidden="true">◇</div><h2>Legions</h2><p>Find your people through shared taste.</p><span class="muted">Not available yet</span></article>
-          <article class="panel"><div class="community-symbol" aria-hidden="true">✉</div><h2>Invites</h2><p>Keep track of invitations to your circles.</p><span class="muted">Not available yet</span></article>
+          <article class="panel basher-forum-card"><div class="community-symbol" data-bash-icon="patrons" aria-hidden="true"></div><div><h2>Patrons</h2><p>Connect with fellow patrons of cinema.</p><span class="muted">Coming soon</span></div></article>
+          <article class="panel basher-forum-card"><div class="community-symbol" data-bash-icon="legions" aria-hidden="true"></div><div><h2>Legions</h2><p>Find your people through shared taste.</p><span class="muted">Coming soon</span></div></article>
+          <article class="panel basher-forum-card"><div class="community-symbol" data-bash-icon="invites" aria-hidden="true"></div><div><h2>Invites</h2><p>Keep track of invitations to your circles.</p><span class="muted">Coming soon</span></div></article>
         </div>
       </section>
       <section id="settings" class="screen" hidden aria-labelledby="settings-title">
-        <div class="page-heading"><div><p class="eyebrow">MAKE IT YOURS</p><h1 id="settings-title">Modus</h1></div></div><div id="settings-content"></div>
+        <div class="page-heading"><div><h1 id="settings-title">Modus</h1></div></div><div id="settings-content"></div>
       </section>
     </main>
     <nav class="bottom-nav" aria-label="Main navigation"><div class="nav-inner">

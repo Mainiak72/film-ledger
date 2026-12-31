@@ -13,7 +13,7 @@
   const now = () => new Date().toISOString();
   const KEYS = { explore:'film-ledger-preview-v2-explore', prefs:'film-ledger-preview-v2-preferences', active:'film-ledger-preview-v2-active', cache:'film-ledger-preview-v2-discovery' };
   const accountKey = id => 'film-ledger-preview-v2-account:' + id;
-  const defaults = { pose:'imperator', theme:'dark', accent:'Gold', custom:'#d9b976', font:'system', size:'medium', mode:'full',
+  const defaults = { pose:'imperator', theme:'dark', accent:'Gold', custom:'#d9b976', font:'system', size:'medium', mode:'automatic', interfaceVersion:2,
     views:{watchlist:'posters', watching:'list', watched:'posters', search:'posters', rankings:'posters'}, sort:'recent', media:'movie',
     sorts:{watchlist:'recent',watching:'recent',watched:'best'},
     explored:false };
@@ -47,7 +47,7 @@
     const raw = isObject(input) ? input : {};
     return {pose:valid(raw.pose,['orator','imperator','patrician','triumph'],'imperator'),theme:valid(raw.theme,['dark','light'],defaults.theme),accent:valid(raw.accent==='Jasmine'?'Crimson':raw.accent,[...Object.keys(accents),'Custom'],'Gold'),
       custom:/^#[0-9a-f]{6}$/i.test(raw.custom||'')?raw.custom:defaults.custom,font:valid(raw.font,['system','cinzel','trajan','editorial','rounded','tyche'],'system'),
-      size:valid(raw.size,['small','medium','large'],'medium'),mode:valid(raw.mode,['lean','full'],'full'),
+      size:valid(raw.size,['small','medium','large'],'medium'),interfaceVersion:2,mode:raw.interfaceVersion===2?valid(raw.mode,['automatic','compact','full'],'automatic'):raw.mode==='lean'?'compact':'automatic',
       views:Object.fromEntries(Object.keys(defaults.views).map(k=>[k,valid(raw.views?.[k],modes,defaults.views[k])])),
       sort:valid(raw.sort,['recent','title','year','runtime'],'recent'),
       media:valid(raw.media,['movie','tv'],'movie'),
@@ -175,7 +175,7 @@
   function field(label,node,help) { return el('label',{class:'field'},label,node,help?el('span',{},help):null); }
   function safeError(error) { return error instanceof Error?error.message:String(error||'Something went wrong.'); }
   function showModal(title,...content) {
-    $('modal').classList.toggle('ty-cinema-modal',false);
+    $('modal').classList.remove('ty-cinema-modal','basher-filter-sheet');
     if(!$('modal').open){modalFocus=document.activeElement;modalScroll={page:state.page,media:state.media,y:window.scrollY||0};}
     $('modal-title').textContent=title; set('modal-body',...content);
     if(!$('modal').open) $('modal').showModal();
@@ -188,7 +188,8 @@
   async function perform(fn) { try { await fn(); } catch(error) { toast(safeError(error)); console.error(error); } }
   function appearance() {
     const r=document.documentElement,p=state.prefs;
-    r.dataset.theme=p.theme;r.dataset.font=p.font;r.dataset.size=p.size;r.classList.toggle('lean',p.mode==='lean');
+    r.dataset.theme=p.theme;r.dataset.font=p.font;r.dataset.size=p.size;r.classList.remove('lean');
+    updateResponsiveLayout();
     const color=p.accent==='Custom'?p.custom:accents[p.accent];
     const values=color.slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
     const luminance=.2126*values[0]+.7152*values[1]+.0722*values[2];
@@ -197,6 +198,14 @@
     r.style.setProperty('--accent-visible',p.theme==='light'&&luminance>.35?'#6c5426':p.theme==='dark'&&luminance<.16?'#d3cfb9':color);
     themeBrand(r,color);document.querySelector('meta[name=theme-color]').content=p.theme==='dark'?'#101111':'#f5f3ed';
   }
+  const compactViewport=window.matchMedia('(max-width: 700px), (max-width: 1000px) and (max-height: 500px) and (pointer: coarse)');
+  function updateResponsiveLayout(){
+    const mode=state.prefs.mode;
+    document.documentElement.dataset.layout=mode;
+    document.documentElement.classList.toggle('basher-compact',mode==='compact'||(mode==='automatic'&&compactViewport.matches));
+  }
+  if(compactViewport.addEventListener)compactViewport.addEventListener('change',updateResponsiveLayout);
+  else compactViewport.addListener?.(updateResponsiveLayout);
   function savePrefs() { write(KEYS.prefs,state.prefs);appearance();renderHeader(); }
   function renderHeader() {
     document.querySelectorAll('#media-switch button')
@@ -232,6 +241,8 @@
     }
   }
   function renderPage() {
+    document.documentElement.dataset.screen=state.page;
+    $('media-switch').hidden=state.page==='settings'||state.page==='community';
     for(const page of ['library','search','profile','community','settings']) $(page).hidden=state.page!==page;
     document.querySelectorAll('.bottom-nav [data-nav]').forEach(b=>b.getAttribute('data-nav')===state.page?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
     if(state.page==='library')renderLibrary();
@@ -484,7 +495,8 @@
   const tycheAdds=new Map();
   const tycheRequests={search:0,recommended:0,seasonal:0};
   const tycheHistory=new Set();
-  const isLean=()=>state.prefs.mode==='lean';
+  // Compact is a presentation layout, never a reduced feature set.
+  const isLean=()=>false;
   function titleDate(value){
     const date=str(value);
     return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0,10)===date ? date : '';
@@ -689,6 +701,7 @@
 
     ['Bullet view','List view','Poster view'].forEach(
       (label,i) => {
+        control.children[i].replaceChildren(tycheIcon(['bullets','rows','grid'][i]));
         control.children[i].setAttribute('aria-label',label);
         control.children[i].title=label;
       }
@@ -853,7 +866,7 @@
       renderLibraryResults();
     });
 
-    controls.push(queryInput);
+    controls.push(el('div',{class:'basher-library-search'},tycheIcon('search'),queryInput,filterToggle('library')));
 
     if(state.tab==='watchlist') {
       const decades=[...new Set(
@@ -897,6 +910,7 @@
       )
     ));
 
+    controls.push(libraryFilterChips());
     set('library-controls',controls);
     renderLibraryResults();
   }
@@ -965,7 +979,7 @@
         el('button',{class:'button secondary compact',type:'button',onclick:()=>folderEditor(folder)},'Rename'),
         el('button',{class:'button danger compact',type:'button',disabled:count>0,title:count?'Move titles out before deleting':'Delete empty folder',onclick:()=>{
           if(state.data.items.some(i=>i.folderIds.includes(folder.id)))return;
-          state.data.folders=state.data.folders.filter(f=>f.id!==folder.id);commit();showFolders();toast('Folder deleted.');
+          confirmAction('Delete empty folder?',folder.name+' will be removed. No titles will be deleted.','Delete folder',()=>{if(state.data.items.some(i=>i.folderIds.includes(folder.id)))return;state.data.folders=state.data.folders.filter(f=>f.id!==folder.id);commit();showFolders();toast('Folder deleted.');});
         }},'Delete'))));
     }
     const limit=cloud.entitlements.folderLimit(state.account);
@@ -1284,7 +1298,7 @@
   function resultSection(r,id,mode){
     if(r.status==='idle')return null;
     const busy=r.status==='loading',items=shownResults(id,r);
-    const head=el('div',{class:'ty-results-heading'},el('span',{class:'muted'},r.page?'Page '+r.page+(r.total?' of '+r.total:''):''),
+    const head=el('div',{class:'ty-results-heading'},el('span',{class:'muted basher-page-count',hidden:!r.page||(!r.next&&r.page===1&&r.total<2)},r.page?'Page '+r.page+(r.total?' of '+r.total:''):''),
       el('button',{type:'button',class:'ty-refresh','data-focus-key':'refresh:'+id,'aria-label':'Refresh '+id,disabled:busy,
         onclick:()=>void getPage(id,r.page||1,true)},tycheIcon('refresh'),busy?'Loading…':'Refresh'));
     let main;
@@ -1361,8 +1375,8 @@
     const options=[['','Surprise me'],...watched.map(t=>[t.key,t.title+(t.year?' ('+t.year+')':'')])];
     const choose=select('Recommendation source','recommendation-source',options,seed?.key||'',{class:'ty-rec-select','data-focus-key':'rec-source'});
     set('recommended-results',
-      el('div',{class:'ty-rec-bar'},el('label',{class:'ty-rec-label'},'Recommend',choose),
-        seed?el('p',{class:'muted'},'Inspired by '+seed.title+'.'):!watched.length?el('p',{class:'muted'},'Mark a title as Watched to get similar picks.'):el('p',{class:'muted'},'Choose a watched title or discover something different.')),
+      el('div',{class:'ty-rec-bar'},el('label',{class:'ty-rec-label'},el('span',{class:'basher-rec-label'},'Recommend'),choose),
+        el('p',{class:'muted basher-rec-help'},seed?'Inspired by '+seed.title+'.':!watched.length?'Mark a title as Watched to get similar picks.':'Choose a watched title or discover something different.')),
       resultSection(state.recommended,'recommended',state.prefs.views.search));
   }
   function randomOrder(values){
@@ -1375,8 +1389,8 @@
     return randomOrder(items).sort((a,b)=>(last.has(a.key)?2:seen.has(a.key)?1:0)-(last.has(b.key)?2:seen.has(b.key)?1:0));
   }
   async function getRecommended(want=1,force=false,jump=false){
-    const media=state.media,seed=seedTitle(),sign=media+':'+(seed?.key||'surprise')+':'+state.prefs.mode;
-    const seq=++tycheRequests.recommended,gen=state.generation,current=()=>seq===tycheRequests.recommended&&gen===state.generation&&state.media===media&&sign===media+':'+(seedTitle()?.key||'surprise')+':'+state.prefs.mode;
+    const media=state.media,seed=seedTitle(),sign=media+':'+(seed?.key||'surprise');
+    const seq=++tycheRequests.recommended,gen=state.generation,current=()=>seq===tycheRequests.recommended&&gen===state.generation&&state.media===media&&sign===media+':'+(seedTitle()?.key||'surprise');
     const old=state.recommended,previous=old.sign===sign?old:null;
     const eligible=t=>t.type===media&&!findItem(t.key)&&(!isLean()||t.posterPath);
     const publish=(pool,page,note='',keep=new Set())=>{
@@ -1631,13 +1645,77 @@
     document.fonts?.ready.then(layout);
   }
 
+  // Basher mobile filters: draft controls are independent of live state until Apply.
+  const searchDecadeOptions=()=>[['all','All decades'],...Array.from({length:16},(_,i)=>[String(1870+i*10),(1870+i*10)+'s'])];
+  const libraryDecadeOptions=()=>[['all','All decades'],...([...new Set(currentLibraryItems().map(decadeOf).filter(Boolean))].sort((a,b)=>a-b).map(d=>[String(d),d+'s']))];
+  function filterToggle(scope){
+    return el('button',{type:'button',id:'basher-'+scope+'-filter',class:'basher-filter-toggle icon-button','aria-label':scope==='search'?'Filter discovery':'Filter and sort archive','aria-haspopup':'dialog','data-action':'open-'+scope+'-filters'},tycheIcon('filters'));
+  }
+  function activeChip(label,remove){
+    return el('button',{type:'button',class:'basher-active-chip','aria-label':'Remove '+label+' filter',onclick:remove},el('span',{},label),tycheIcon('close'));
+  }
+  function activeChips(children){return children.length?el('div',{class:'basher-active-chips','aria-label':'Active filters'},children):null;}
+  function rerunFilteredSearch(){renderSearchFilters();void runSearch();}
+  function searchFilterChips(){
+    const chips=[...state.genres].map(g=>activeChip(g,()=>{state.genres.delete(g);rerunFilteredSearch();}));
+    if(state.searchDecade!=='all')chips.push(activeChip(state.searchDecade+'s',()=>{state.searchDecade='all';rerunFilteredSearch();}));
+    return activeChips(chips);
+  }
+  function libraryFilterChips(){
+    const chips=[];
+    if(state.tab==='watchlist'&&state.decade!=='all')chips.push(activeChip(state.decade+'s',()=>{state.decade='all';renderLibrary();}));
+    const folder=state.data.folders.find(f=>f.id===state.folder);
+    if(folder)chips.push(activeChip(folder.name,()=>{state.folder='all';renderLibrary();}));
+    const current=state.prefs.sorts[state.tab];
+    if(current!==defaults.sorts[state.tab])chips.push(activeChip('Sort: '+(sortChoices[state.tab].find(([key])=>key===current)?.[1]||current),()=>{state.prefs.sorts[state.tab]=defaults.sorts[state.tab];savePrefs();renderLibrary();}));
+    return activeChips(chips);
+  }
+  function sheetChoice(options,current,aria){
+    return el('select',{'aria-label':aria},options.map(([value,label])=>el('option',{value,selected:String(value)===String(current)},label)));
+  }
+  function openFilterSheet(title,form){
+    openQuickModal(title,form);$('modal').classList.add('basher-filter-sheet');
+  }
+  function returnFilterFocus(scope){requestAnimationFrame(()=>document.getElementById('basher-'+scope+'-filter')?.focus({preventScroll:true}));}
+  function showSearchFilters(){
+    const media=state.media,available=genres.filter(g=>g[media==='movie'?1:2]);
+    const draft=new Set(state.genres);
+    const decade=sheetChoice(searchDecadeOptions(),state.searchDecade,'Decade');
+    const buttons=available.map(([name])=>el('button',{type:'button',class:'basher-sheet-chip','aria-pressed':String(draft.has(name)),onclick:e=>{
+      draft.has(name)?draft.delete(name):draft.add(name);e.currentTarget.setAttribute('aria-pressed',String(draft.has(name)));
+    }},name));
+    const clear=el('button',{type:'button',class:'button quiet',onclick:()=>{draft.clear();decade.value='all';buttons.forEach(b=>b.setAttribute('aria-pressed','false'));}},'Clear');
+    const form=el('form',{class:'basher-filter-form'},
+      el('h3',{},'Genres'),el('div',{class:'basher-sheet-genres',role:'group','aria-label':'Genres'},buttons),
+      field('Decade',decade),el('div',{class:'basher-sheet-actions'},clear,el('button',{type:'submit',class:'button primary'},'Apply filters')));
+    form.addEventListener('submit',e=>{e.preventDefault();if(state.page!=='search'||state.media!==media){closeModal();return;}
+      state.genres=new Set(draft);state.searchDecade=decade.value;closeModal();rerunFilteredSearch();returnFilterFocus('search');});
+    openFilterSheet('Filters',form);
+  }
+  function showLibraryFilters(){
+    const media=state.media,tab=state.tab,generation=state.generation;
+    const decade=sheetChoice(libraryDecadeOptions(),state.decade,'Release decade');
+    const folder=sheetChoice([['all','All folders'],...sortedFolders().map(f=>[f.id,f.name])],state.folder,'Folder');
+    const sort=sheetChoice(sortChoices[tab],state.prefs.sorts[tab],'Sort by');
+    const decadeFolder=()=>folderDecade(state.data.folders.find(f=>f.id===folder.value)?.name)!==null;
+    decade.addEventListener('change',()=>{if(decadeFolder())folder.value='all';});
+    folder.addEventListener('change',()=>{if(decadeFolder())decade.value='all';});
+    const clear=el('button',{type:'button',class:'button quiet',onclick:()=>{decade.value='all';folder.value='all';sort.value=defaults.sorts[tab];}},'Reset');
+    const form=el('form',{class:'basher-filter-form'},tab==='watchlist'?field('Release decade',decade):null,
+      field('Folder',folder),
+      el('button',{type:'button',class:'button secondary compact basher-manage-folders',onclick:showFolders},'Manage folders'),
+      field('Sort by',sort),el('div',{class:'basher-sheet-actions'},clear,el('button',{type:'submit',class:'button primary'},'Apply filters')));
+    form.addEventListener('submit',e=>{e.preventDefault();if(state.page!=='library'||state.media!==media||state.tab!==tab||state.generation!==generation){closeModal();return;}
+      if(tab==='watchlist')state.decade=decade.value;state.folder=folder.value;state.prefs.sorts[tab]=sort.value;savePrefs();closeModal();renderLibrary();returnFilterFocus('library');});
+    openFilterSheet('Filter & sort',form);
+  }
   function renderSearchFilters() {
     const available=genres.filter(genre=>genre[state.media==='movie'?1:2]);
     const grid=el('div',{class:'genre-grid ty-balanced-genres secondary-control','aria-label':'Genres'},
       available.map(([name])=>pressed(name,'genre',name,state.genres.has(name))));
     set('search-filters',grid,!isLean()?el('div',{class:'search-filter-row secondary-control'},
-      select('Decade','search-decade',[['all','All decades'],...Array.from({length:16},(_,i)=>[String(2020-i*10),(2020-i*10)+'s'])],state.searchDecade,{class:state.searchDecade==='all'?'':'ty-active-filter'}),
-      btn('Clear filters','clear-search-filters',{variant:'quiet',compact:true})):null);
+      select('Decade','search-decade',searchDecadeOptions(),state.searchDecade,{class:state.searchDecade==='all'?'':'ty-active-filter'}),
+      btn('Clear filters','clear-search-filters',{variant:'quiet',compact:true})):null,searchFilterChips());
     balanceGenres(grid);
   }
 
@@ -1783,7 +1861,7 @@
     void ensureAvatar();
     set('profile-account',el('div',{class:'panel profile-card'},el('div',{class:'profile-left'},avatarVisual(),
       el('div',{},el('h2',{},state.account?.username||'Explore'),el('p',{class:'fine'},state.account?'Account · '+(state.account.plan==='full'?'Full access':state.account.plan):'Local collection · No account'),state.account?.bio?el('p',{class:'muted profile-bio'},state.account.bio):null)),
-      state.account?btn('Account settings','go-account',{compact:true}):btn('Sign in','auth',{compact:true,attrs:{'data-mode':'signin'}})));
+      state.account?btn('Account','go-account',{compact:true}):btn('Sign in','auth',{compact:true,attrs:{'data-mode':'signin'}})));
     set('profile-tabs',[['rankings','Rankings'],['statistics','Statistics']].map(([id,name])=>pressed(name,'profile-tab',id,state.profileTab===id,'tab')));
     set('profile-content',
       state.profileTab==='rankings'
@@ -2086,7 +2164,7 @@
     });});
     set('modal-body',form);username.focus();
   }
-  function setting(label,desc,control) {return el('div',{class:'setting'},el('div',{},el('h3',{},label),desc?el('p',{},desc):null),control);}
+  function setting(label,desc,control) {return el('div',{class:'setting'+(control?.classList?.contains('danger')?' basher-danger-setting':'')},el('div',{},el('h3',{},label),desc?el('p',{},desc):null),control);}
   function settingsGroup(title,...children) {return el('section',{class:'settings-group'},el('h2',{},title),children);}
   function renderSettings() {
     const p=state.prefs;
@@ -2099,8 +2177,8 @@
       setting('Font','',select('Font','font',[['system','System'],['cinzel','Cinzel / Palatino'],['trajan','Trajan / Copperplate'],['editorial','Editorial serif'],['rounded','Rounded'],['tyche','Tyche']],p.font)),
       setting('Persona icon','',profileChoices()),
       setting('Text size','',segment([['small','Small'],['medium','Medium'],['large','Large']],'size',p.size)),
-      setting('Interface','Lean hides optional controls and filters.',segment([['lean','Lean'],['full','Full']],'interface',p.mode)),
-      setting('Reset appearance','',btn('Restore appearance','restore-appearance',{compact:true})));
+      setting('Interface','Automatic adapts to your screen. Compact groups filters into menus; Full shows all controls.',segment([['automatic','Automatic'],['compact','Compact'],['full','Full']],'interface',p.mode)),
+      setting('Reset appearance','',btn('Restore defaults','restore-appearance',{compact:true})));
     const counts=state.data.items.length+' titles · '+state.data.folders.length+' folders';
     const syncStatus=state.cloudError||(state.syncing?'Syncing…':!navigator.onLine?'Offline · changes saved locally':state.cloudVersion===null?'First sync required':state.dirty?'Changes pending':'Synced · Cloud revision '+state.cloudVersion)+ ' — '+counts;
     const accountPanel=settingsGroup('Account & profile',
@@ -2115,13 +2193,13 @@
     const dataPanel=settingsGroup('Data & privacy',
       setting('Library backup','Includes ratings, folders and rankings.',btn('Export JSON','export',{compact:true})),
       state.account&&state.explore.items.length?setting('Explore backup','',btn('Export local JSON','export-local',{compact:true})):null,
-      setting('Clear discovery cache','',btn('Clear cache','clear-cache',{compact:true})),
-      !state.account?setting('Delete local library','Permanently removes titles, ratings, folders and rankings from this device.',btn('Delete library','delete-library',{variant:'danger',compact:true,attrs:{disabled:state.syncing||transition}})):null,
-      setting('Reset preferences','Does not delete your library.',btn('Reset app preferences','restore-defaults',{compact:true})));
+      setting('Discovery cache','',btn('Clear cache','clear-cache',{compact:true})),
+      setting('Reset preferences','Does not delete your library.',btn('Reset','restore-defaults',{compact:true})),
+      !state.account?setting('Delete local library','Permanently removes titles, ratings, folders and rankings from this device.',btn('Delete library','delete-library',{variant:'danger',compact:true,attrs:{disabled:state.syncing||transition}})):null);
     const connectionPanel=settingsGroup('About',
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
       setting('Metadata','Film Ledger uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data is supplied via TMDB / JustWatch.'),
-      setting('Version','Basher 1.2.2 · Unified profile'));
+      setting('Version','Basher 1.2.3 · Mobile refinement'));
     if(isLean()){
       for(const row of appearancePanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="size"],[data-action="interface"]'))row.remove();
       for(const row of dataPanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="export"],[data-action="export-local"]'))row.remove();
@@ -2186,6 +2264,7 @@
     'retry-detail':()=>{if(state.detail)void perform(()=>refreshCinemaAbout());},
     'clear-rating':()=>{if(state.detail&&updateItem(state.detail.key,{rating:null}))renderDetail();},
     'remove-detail':()=>{if(state.detail){const key=state.detail.key;confirmAction('Remove title?','This removes the title and its personal rating from your library.','Remove title',()=>removeItem(key));}},
+    'open-search-filters':showSearchFilters,'open-library-filters':showLibraryFilters,
     genre:b=>{const g=b.dataset.value;state.genres.has(g)?state.genres.delete(g):state.genres.add(g);renderSearchFilters();void runSearch();},
     'clear-search-filters':()=>{state.genres.clear();state.searchDecade='all';renderSearchFilters();void runSearch();},
     'run-search':()=>void runSearch(),'refresh-discovery':()=>void loadDiscovery(true),
@@ -2199,8 +2278,8 @@
     accent:b=>{state.prefs.accent=b.dataset.value;savePrefs();renderSettings();},
     size:b=>{state.prefs.size=b.dataset.value;savePrefs();renderSettings();},
     'ty-pose':b=>{const key=b.dataset.value;if(Object.hasOwn(tychePoses,key)){state.prefs.pose=key;savePrefs();renderSettings();}},
-    interface:b=>{state.prefs.mode=b.dataset.value;tycheModeChanged();savePrefs();renderSettings();},
-    'restore-appearance':resetAppearance,
+    interface:b=>{state.prefs.mode=valid(b.dataset.value,['automatic','compact','full'],'automatic');savePrefs();renderSettings();},
+    'restore-appearance':()=>confirmAction('Restore appearance?','This restores the default colors, font, layout and icon. Your titles and account are unchanged.','Restore appearance',()=>{resetAppearance();closeModal();}),
     'restore-defaults':()=>confirmAction('Restore original defaults?','This resets all interface preferences, filters and view modes, but does not remove titles.','Restore defaults',()=>{
       state.prefs=cleanPrefs({...defaults,explored:true});state.tab='watchlist';state.decade='all';state.folder='all';state.watchStage='next';state.genres.clear();state.searchDecade='all';state.query='';state.searchRequest++;state.search={status:'idle',items:[]};state.profileTab='rankings';state.media='movie';
     state.libraryQuery={};state.searchTab='recommended';
@@ -2231,7 +2310,7 @@
     if(!action)return;
     if(action==='sort'){state.prefs.sort=target.value;savePrefs();renderLibrary();}
     if(action==='recommendation-source'){recSeed=target.value;void getRecommended(1,true);}
-    if(action==='search-decade'){state.searchDecade=target.value;void runSearch();}
+    if(action==='search-decade'){state.searchDecade=target.value;rerunFilteredSearch();}
     if(action==='rank-decade'){state.rankDecade=Number(target.value);renderProfile();}
     if(action==='font'){state.prefs.font=target.value;savePrefs();renderSettings();}
     if(action==='custom-color'){state.prefs.custom=target.value;state.prefs.accent='Custom';savePrefs();renderSettings();}
@@ -2264,6 +2343,14 @@
     community:'M3 10 16 3l13 7z M5 13h22 M8 13v12m5-12v12m6-12v12m5-12v12 M5 25h22M3 29h26',
     settings:'M13 3h6l1 4 2 1 4-1 3 5-3 3v2l3 3-3 5-4-1-2 1-1 4h-6l-1-4-2-1-4 1-3-5 3-3v-2l-3-3 3-5 4 1 2-1z M20 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z',
     refresh:'M27 13a11 11 0 1 0-1 9M27 5v8h-8',
+    filters:'M4 7h24 M4 16h24 M4 25h24 M11 4v6 M21 13v6 M13 22v6',
+    bullets:'M5 7h1 M5 16h1 M5 25h1 M11 7h16 M11 16h16 M11 25h16',
+    rows:'M4 5h7v9H4z M4 18h7v9H4z M15 7h13 M15 12h9 M15 20h13 M15 25h9',
+    grid:'M4 4h10v11H4z M18 4h10v11H18z M4 19h10v9H4z M18 19h10v9H18z',
+    close:'M9 9l14 14M23 9 9 23',
+    patrons:'M11 15a5 5 0 1 0 0-10 5 5 0 1 0 0 10z M2 27v-3q0-6 9-6t9 6v3 M22 6a4 4 0 0 1 0 8 M23 18q7 0 7 6v3',
+    legions:'M16 3l11 5v7q0 9-11 14Q5 24 5 15V8z M16 9v12 M10 15h12',
+    invites:'M4 6h24v20H4z M4 7l12 10L28 7',
     orator:'M14 7.3c-1.4-3.1-.5-5.4 2.6-5.4 2 0 3.1 1.2 3 3.1l.8 1-1.5.6-.6 1.7 M14 7.3l-4 2-3 4-5 2 5.8.1 4.5-3.5.7 3-2.5 5 10.5.4-1.3-5.7 1.3-3 3.1 6-.9 8-3.5 1 M18.3 8.3q4 .2 5 4.2l.8 5.1 M12 9l8 3 M13 20l-.7 8L10 30m7-10 1 7 2 3M8 30h15',
     imperator:'M13.4 4.9q0-3.1 2.6-3.1t2.6 3.1q-.2 3-2.6 3t-2.6-3Z M14 7.4l-4.2 2L8 17l1.2 2L12 12l1.1 3.3-2.4 5.1h10.6l-2.4-5.1L20 12l2.8 7L24 17l-1.8-7.6-4.2-2M10.8 9l9 3 M13 15.5h6 M10 18l-.7 8.5 3 .8M22 18l.7 8.5-3 .8M13.2 20.4l-.5 7.6-2 2 M18.8 20.4l.5 7.6 2 2M8 30h16',
     patrician:'M13 5q0-3 3-3t3 3l.8 1-1.5.7-.9 1.8 M13.6 7.4 9 9.4 5.4 14l5.6 4.6 2.5-2-4.1-3 2.3-2.2 1.4 3.7-2.3 5.1 10.8.5-2.2-6 2.1-4 M17.4 8.5q6-.6 6.3 4l.4 14-4 1 M10 9l11 3.7 M13.2 20.5 12 28l-2 2 M18.5 20.5l.8 7.5 2 2 M8 30h16',
@@ -2333,6 +2420,10 @@
         b.parentElement.classList.add('ty-nav-items');b.parentElement.append(b);
       }
     }
+    const searchSubmit=$('basher-search-submit');
+    if(searchSubmit)searchSubmit.replaceChildren(tycheIcon('search'));
+    $('basher-search-filter-slot')?.replaceWith(filterToggle('search'));
+    document.querySelectorAll('[data-bash-icon]').forEach(n=>n.replaceChildren(tycheIcon(n.dataset.bashIcon)));
     document.querySelectorAll('[data-action="refresh-discovery"]').forEach(b=>b.hidden=true);
     const tabs=$('library-tabs'),headerRow=$('library-summary')?.closest('.library-header-row');
     if(tabs&&headerRow&&tabs.parentElement===headerRow.parentElement){
