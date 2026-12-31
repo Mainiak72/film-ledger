@@ -1089,3 +1089,12 @@ html body .ty-modus-person .ty-profile-avatar{width:clamp(56px,10vw,80px);height
 .ty-profile-editor-avatar{display:grid;justify-items:center;gap:4px;padding-bottom:8px}
 html body .ty-editor-picture{width:96px;height:96px}
 .ty-profile-editor-foot{display:flex;justify-content:center;border-top:1px solid var(--ty-rule);padding-top:10px;margin-top:4px}
+
+
+/* Basher 1.2.2 — landing reel. Only affects the welcome screen. */
+.landing .landing-reel-art{position:relative;isolation:isolate;background:radial-gradient(ellipse,color-mix(in srgb,var(--accent) 12%,transparent),transparent 68%);overflow:visible}
+.landing .landing-reel{position:relative;display:block;box-sizing:border-box;width:min(73%,168px);aspect-ratio:1;border-radius:50%;color:var(--accent-visible,var(--accent));border:1.5px solid currentColor;background:var(--surface);background:linear-gradient(145deg,color-mix(in srgb,var(--surface) 79%,currentColor),var(--surface) 60%,color-mix(in srgb,var(--surface) 92%,currentColor));box-shadow:3px 5px 0 -1px color-mix(in srgb,var(--surface) 88%,currentColor),0 9px 24px rgba(0,0,0,.21),inset 0 0 0 3px color-mix(in srgb,currentColor 28%,transparent);transform:rotate(-18deg)}
+.landing .landing-reel::before{content:"";position:absolute;inset:5%;border:1px solid currentColor;opacity:.37;border-radius:50%;pointer-events:none}
+.landing .landing-reel .reel-hole{position:absolute;display:block;box-sizing:border-box;left:50%;top:50%;width:25%;aspect-ratio:1;border-radius:50%;background:var(--bg);border:1px solid color-mix(in srgb,currentColor 70%,transparent);box-shadow:inset 1px 2px 5px rgba(0,0,0,.28);transform:translate(-50%,-50%) rotate(var(--angle)) translateY(-111%)}
+.landing .landing-reel .reel-hub{position:absolute;display:block;box-sizing:border-box;left:50%;top:50%;width:16%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);background:var(--bg);border:1px solid currentColor;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 12%,transparent)}
+.landing .landing-reel .reel-hub::after{content:"";position:absolute;inset:33%;border-radius:50%;background:currentColor;opacity:.8}

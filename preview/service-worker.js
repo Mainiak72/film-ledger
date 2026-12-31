@@ -1,6 +1,6 @@
 'use strict';
 const PREFIX = 'film-ledger-preview-static-';
-const CACHE = PREFIX + 'basher-1.2.2-20261230-1';
+const CACHE = PREFIX + 'basher-1.2.2-20261230-2-reel';
 const CORE = ['./', './index.html', './styles.css', './tyche-wordmark.css', './cloud.js', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];
 const scope = new URL(self.registration.scope);
