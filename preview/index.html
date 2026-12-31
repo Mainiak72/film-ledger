@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-font="system" data-size="medium">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101111">
+  <meta name="description" content="A personal record of the stories you watch.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Film Ledger Preview</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="tyche-wordmark.css">
+  <script defer src="cloud.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <section id="landing" class="landing" hidden aria-labelledby="intro-title">
+    <div class="landing-brand"><img src="icons/icon-192.png" alt="" width="48" height="48"><span>FILM LEDGER</span></div>
+    <div class="landing-content">
+      <div class="cover-art" aria-hidden="true"><div class="film-frame"><span></span><span></span><span></span><span></span><div class="frame-center">FL</div><div class="frame-caption">THE PERSONAL COLLECTION</div></div></div>
+      <p class="eyebrow">YOUR PERSONAL CINEMA JOURNAL</p>
+      <h1 id="intro-title">Every story.<br><em>Worth remembering.</em></h1>
+      <p class="landing-copy">Discover your next watch, keep the stories you love, and see your taste take shape. One collection, entirely yours.</p>
+      <div class="landing-actions">
+        <button class="button primary" data-action="auth" data-mode="signin">Sign in</button>
+        <button class="button secondary" data-action="auth" data-mode="signup">Create account</button>
+        <button class="button quiet" data-action="explore">Explore (local only)</button>
+      </div>
+      <p class="fine">Explore without an account. Your library stays on this device.</p>
+    </div>
+    <footer class="landing-footer"><span>FILM LEDGER</span><span>A more considered way to watch.</span></footer>
+  </section>
+  <div id="shell" hidden>
+    <header class="header">
+      <div class="header-inner">
+        <a class="brand" href="#library" data-nav="library"><img src="icons/icon-192.png" alt="" width="36" height="36"><span>Film Ledger</span></a>
+        <div class="header-right"><span id="sync-status" class="connection" role="status"></span><button id="account-button" class="account-button" data-nav="profile" aria-label="Open account and profile">Explore</button></div>
+        <div id="media-switch" class="media-switch"
+           role="group" aria-label="Media type">
+        <button type="button" data-action="switch-media"
+          data-value="movie" aria-pressed="true">Movies</button>
+        <button type="button" data-action="switch-media"
+          data-value="tv" aria-pressed="false">TV Shows</button>
+      </div>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <section id="library" class="screen" hidden aria-labelledby="library-title">
+        <div class="page-heading"><div><p class="eyebrow">YOUR COLLECTION</p><h1 id="library-title">Archive</h1></div><button class="button secondary compact" data-nav="search">Discover titles <span aria-hidden="true">↗</span></button></div>
+        <div id="library-tabs" class="tabs" aria-label="Archive categories"></div>
+        <div class="library-header-row">
+          <div id="library-summary" class="summary-line"></div>
+          <div id="library-view"></div>
+        </div>
+        <div id="library-controls" class="toolbar"></div>
+        <div id="library-content" aria-live="polite"></div>
+      </section>
+      <section id="search" class="screen" hidden aria-labelledby="search-title">
+        <div class="page-heading"><div><p class="eyebrow">FIND SOMETHING GREAT</p><h1 id="search-title">Inquire</h1></div><div id="search-view"></div></div>
+        <form id="search-form" class="search-form" role="search"><label class="sr-only" for="query">Search movies and TV</label><div class="search-field"><span aria-hidden="true">⌕</span><input id="query" type="search" placeholder="Movies, series, and more…" autocomplete="off"><button id="clear-query" type="button" aria-label="Clear search" title="Clear search" hidden>×</button><button type="submit" class="button primary">Search</button></div></form>
+        <div id="search-filters"></div>
+        <section id="search-results-section" class="section-block" aria-labelledby="results-title" hidden><div class="section-heading"><h2 id="results-title">Results</h2><span id="result-count" class="muted"></span></div><div id="search-results" aria-live="polite"></div></section>
+        <div id="discovery-tabs" class="tabs discovery-tabs"
+          role="group" aria-label="Discovery sections"></div>
+        <section id="recommended-panel" class="section-block"
+          aria-labelledby="recommend-title"><div class="section-heading"><div><h2 id="recommend-title">Recommended</h2><p class="muted">Discover something worth watching.</p></div><button class="button quiet compact" data-action="refresh-discovery">Refresh</button></div><div id="recommended-results" aria-live="polite"></div></section>
+        <section id="seasonal-panel" class="section-block" aria-labelledby="season-title" hidden><div class="section-heading"><div><h2 id="season-title">Seasonal</h2><p id="season-label" class="muted"></p></div></div><div id="seasonal-results" aria-live="polite"></div></section>
+        <section id="ask-panel" class="section-block ask-section" aria-labelledby="ask-title" hidden><div class="section-heading"><div><h2 id="ask-title">Ask</h2><p class="muted">Your personal cinema conversation.</p></div></div><div id="ask-content"></div></section>
+      </section>
+      <section id="profile" class="screen" hidden aria-labelledby="profile-title">
+        <div class="page-heading"><div><p class="eyebrow">YOUR WATCHING LIFE</p><h1 id="profile-title">Persona</h1></div><button class="button secondary compact" data-nav="settings">Modus</button></div>
+        <div id="profile-account"></div><div id="profile-tabs" class="tabs" aria-label="Persona sections"></div><div id="profile-content"></div>
+      </section>
+      <section id="community" class="screen" hidden aria-labelledby="community-title">
+        <div class="page-heading"><div><p class="eyebrow">WATCH TOGETHER</p><h1 id="community-title">Forum</h1></div></div>
+        <p class="intro">A space for film lovers, built around the stories we share.</p>
+        <div class="community-grid">
+          <article class="panel"><div class="community-symbol" aria-hidden="true">◎</div><h2>Patrons</h2><p>Connect with fellow patrons of cinema.</p><span class="muted">Not available yet</span></article>
+          <article class="panel"><div class="community-symbol" aria-hidden="true">◇</div><h2>Legions</h2><p>Find your people through shared taste.</p><span class="muted">Not available yet</span></article>
+          <article class="panel"><div class="community-symbol" aria-hidden="true">✉</div><h2>Invites</h2><p>Keep track of invitations to your circles.</p><span class="muted">Not available yet</span></article>
+        </div>
+      </section>
+      <section id="settings" class="screen" hidden aria-labelledby="settings-title">
+        <div class="page-heading"><div><p class="eyebrow">MAKE IT YOURS</p><h1 id="settings-title">Modus</h1></div></div><div id="settings-content"></div>
+      </section>
+    </main>
+    <nav class="bottom-nav" aria-label="Main navigation"><div class="nav-inner">
+      <button data-nav="library"><span aria-hidden="true">▤</span><span>Archive</span></button>
+      <button data-nav="search"><span aria-hidden="true">⌕</span><span>Inquire</span></button>
+      <button data-nav="profile"><span aria-hidden="true">◉</span><span>Persona</span></button>
+      <button data-nav="community"><span aria-hidden="true">◇</span><span>Forum</span></button>
+      <button data-nav="settings"><span aria-hidden="true">⚙</span><span>Modus</span></button>
+    </div></nav>
+  </div>
+  <dialog id="modal" aria-labelledby="modal-title"><div class="modal-top"><h2 id="modal-title"></h2><button class="icon-button" data-action="close-modal" aria-label="Close dialog">×</button></div><div id="modal-body"></div></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><p class="noscript">Film Ledger needs JavaScript to operate.</p></noscript>
+</body>
+</html>
