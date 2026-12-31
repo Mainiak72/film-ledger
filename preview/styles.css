@@ -1850,3 +1850,30 @@ html body #shell #main:focus{outline:none!important}
     #basher-pull-refresh .ty-icon{transform:none!important;animation:none!important}
   }
 }
+
+
+/* Basher 1.5.4 — only the three podium places use precious-metal accents.
+   Ordinary Roman numerals use the same theme-aware gray as metadata. */
+html body #main .ty-ranked-title[data-rank]:not([data-rank="1"],[data-rank="2"],[data-rank="3"]) .ty-rank-number{
+  color:var(--muted)!important;
+}
+html body #main .ty-ranked-title.basher-medal-card[data-rank]:not([data-rank="1"],[data-rank="2"],[data-rank="3"]) .ty-rank-number{
+  color:var(--muted)!important;background:var(--bg);border-color:var(--line);
+  box-shadow:0 3px 9px #0006;
+}
+
+
+/* Discovery quick rating: preserve flat controls and a separate saved-status
+   row on compact poster cards when a third action is present. */
+html body #main .basher-saved-actions>button.basher-rate{
+  color:var(--ty-ink)!important;background:transparent!important;
+  border:0!important;border-radius:0!important;box-shadow:none!important;
+  min-height:44px!important;min-width:44px!important;
+  padding-inline:4px!important;white-space:normal!important;
+}
+html.basher-compact body #main .poster-card .basher-saved-actions:has(>button.basher-rate){
+  gap:0 2px!important;
+}
+html.basher-compact body #main .poster-card .basher-saved-actions:has(>button.basher-rate)>button{
+  padding-inline:2px!important;
+}

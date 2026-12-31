@@ -845,7 +845,9 @@
     const attrs={type:'button','data-focus-key':'add:'+key};
     if(library)action=saved?titleActions(saved):null;
     else if(!saved)action=el('button',{...attrs,class:'button primary ty-add',onclick:()=>addResult(key)},'Add to watchlist');
-    else action=el('span',{class:'basher-saved-status'},isNewAddition(saved)?'✓ Added':'✓ In library');
+    else action=el('span',{class:'basher-saved-status'},saved.status==='watched'?'✓ Watched'+(saved.rating==null?'':' · '+formatRating(saved.rating)):isNewAddition(saved)?'✓ Added':'✓ In library');
+    const rate=!library&&saved&&saved.rating==null?el('button',{type:'button',class:'basher-rate ty-quick',
+      'data-focus-key':key+':Rate','aria-label':'Rate — '+title.title,onclick:()=>openRating(key)},'Rate'):null;
     const remove=!library&&saved?el('button',{...attrs,class:'basher-remove danger','aria-label':'Remove '+title.title+' from library',onclick:()=>removeDiscoveryTitle(key)},'Remove'):null;
     const cls=(mode==='posters'?'poster-card':'list-card'+(mode==='dots'?' dot-card':''))+(!library&&saved?' ty-saved':'')+(library?' ty-library-card':'');
     return el('article',{class:cls},art,el('div',{class:'card-body'},el('div',{class:'title-wrap'},label,el('p',{class:'title-meta'},meta(library?title:(saved||title))),
@@ -853,7 +855,7 @@
         library?folderLabels(saved):null,
         library&&mode==='posters'&&!isLean()&&title.overview?el('p',{class:'ty-card-overview'},title.overview):null),el('div',{class:'card-action'+(!library&&saved?' basher-saved-actions':'')},action,
         !library&&saved?el('button',{type:'button',class:'basher-primary-detail ty-quick',
-          'data-focus-key':key+':Details','aria-label':'Details — '+title.title,onclick:details},'Details'):null,remove)));
+          'data-focus-key':key+':Details','aria-label':'Details — '+title.title,onclick:details},'Details'):null,rate,remove)));
   }
 
   function cards(titles,context,mode) {return el('div',{class:mode==='posters'?'poster-grid':'list-grid'},titles.map(t=>card(t,context,mode)));}
@@ -2236,7 +2238,7 @@
     return el('div',{class:'rank-actions'},el('button',{class:'icon-button',type:'button','aria-label':'Move '+item.title+' up',disabled:i===0,onclick:()=>moveRank(item.key,-1)},'↑'),
       el('button',{class:'icon-button',type:'button','aria-label':'Move '+item.title+' down',disabled:i===items.length-1,onclick:()=>moveRank(item.key,1)},'↓'));
   }
-  function rankLabel(item,i){const honor=(isLean()||state.rankType!=='worst')?[' gold',' silver',' bronze'][i]||'':'';return el('span',{class:'ty-rank-number'+honor,'aria-label':'Rank '+(i+1)},rankNumerals[i]);}
+  function rankLabel(item,i){const honor=[' gold',' silver',' bronze'][i]||'';return el('span',{class:'ty-rank-number'+honor,'aria-label':'Rank '+(i+1)},rankNumerals[i]);}
   // Render immediately with portrait/neutral art; promote only a successfully loaded wide image.
   // Lookups use the existing metadata proxy/cache, never modify the user's library.
   const heroLookups=new Map();
@@ -2314,7 +2316,7 @@
     podiumFitCount=count;podiumFitPrior=podiumFits(count);
     if(!podiumResizer&&typeof ResizeObserver==='function'){
       const check=()=>{
-        if(state.page!=='profile'||state.profileTab!=='rankings'||(!isLean()&&state.rankType==='worst')||!$('profile-content').clientWidth)return;
+        if(state.page!=='profile'||state.profileTab!=='rankings'||!$('profile-content').clientWidth)return;
         const fits=podiumFits(podiumFitCount);
         if(fits!==podiumFitPrior){podiumFitPrior=fits;renderProfile();}
       };
@@ -2338,7 +2340,8 @@
     const {items,available,scope}=rankingCandidates(),filtered=folderScope()!=='all',mode=viewMode(rankingViewScope());
     const toolbar=el('div',{class:'ty-rank-toolbar basher-ranking-tabs secondary-control'},segment([['top','Top 10'],['worst','Worst 10'],['decade','By decade']],'rank-type',state.rankType),
       !isLean()&&state.rankType==='decade'&&available.length?select('Ranking decade','rank-decade',available.map(d=>[String(d),d+'s']),state.rankDecade):null);
-    const featured=items.length>0&&(isLean()||state.rankType!=='worst');
+    // Shared podium treatment for every ranked collection, regardless of its sort order.
+    const featured=items.length>0;
     const count=Math.min(3,items.length);
     const podium=featured&&watchPodium(count);
     const featureCount=featured?(podium?count:1):0;
@@ -2594,7 +2597,7 @@
     const connectionPanel=settingsGroup('About',
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
       setting('Metadata','Film Ledger uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data is supplied via TMDB / JustWatch.'),
-      setting('Version','Basher 1.5.3 · Clapper polish'));
+      setting('Version','Basher 1.5.4 · Clapper & rankings'));
     if(isLean()){
       for(const row of appearancePanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="size"],[data-action="interface"]'))row.remove();
       for(const row of dataPanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="export"],[data-action="export-local"]'))row.remove();
