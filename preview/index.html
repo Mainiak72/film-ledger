@@ -6,15 +6,15 @@
   <meta name="theme-color" content="#101111">
   <meta name="description" content="A personal record of the stories you watch.">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <title>Film Ledger Preview</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=123-mobile">
+  <link rel="stylesheet" href="styles.css?v=130-interface">
   <link rel="stylesheet" href="tyche-wordmark.css">
   <script defer src="cloud.js"></script>
-  <script defer src="app.js?v=123-mobile"></script>
+  <script defer src="app.js?v=130-interface"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -66,6 +66,7 @@
         <section id="search-results-section" class="section-block" aria-labelledby="results-title" hidden><div class="section-heading"><h2 id="results-title">Results</h2><span id="result-count" class="muted"></span></div><div id="search-results" aria-live="polite"></div></section>
         <div id="discovery-tabs" class="tabs discovery-tabs"
           role="group" aria-label="Discovery sections"></div>
+        <div id="basher-discovery-view" hidden></div>
         <section id="recommended-panel" class="section-block"
           aria-labelledby="recommend-title"><div class="section-heading"><div><h2 id="recommend-title">Recommended</h2><p class="muted">Discover something worth watching.</p></div><button class="button quiet compact" data-action="refresh-discovery">Refresh</button></div><div id="recommended-results" aria-live="polite"></div></section>
         <section id="seasonal-panel" class="section-block" aria-labelledby="season-title" hidden><div class="section-heading"><div><h2 id="season-title">Seasonal</h2><p id="season-label" class="muted"></p></div></div><div id="seasonal-results" aria-live="polite"></div></section>

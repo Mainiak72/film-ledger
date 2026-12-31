@@ -1,7 +1,7 @@
 'use strict';
 const PREFIX = 'film-ledger-preview-static-';
-const CACHE = PREFIX + 'basher-1.2.3-20261231-mobile';
-const CORE = ['./', './index.html', './styles.css?v=123-mobile', './tyche-wordmark.css', './cloud.js', './app.js?v=123-mobile', './manifest.webmanifest',
+const CACHE = PREFIX + 'basher-1.3-20261231-interface';
+const CORE = ['./', './index.html', './styles.css?v=130-interface', './tyche-wordmark.css', './cloud.js', './app.js?v=130-interface', './manifest.webmanifest',
   './imperial-cinema.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];
 const scope = new URL(self.registration.scope);
 const coreURLs = CORE.map(path => new URL(path, scope).href);

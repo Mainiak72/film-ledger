@@ -1293,3 +1293,129 @@ html body .basher-sheet-actions>.primary{background:var(--accent)!important;colo
   html.basher-compact body #settings-content .setting>select{max-width:100%!important}
   html.basher-compact body #settings-content .setting .ty-poses>.ty-pose{flex:0 1 calc(50% - 8px)}
 }
+
+/* Basher 1.3 — compact, clear controls and the cinematic first-ranked title. */
+html body #shell .ty-header{
+  padding-top:env(safe-area-inset-top,0px)!important;
+  background:var(--bg)!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+html body #shell .ty-header :is(.ty-head-grid,.ty-head-brand,.ty-brand,.tyche-wordmark,.ty-icon){
+  filter:none!important;-webkit-filter:none!important;opacity:1!important;
+  text-shadow:none!important;mask-image:none!important;-webkit-mask-image:none!important;
+}
+html body #main #basher-discovery-view{display:flex;justify-content:flex-end;align-items:center;margin:0 0 4px}
+html body #main #basher-discovery-view[hidden]{display:none!important}
+html body #main .view-symbols button .ty-icon{width:23px;height:23px}
+html body #main .basher-saved-actions{
+  display:flex!important;align-items:center;justify-content:center!important;
+  gap:0 4px!important;flex-wrap:wrap;min-width:0;
+}
+html body #main .basher-saved-status{
+  font-size:var(--ty-caption-size,.78rem);color:var(--ty-green,#72c5a8);
+  line-height:1.2;white-space:nowrap;min-height:44px;display:inline-flex;align-items:center;
+}
+html body #main .basher-saved-actions>button{
+  flex:0 0 auto!important;min-width:44px!important;min-height:44px!important;
+  width:auto!important;max-width:100%;padding:4px 3px!important;
+  font-size:var(--ty-caption-size,.78rem)!important;line-height:1.2!important;
+}
+html body #main .basher-saved-actions>button.basher-remove{color:var(--ty-red,var(--danger))!important}
+html body #main .list-card:not(.ty-library-card) .card-body:has(.basher-saved-actions){flex-wrap:wrap}
+html body #main .list-card:not(.ty-library-card) .basher-saved-actions{max-width:100%!important;flex:0 1 auto;width:auto!important}
+@media(max-width:700px){
+  html body #main .list-card:not(.ty-library-card) .card-body:has(.basher-saved-actions)>.title-wrap{flex:1 1 100%;max-width:100%!important}
+  html body #main .list-card:not(.ty-library-card) .basher-saved-actions{flex:1 1 100%;justify-content:flex-start!important}
+  html body #main .poster-card .basher-saved-actions{column-gap:2px!important}
+  html body #main .poster-card .basher-saved-actions>button{padding-inline:2px!important}
+}
+
+/* Keep only the fields scrollable. Footer and close control stay in reach. */
+html body #modal.basher-filter-sheet[open]{max-height:calc(100vh - 12px)!important;max-height:min(760px,calc(100dvh - max(12px,env(safe-area-inset-top,0px))))!important}
+html body #modal.basher-filter-sheet::backdrop{background:#0008;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html body #modal.basher-filter-sheet .modal-top{
+  flex:none;position:static;padding:4px max(12px,env(safe-area-inset-right,0px)) 4px max(12px,env(safe-area-inset-left,0px))!important;
+}
+html body #modal.basher-filter-sheet #modal-title:focus{outline:none}
+html body #modal.basher-filter-sheet .modal-top .icon-button{width:44px;min-width:44px;min-height:44px!important;font-size:1.35rem!important;padding:0!important}
+html body #modal.basher-filter-sheet #modal-body{
+  display:flex!important;flex:1 1 auto;min-height:0;overflow:hidden!important;padding:0!important;gap:0!important;
+}
+html body #modal.basher-filter-sheet .basher-filter-form{
+  display:flex;flex:1 1 auto;flex-direction:column;min-width:0;min-height:0;gap:0;
+}
+html body #modal.basher-filter-sheet .basher-sheet-fields{
+  display:grid;align-content:start;gap:8px;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding:10px max(12px,env(safe-area-inset-right,0px)) 10px max(12px,env(safe-area-inset-left,0px));
+}
+html body #modal.basher-filter-sheet .basher-sheet-fields>h3{margin:0;font-size:1rem!important}
+html body #modal.basher-filter-sheet .basher-sheet-fields>.field{margin:0!important;gap:3px!important}
+html body #modal.basher-filter-sheet .basher-sheet-fields>.field select{min-height:44px!important;width:100%;margin:0!important;padding-block:4px!important}
+html body #modal.basher-filter-sheet .basher-sheet-genres{gap:4px}
+html body #modal.basher-filter-sheet .basher-sheet-genres>button.basher-sheet-chip{
+  flex-basis:calc((100% - 8px)/3);min-height:44px!important;border-radius:6px!important;
+  background:transparent!important;font-size:clamp(.72rem,3.1vw,var(--ty-control-size,.89rem))!important;
+  padding:3px 2px!important;line-height:1.15!important;overflow-wrap:normal;hyphens:manual;
+}
+html body #modal.basher-filter-sheet .basher-sheet-genres>button.basher-sheet-chip[aria-pressed=true]{background:var(--accent-tint)!important;border-color:var(--ty-ink)!important;color:var(--ty-ink)!important}
+html body #modal.basher-filter-sheet .basher-sheet-actions{
+  position:static;flex:none;gap:8px;padding:6px max(12px,env(safe-area-inset-right,0px)) max(8px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))!important;
+}
+html body #modal.basher-filter-sheet .basher-sheet-actions>button.primary:not(.swatch){
+  background:var(--accent)!important;color:var(--accent-ink)!important;border-radius:7px!important;
+}
+@media(min-width:540px){
+  html body #modal.basher-filter-sheet .basher-sheet-genres>button.basher-sheet-chip{flex-basis:calc((100% - 12px)/4)}
+}
+@media(max-width:340px){
+  html body #modal.basher-filter-sheet .basher-sheet-genres>button.basher-sheet-chip{flex-basis:calc((100% - 4px)/2)}
+}
+html[data-size=large] body #modal.basher-filter-sheet .basher-sheet-genres>button.basher-sheet-chip{flex-basis:calc((100% - 4px)/2);font-size:var(--ty-control-size,.95rem)!important}
+
+/* A widescreen stage, only displayed after art loads. A portrait is never stretched. */
+html body #main .basher-rank-hero{
+  width:100%;max-width:680px;margin:0 auto 14px;min-width:0;
+  display:grid;justify-items:stretch;gap:0;
+}
+.basher-hero-stage{
+  position:relative;aspect-ratio:16/10;min-height:150px;max-height:330px;
+  isolation:isolate;overflow:hidden;border-radius:9px 9px 0 0;
+  background:radial-gradient(ellipse at 50% 55%,color-mix(in srgb,var(--ty-honor-dark,#9a7439) 22%,#111),#111 76%);
+}
+html body #main .basher-hero-stage .basher-hero-art{
+  position:absolute;inset:0;width:100%!important;height:100%!important;
+  padding:0!important;margin:0!important;display:block!important;overflow:hidden!important;
+  border:0!important;background:transparent!important;
+}
+.basher-hero-art>img{position:absolute;display:none;pointer-events:none}
+.basher-hero-banner,.basher-hero-blur{inset:0;width:100%;height:100%;object-fit:cover}
+.basher-hero-blur{z-index:0;filter:blur(18px) brightness(.5);transform:scale(1.12)}
+.basher-hero-poster{
+  z-index:1;left:50%;top:50%;height:80%;width:auto;max-width:52%;object-fit:contain;
+  transform:translate(-50%,-50%);border-radius:4px;
+  box-shadow:0 0 0 1px #e9c97d88,0 5px 24px #0009;
+}
+.basher-hero-stage[data-art=poster] :is(.basher-hero-poster,.basher-hero-blur),
+.basher-hero-stage[data-art=banner] .basher-hero-banner{display:block}
+.basher-hero-art::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(180deg,#0009 0%,transparent 36%,transparent 60%,var(--bg) 100%)}
+.basher-hero-badges{position:absolute;z-index:3;top:10px;left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;color:#f0d092;text-shadow:0 1px 6px #000}
+html body #main .basher-hero-badges .ty-rank-number{color:#f0d092!important;font-size:clamp(1.45rem,6vw,2.25rem)!important;line-height:1}
+.basher-hero-rating{font-weight:670;font-size:clamp(1.1rem,5vw,1.75rem);font-variant-numeric:tabular-nums;line-height:1.1}
+.basher-hero-copy{display:grid;justify-items:center;text-align:center;gap:2px;min-width:0;padding:0 4px 6px}
+html body #main .basher-hero-copy button.basher-hero-name.title-button{
+  color:var(--ty-honor)!important;font-size:clamp(1.1rem,4.8vw,1.6rem)!important;
+  line-height:1.24!important;white-space:normal!important;overflow-wrap:anywhere;
+  padding:4px 0!important;min-height:44px!important;font-weight:630!important;
+}
+html body #main .basher-hero-copy .ty-title-actions{gap:0 10px!important;justify-content:center!important}
+html body #main .basher-hero-copy .rank-actions .icon-button{min-height:44px!important;min-width:44px!important}
+html.basher-compact body #main #search>.section-block{margin:7px 0!important}
+html.basher-compact body #main #search .ty-rec-bar{margin-block:0!important}
+html.basher-compact body #main #search .ty-results-heading{margin-block:2px!important}
+html.basher-compact body #main #profile .ty-rank-toolbar{gap:0!important;margin:2px 0 5px!important}
+html.basher-compact body #main #profile .ty-rank-toolbar>.segmented{margin:0!important}
+html.basher-compact body #main #profile .profile-card{margin:0 0 4px!important;padding-block:4px!important}
+
+@media(max-width:700px),(max-width:1000px) and (max-height:500px) and (pointer:coarse){
+  html body #shell .ty-header{padding-top:max(8px,env(safe-area-inset-top,0px))!important}
+}
