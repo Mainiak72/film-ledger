@@ -17,7 +17,7 @@
   const legacyViews={watchlist:'posters',watching:'list',watched:'posters',search:'posters',rankings:'posters'};
   const viewScopes={watchlist:'watchlist','watching-next':'watching','watching-now':'watching',watched:'watched','rank-top':'rankings','rank-worst':'rankings','rank-decade':'rankings',search:'search',recommended:'search',seasonal:'search',ask:'search'};
   const viewNames={watchlist:'Watchlist','watching-next':'Up Next','watching-now':'Watching Now',watched:'Watched','rank-top':'Top 10','rank-worst':'Worst 10','rank-decade':'By decade',search:'Search results',recommended:'Recommended',seasonal:'Seasonal',ask:'Ask'};
-  const defaults = { pose:'imperator', theme:'dark', accent:'Gold', custom:'#d9b976', font:'system', size:'medium', mode:'automatic', interfaceVersion:2,
+  const defaults = { pose:'imperator', theme:'dark', accent:'Gold', custom:'#d9b976', font:'tyche', size:'medium', mode:'automatic', interfaceVersion:2,
     views:Object.fromEntries(['movie','tv'].flatMap(media=>Object.entries(viewScopes).map(([scope,legacy])=>[media+':'+scope,legacyViews[legacy]]))), sort:'recent', media:'movie',
     sorts:{watchlist:'recent',watching:'recent',watched:'best'},
     explored:false };
@@ -50,7 +50,7 @@
   function cleanPrefs(input) {
     const raw = isObject(input) ? input : {};
     return {pose:valid(raw.pose,['orator','imperator','patrician','triumph'],'imperator'),theme:valid(raw.theme,['dark','light'],defaults.theme),accent:valid(raw.accent==='Jasmine'?'Crimson':raw.accent,[...Object.keys(accents),'Custom'],'Gold'),
-      custom:/^#[0-9a-f]{6}$/i.test(raw.custom||'')?raw.custom:defaults.custom,font:valid(raw.font,['system','cinzel','trajan','editorial','rounded','tyche'],'system'),
+      custom:/^#[0-9a-f]{6}$/i.test(raw.custom||'')?raw.custom:defaults.custom,font:valid(raw.font,['system','cinzel','trajan','editorial','rounded','tyche'],defaults.font),
       size:valid(raw.size,['small','medium','large'],'medium'),interfaceVersion:2,mode:raw.interfaceVersion===2?valid(raw.mode,['automatic','compact','full'],'automatic'):raw.mode==='lean'?'compact':'automatic',
       views:Object.fromEntries(Object.keys(defaults.views).map(k=>[k,valid(raw.views?.[k],modes,valid(raw.views?.[viewScopes[k.split(':')[1]]],modes,defaults.views[k]))])),
       sort:valid(raw.sort,['recent','title','year','runtime'],'recent'),
@@ -179,7 +179,7 @@
   function field(label,node,help) { return el('label',{class:'field'},label,node,help?el('span',{},help):null); }
   function safeError(error) { return error instanceof Error?error.message:String(error||'Something went wrong.'); }
   function showModal(title,...content) {
-    $('modal').classList.remove('ty-cinema-modal','basher-filter-sheet');
+    $('modal').classList.remove('ty-cinema-modal','basher-filter-sheet','basher-action-modal');
     if(!$('modal').open){modalFocus=document.activeElement;modalScroll={page:state.page,media:state.media,y:window.scrollY||0};}
     $('modal-title').textContent=title; set('modal-body',...content);
     if(!$('modal').open) $('modal').showModal();
@@ -255,9 +255,10 @@
     if(state.page==='settings')renderSettings();
   }
   function rememberAccount() {
-    if(!state.account)return;
-    write(accountKey(state.account.id),{snapshot:state.data,base:state.base,dirty:state.dirty,cloudVersion:state.cloudVersion,account:{...state.account,email:undefined,isOwner:false}});
-    write(KEYS.active,{id:state.account.id});
+    if(!state.account)return false;
+    const persisted=write(accountKey(state.account.id),{snapshot:state.data,base:state.base,dirty:state.dirty,cloudVersion:state.cloudVersion,account:{...state.account,email:undefined,isOwner:false}});
+    if(persisted)write(KEYS.active,{id:state.account.id});
+    return persisted;
   }
   function commit({render=true}={}) {
     if(state.account) {
@@ -379,18 +380,41 @@
     for(const [key,ids] of Object.entries(local.ranks))if(!out.ranks[key])out.ranks[key]=ids;
     return cleanSnapshot(out);
   }
+  // Save the merged account snapshot before clearing the independent Explore copy.
+  // If a device storage write fails, keep both the original data and the user's ability to retry.
+  function persistExploreMerge() {
+    if(!state.account||state.cloudVersion===null)return false;
+    const previous={data:state.data,dirty:state.dirty,revision:state.revision,cloudStatus:state.cloudStatus};
+    state.data=mergeExplore(state.data,state.explore);
+    state.dirty=true;state.revision++;
+    state.cloudStatus=navigator.onLine?'pending':'offline';
+    if(!rememberAccount()) {
+      Object.assign(state,previous);
+      toast('Merge not saved. Your local and account libraries are unchanged.');
+      return false;
+    }
+    const cleared=emptySnapshot();
+    const localCleared=write(KEYS.explore,cleared);
+    if(localCleared)state.explore=cleared;
+    queueSync();renderHeader();renderPage();closeModal();
+    toast(localCleared?'Local titles merged. Highest ratings kept.':'Titles merged. The separate local copy was retained because device storage could not be updated.');
+    return true;
+  }
   function offerMerge() {
     if(!state.account||!can('cloudSync')||state.cloudVersion===null||!state.explore.items.length)return;
     const id=state.account.id;
     showModal('Your on-device library',el('p',{},'You have '+state.explore.items.length+' local title(s). Choose how they should be handled. Cloud data stays separate until you choose.'),
       el('button',{class:'button primary',type:'button',onclick:()=>{
         if(state.account?.id!==id)return;
-        state.data=mergeExplore(state.data,state.explore);state.explore=emptySnapshot();write(KEYS.explore,state.explore);commit();closeModal();toast('Local titles merged. Highest ratings kept.');
+        persistExploreMerge();
       }},'Merge into account'),
       el('button',{class:'button secondary',type:'button',onclick:()=>{
         if(state.account?.id!==id)return;
         confirmAction('Replace local library?','Your Explore library will be cleared. Your existing account library will remain unchanged.','Clear local library',()=>{
-          if(state.account?.id!==id)return;state.explore=emptySnapshot();write(KEYS.explore,state.explore);closeModal();toast('Using your account library.');renderPage();
+          if(state.account?.id!==id)return;
+          const cleared=emptySnapshot();
+          if(!write(KEYS.explore,cleared)){toast('Could not clear the local library. Your data is unchanged.');return;}
+          state.explore=cleared;closeModal();toast('Using your account library.');renderPage();
         });
       }},'Replace local with cloud'),
       btn('Keep separate for now','close-modal'));
@@ -413,7 +437,7 @@
       state.base=clone(remote);state.cloudVersion=loaded.cloudRevision;
       state.cloudStatus=state.cloudVersion===null?'ready':state.dirty?'pending':'synced';
       rememberAccount();
-      if(state.cloudVersion===null)toast('Recovered '+remote.items.length+' titles and '+remote.folders.length+' folders. Open Modus and press Sync now to initialize cloud storage.');
+      if(state.cloudVersion===null)toast(remote.items.length||remote.folders.length?'Recovered '+remote.items.length+' titles and '+remote.folders.length+' folders. Open Modus and press Sync now to initialize cloud storage.':'Your account library is ready. Open Modus and press Sync now to start cloud synchronization.');
     } catch(error) {
       state.cloudStatus=navigator.onLine?'error':'offline';state.cloudError=safeError(error);rememberAccount();
       toast(cache?'Using the cached account library. Sync now in Modus to retry.':'Could not load cloud library. Retry Sync now in Modus before editing.');
@@ -431,7 +455,7 @@
     state.page='library';state.tab='watchlist';state.folder='all';state.decade='all';if(location.hash!=='#library')history.replaceState(null,'','#library');closeModal();renderShell();
   }
   async function signOut(discard=false) {
-    if(!state.account||transition)return;
+    if(!state.account||transition||authPending)return;
     if(state.syncing){toast('Wait for the current sync to finish.');return;}
     if(state.dirty&&!discard){await sync();if(state.dirty){
       confirmAction('Unsynced changes','Some changes are not saved to the cloud. Export your account library from Modus before discarding local edits.','Discard and sign out',()=>signOut(true));
@@ -442,29 +466,127 @@
     try {const result=await cloud.signOut();removeKey(accountKey(id));exitAccount();toast('Signed out.');if(result?.offlineLocal)location.reload();}
     catch(error){toast('Sign out failed: '+safeError(error));}finally{transition=false;}
   }
-  function authModal(mode) {
-    const signup=mode==='signup', title=signup?'Create account':'Sign in';
-    const email=el('input',{type:'email',name:'email',autocomplete:'email',required:true,placeholder:'you@example.com'});
-    const password=el('input',{type:'password',name:'password',autocomplete:signup?'new-password':'current-password',required:true,minlength:signup?6:1,placeholder:'Password'});
-    const status=el('p',{class:'fine',role:'status'});
-    const submit=el('button',{type:'submit',class:'button primary'},title);
-    const form=el('form',{class:'auth-form'},field('Email',email),field('Password',password,signup?'At least 6 characters. Your provider may require more.':null),status,el('div',{class:'dialog-actions'},submit));
+  function authModal(mode='signin',prefill='') {
+    if(authPending||transition)return;
+    const signup=mode==='signup',reset=mode==='reset',resend=mode==='resend';
+    const title=signup?'Create account':reset?'Reset password':resend?'Resend confirmation':'Sign in';
+    if(state.account&&signup){toast('Sign out before creating another account.');return;}
+    const email=el('input',{type:'email',name:'email',autocomplete:'email',required:true,maxlength:254,placeholder:'you@example.com',value:prefill});
+    const password=reset||resend?null:el('input',{type:'password',name:'password',autocomplete:signup?'new-password':'current-password',required:true,minlength:signup?8:1,maxlength:128,placeholder:'Password'});
+    const repeated=signup?el('input',{type:'password',name:'confirm-password',autocomplete:'new-password',required:true,minlength:8,maxlength:128,placeholder:'Repeat password'}):null;
+    const status=el('p',{class:'fine basher-auth-status',role:'status','aria-live':'polite'});
+    const submit=el('button',{type:'submit',class:'button primary'},reset?'Send reset email':resend?'Send confirmation email':title);
+    const link=(label,next)=>el('button',{type:'button',class:'button quiet compact',onclick:()=>{if(!authPending)authModal(next,email.value);}},label);
+    const switchers=signup||reset||resend?[link('Back to sign in','signin')]:
+      [...(state.account?[]:[link('Create account','signup')]),link('Forgot password?','reset'),link('Resend confirmation','resend')];
+    const form=el('form',{class:'auth-form basher-auth-form'},
+      reset?el('p',{},'Enter the email address on your account. Use the link in your inbox to set a new password.'):
+      resend?el('p',{},'Request another confirmation link if the original expired or never arrived.'):null,
+      field('Email',email),password?field('Password',password,signup?'At least 8 characters. Use a strong, unique password.':null):null,
+      repeated?field('Confirm password',repeated):null,status,el('div',{class:'dialog-actions'},submit));
+    openQuickModal(title,form,el('div',{class:'basher-auth-switchers'},switchers));
+    const token=state.detailToken,current=()=>$('modal').open&&state.detailToken===token;
+    const inputs=[email,password,repeated].filter(Boolean),buttons=[submit,...switchers];
     form.addEventListener('submit',event=>{event.preventDefault();void perform(async()=>{
-      if(authPending)return;authPending=true;submit.disabled=true;email.disabled=true;password.disabled=true;status.textContent=signup?'Creating your account…':'Signing in…';
+      if(authPending||transition||!current())return;
+      if(!navigator.onLine){status.textContent='Connect to the internet and try again.';return;}
+      if(signup&&state.account){status.textContent='Sign out before creating a new account.';return;}
+      if(signup&&(password.value.length<8||password.value!==repeated.value)){status.textContent='Use at least 8 characters and make sure both passwords match.';return;}
+      authPending=true;for(const n of [...inputs,...buttons])n.disabled=true;
+      status.textContent=signup?'Requesting account creation…':reset||resend?'Requesting email…':'Signing in…';
+      let completed=false;
       try {
-        const result=await (signup?cloud.signUp(email.value.trim(),password.value):cloud.signIn(email.value.trim(),password.value));
-        if(!result.session){
-          status.textContent='Account created. Confirm your email if your project requires it, then return and sign in with your password.';
-          submit.textContent='Account created'; submit.dataset.confirmed='true'; return;
+        if(reset||resend){
+          await (reset?cloud.requestPasswordReset(email.value.trim()):cloud.resendConfirmation(email.value.trim()));
+          completed=true;
+          if(current())status.textContent=reset?'If an account matches this email, a password reset link should arrive. Check spam as well.':
+            'If an account needs confirmation, a new link should arrive. Check spam as well.';
+          return;
         }
-        let user=result.user||result.session.user, verified=false;
-        if(state.account&&state.dirty&&user.id!==state.account.id){status.textContent='Your previous account has unsynced changes. Sign in with that same account before switching, or export its library first.';await cloud.signOut().catch(()=>{});return;}
-        try{user=await cloud.verifiedUser();verified=true;}catch{/* owner remains disabled */}
+        const result=await (signup?cloud.signUp(email.value.trim(),password.value):cloud.signIn(email.value.trim(),password.value));
+        if(!result?.session){
+          if(!signup)throw new Error('Sign-in did not create a session. Try again.');
+          completed=true;
+          if(current())status.textContent='Check your inbox for a confirmation link, then sign in. If you already have an account, use sign in or reset your password instead.';
+          return;
+        }
+        let user=result.user||result.session.user,verified=false;
+        const signedInId=user?.id;
+        if(state.account&&state.dirty&&user.id!==state.account.id){
+          if(current())status.textContent='Your previous account has unsynced changes. Sign in with that same account or export its library before switching.';
+          await cloud.signOut().catch(()=>{});return;
+        }
+        try{user=await cloud.verifiedUser();verified=true;}catch{/* Owner controls remain off unless verified. */}
+        if(!user?.id||user.id!==signedInId)throw new Error('The account changed during sign-in. Please sign in again.');
         await enterAccount(user,{verified});
-      }catch(error){status.textContent=safeError(error);}finally{authPending=false;submit.disabled=submit.dataset.confirmed==='true';email.disabled=false;password.disabled=false;password.value='';}
+      }catch(error){if(current())status.textContent=safeError(error);else toast(safeError(error));}
+      finally{
+        authPending=false;for(const n of [...inputs,...buttons])n.disabled=false;
+        if(password)password.value='';if(repeated)repeated.value='';
+        if(completed&&current()){submit.disabled=true;submit.textContent='Email requested';}
+      }
     });});
-    showModal(title,!cloud.configured()?notice('Cloud is not configured yet. Paste the project URL and public anon key near the top of cloud.js. Explore is available without it.'):null,form,
-      signup?btn('Already have an account? Sign in','auth',{variant:'quiet',attrs:{'data-mode':'signin'}}):null);
+  }
+  async function accountSecurity(){
+    if(!state.account||transition||authPending)return;
+    const accountId=state.account.id,generation=state.generation;
+    const back=()=>{closeModal();modusSection='account';navigate('settings',{focus:false});};
+    openQuickModal('Sign-in & security',loading('Reading your account…'));
+    const token=state.detailToken,current=()=>$('modal').open&&state.detailToken===token&&state.account?.id===accountId&&state.generation===generation&&!transition;
+    if(!navigator.onLine){if(current())set('modal-body',notice('Connect to the internet to view or change sign-in information.'),btn('Close','close-modal'));return;}
+    let contact;
+    try{contact=await cloud.loadContact(accountId);}
+    catch(error){if(current())set('modal-body',notice(safeError(error),'error'),btn('Close','close-modal'));return;}
+    if(!current())return;
+    const newEmail=el('input',{type:'email',name:'new-email',autocomplete:'email',required:true,maxlength:254,placeholder:'New email address'});
+    const sendEmail=el('button',{type:'submit',class:'button primary'},'Request email change');
+    const emailStatus=el('p',{class:'fine basher-auth-status',role:'status','aria-live':'polite'});
+    const emailForm=el('form',{class:'auth-form basher-account-security-form'},
+      el('h3',{},'Email address'),el('p',{class:'basher-account-contact'},contact.email||'No verified email'),
+      contact.pendingEmail?el('p',{class:'fine'},'Pending change to '+contact.pendingEmail+'. Complete the confirmation links before signing in with it.'):null,
+      field('New email',newEmail,'For your protection, confirm the links sent to your current and new addresses before using the new email.'),
+      emailStatus,el('div',{class:'dialog-actions'},sendEmail));
+    emailForm.addEventListener('submit',event=>{event.preventDefault();void perform(async()=>{
+      if(!current()||authPending||!navigator.onLine)return;
+      authPending=true;sendEmail.disabled=true;newEmail.disabled=true;emailStatus.textContent='Requesting change…';
+      try{
+        const result=await cloud.changeEmail(accountId,newEmail.value.trim());
+        if(current()){emailStatus.textContent=result.confirmed?'Email change confirmed. Reopen this panel to verify your new address.':'Check both email inboxes and complete the confirmation links. Keep using your current address until the change is verified.';newEmail.value='';}
+      }catch(error){if(current())emailStatus.textContent=safeError(error);}
+      finally{authPending=false;sendEmail.disabled=false;newEmail.disabled=false;}
+    });});
+    const pass=el('input',{type:'password',name:'new-password',autocomplete:'new-password',required:true,minlength:8,maxlength:128});
+    const passConfirm=el('input',{type:'password',name:'repeat-new-password',autocomplete:'new-password',required:true,minlength:8,maxlength:128});
+    const nonce=el('input',{type:'text',name:'password-code',autocomplete:'one-time-code',inputmode:'numeric',maxlength:6,pattern:'[0-9]{6}',placeholder:'Six-digit code'});
+    const passwordStatus=el('p',{class:'fine basher-auth-status',role:'status','aria-live':'polite'});
+    const savePass=el('button',{type:'submit',class:'button primary'},'Change password');
+    const codeButton=el('button',{type:'button',class:'button secondary compact',onclick:()=>void perform(async()=>{
+      if(!current()||authPending||!navigator.onLine)return;
+      authPending=true;savePass.disabled=true;codeButton.disabled=true;passwordStatus.textContent='Requesting verification code…';
+      try{await cloud.requestPasswordCode(accountId);if(current())passwordStatus.textContent='Check your registered email for a verification code.';}
+      catch(error){if(current())passwordStatus.textContent=safeError(error);}
+      finally{authPending=false;savePass.disabled=false;codeButton.disabled=false;}
+    })},'Send verification code');
+    const passwordForm=el('form',{class:'auth-form basher-account-security-form'},el('h3',{},'Password'),
+      field('New password',pass,'At least 8 characters. Use a unique password.'),
+      field('Confirm new password',passConfirm),
+      field('Verification code (when required)',nonce),
+      codeButton,passwordStatus,el('div',{class:'dialog-actions'},savePass));
+    passwordForm.addEventListener('submit',event=>{event.preventDefault();void perform(async()=>{
+      if(!current()||authPending||!navigator.onLine)return;
+      if(pass.value.length<8||pass.value!==passConfirm.value){passwordStatus.textContent='Use at least 8 characters and make sure both passwords match.';return;}
+      const controls=[savePass,codeButton,pass,passConfirm,nonce];authPending=true;
+      for(const n of controls)n.disabled=true;
+      passwordStatus.textContent='Saving password…';
+      try{await cloud.changePassword(accountId,pass.value,nonce.value);if(current()){passwordStatus.textContent='Your password was changed.';nonce.value='';}}
+      catch(error){if(current())passwordStatus.textContent=safeError(error);}
+      finally{authPending=false;for(const n of controls)n.disabled=false;pass.value='';passConfirm.value='';}
+    });});
+    const phoneSection=el('section',{class:'basher-account-security-form'},el('h3',{},'Phone number'),
+      el('p',{class:'basher-account-contact'},contact.phone||'No phone number linked'),
+      el('p',{class:'fine'},'Phone changes require an SMS verification provider. This is not configured yet.'));
+    const deletionSection=el('section',{class:'basher-account-security-form'},el('h3',{},'Account deletion'),el('p',{class:'fine'},'Account deletion is not available in this build. Your library can be exported from Data & privacy.'));
+    set('modal-body',emailForm,passwordForm,phoneSection,deletionSection,el('div',{class:'dialog-actions'},el('button',{type:'button',class:'button quiet',onclick:back},'Done')));
   }
   async function bootstrap() {
     appearance();renderShell();
@@ -476,7 +598,11 @@
     if(cloud.configured()) {
       try {
         const session=await cloud.session();
-        if(session?.user) {
+        if(session?.user&&state.account?.id&&state.dirty&&session.user.id!==state.account.id){
+          // Do not silently replace the dirty account cache with a different session.
+          await cloud.signOut().catch(()=>{});
+          state.cloudStatus='error';state.cloudError='Sign in with the original account or export its unsynced library before switching.';rememberAccount();renderHeader();
+        }else if(session?.user) {
           let user=session.user,verified=false;
           if(navigator.onLine)try{user=await cloud.verifiedUser();verified=true;}catch{/* session remains available but no owner */}
           await enterAccount(user,{verified});
@@ -484,7 +610,10 @@
         else if(state.account){state.cloudStatus='error';state.cloudError='Account session expired. Export unsynced data or sign in again.';renderHeader();}
         authSubscription=await cloud.onAuthChange((event,session)=>{
           if(authPending||transition)return;
-          if(event==='SIGNED_OUT'&&state.account&&!state.dirty){removeKey(accountKey(state.account.id));exitAccount();}
+          if(event==='SIGNED_OUT'&&state.account){
+            if(!state.dirty){removeKey(accountKey(state.account.id));exitAccount();}
+            else{state.cloudStatus='error';state.cloudError='Session ended. Sign in again or export your unsynced library.';rememberAccount();renderHeader();if(state.page==='settings')renderSettings();}
+          }
           if(event==='TOKEN_REFRESHED'&&state.account?.id===session?.user?.id&&navigator.onLine)void perform(async()=>{const user=await cloud.verifiedUser();if(state.account?.id===user.id){state.account=cloud.entitlements.fromUser(user,true);rememberAccount();renderHeader();if(state.page==='search')renderAsk();}});
           if(event==='SIGNED_IN'&&session?.user&&state.account?.id!==session.user.id&&!state.dirty)void perform(async()=>{let u=session.user,v=false;try{u=await cloud.verifiedUser();v=true;}catch{}await enterAccount(u,{verified:v});});
         });
@@ -595,16 +724,52 @@
       if(generation===state.generation&&!transition)removeItem(key);
     });
   }
+  function moreTitleButton(item,discovery=false){
+    return el('button',{type:'button',class:'basher-more-button icon-button','data-focus-key':item.key+':more',
+      'aria-label':'More actions for '+item.title,'aria-haspopup':'dialog',onclick:()=>openTitleMenu(item.key,discovery)},tycheIcon('ellipsis'));
+  }
+  function openTitleMenu(key,discovery=false){
+    const item=findItem(key);if(!item||transition)return;
+    const generation=state.generation,owner=state.account?.id||'',page=state.page;
+    const entries=[];
+    const add=(label,callback,danger=false)=>entries.push(el('button',{type:'button',
+      class:'basher-menu-item'+(danger?' danger':''),'aria-label':label+' — '+item.title,onclick:()=>{
+        if(generation!==state.generation||owner!==(state.account?.id||'')||transition||!findItem(key)){closeModal();return;}
+        callback();
+      }},label));
+    if(!discovery){
+      add(item.rating==null?'Rate title':'Edit rating',()=>openRating(key));
+      if(item.status!=='watched'){
+        if(!(item.status==='watching'&&item.watching==='next'))add('Move to Up Next',()=>{moveTitle(key,'next');closeModal();});
+        if(!(item.status==='watching'&&item.watching==='now'))add('Move to Watching Now',()=>{moveTitle(key,'now');closeModal();});
+      }
+      if(page==='profile'&&state.profileTab==='rankings'&&folderScope()==='all'){
+        const {items}=rankingCandidates(),index=items.findIndex(candidate=>candidate.key===key);
+        if(index>0)add('Move up in ranking',()=>{moveRank(key,-1);closeModal();});
+        if(index>=0&&index<items.length-1)add('Move down in ranking',()=>{moveRank(key,1);closeModal();});
+      }
+    }
+    if(!isLean())add('Move to folder',()=>assignFolders(key));
+    if(!discovery&&item.rating!==null)add('Clear rating',()=>{
+      if(updateItem(key,{rating:null})){closeModal();toast('Rating cleared. Title remains Watched.');}
+    });
+    add('Remove from library',()=>discovery?removeDiscoveryTitle(key):confirmRemoveTitle(key),true);
+    openQuickModal(item.title,el('div',{class:'basher-action-menu','aria-label':'Library actions'},entries));
+    $('modal').classList.add('basher-action-modal');
+    const heading=$('modal-title');heading.tabIndex=-1;heading.focus({preventScroll:true});
+  }
   function titleActions(item,{details=true}={}){
-    const key=item.key,action=(name,fn,cls='',label=name)=>el('button',{type:'button',class:'ty-quick '+cls,
+    const key=item.key,action=(name,fn,cls='',label=name,secondary=true)=>el('button',{type:'button',
+      class:'ty-quick '+cls+(details&&secondary?' basher-desktop-action':'')+(details&&!secondary?' basher-primary-detail':''),
       'data-focus-key':key+':'+name,'aria-label':label+' — '+item.title,onclick:fn},name);
-    return el('div',{class:'ty-title-actions',role:'group','aria-label':'Actions for '+item.title},
-      details?action('Details',()=>void perform(()=>openDetails(key))):null,
+    return el('div',{class:'ty-title-actions'+(details?' basher-card-actions':''),role:'group','aria-label':'Actions for '+item.title},
+      details?action('Details',()=>void perform(()=>openDetails(key)),'','Details',false):null,
       !isLean()&&state.page!=='profile'?action('Folder',()=>assignFolders(key),'secondary-control'):null,
       item.status!=='watched'&&!(item.status==='watching'&&item.watching==='next')?action('Next',()=>moveTitle(key,'next'),'','Move to Up Next'):null,
       item.status!=='watched'&&!(item.status==='watching'&&item.watching==='now')?action('Now',()=>moveTitle(key,'now'),'','Move to Watching Now'):null,
       action(item.rating==null?'Rate':'Edit rating',()=>openRating(key),'ty-rate','Rate'),
-      action('Delete',()=>confirmRemoveTitle(key),'danger','Delete'));
+      action('Delete',()=>confirmRemoveTitle(key),'danger','Delete'),
+      details?moreTitleButton(item):null);
   }
   function folderScope(){
     if(state.folder!=='all'&&!state.data.folders.some(f=>f.id===state.folder))state.folder='all';
@@ -690,12 +855,14 @@
     if(library)action=saved?titleActions(saved):null;
     else if(!saved)action=el('button',{...attrs,class:'button primary ty-add',onclick:()=>addResult(key)},'Add to watchlist');
     else action=el('span',{class:'basher-saved-status'},isNewAddition(saved)?'✓ Added':'✓ In library');
-    const remove=!library&&saved?el('button',{...attrs,class:'basher-remove danger','aria-label':'Remove '+title.title+' from library',onclick:()=>removeDiscoveryTitle(key)},'Remove'):null;
+    const remove=!library&&saved?el('button',{...attrs,class:'basher-remove danger basher-desktop-action','aria-label':'Remove '+title.title+' from library',onclick:()=>removeDiscoveryTitle(key)},'Remove'):null;
     const cls=(mode==='posters'?'poster-card':'list-card'+(mode==='dots'?' dot-card':''))+(!library&&saved?' ty-saved':'')+(library?' ty-library-card':'');
     return el('article',{class:cls},art,el('div',{class:'card-body'},el('div',{class:'title-wrap'},label,el('p',{class:'title-meta'},meta(library?title:(saved||title))),
         library&&saved?.rating!=null?el('p',{class:'score ty-card-score'},score(saved)):null,
         library?folderLabels(saved):null,
-        library&&mode==='posters'&&!isLean()&&title.overview?el('p',{class:'ty-card-overview'},title.overview):null),el('div',{class:'card-action'+(!library&&saved?' basher-saved-actions':'')},action,!library&&saved&&!isLean()?el('button',{type:'button',class:'ty-discovery-folder','aria-label':'Folder — '+saved.title,onclick:()=>assignFolders(saved.key)},'Folder'):null,remove)));
+        library&&mode==='posters'&&!isLean()&&title.overview?el('p',{class:'ty-card-overview'},title.overview):null),el('div',{class:'card-action'+(!library&&saved?' basher-saved-actions':'')},action,!library&&saved&&!isLean()?el('button',{type:'button',class:'ty-discovery-folder basher-desktop-action','aria-label':'Folder — '+saved.title,onclick:()=>assignFolders(saved.key)},'Folder'):null,remove,
+        !library&&saved?el('div',{class:'basher-discovery-actions'},el('button',{type:'button',class:'basher-primary-detail ty-quick',
+          'data-focus-key':key+':Details','aria-label':'Details — '+title.title,onclick:details},'Details'),moreTitleButton(saved,true)):null)));
   }
 
   function cards(titles,context,mode) {return el('div',{class:mode==='posters'?'poster-grid':'list-grid'},titles.map(t=>card(t,context,mode)));}
@@ -807,7 +974,7 @@
           try{
             const details=await cachedTMDB('/'+t.type+'/'+t.tmdbId,{append_to_response:'credits,watch/providers'});
             if(Number(details.id||details.tmdbId||t.tmdbId)!==t.tmdbId)return;
-            const info=normalizeTitle({...t,...details},t.type);
+            const info=normalizeTitle({...t,...details,type:t.type},t.type);
             if(info)sortExtras.set(t.key,{runtime:info.runtime,releaseDate:info.releaseDate});
           }catch{/* A missing field never hides a saved title. */}
         }));
@@ -1023,8 +1190,7 @@
     if(!detailsRequests.has(key))detailsRequests.set(key,(async()=>{
       const result=await cachedTMDB('/'+title.type+'/'+title.tmdbId,{append_to_response:'credits,watch/providers'},force);
       if(!isTitleDetail(result,title))throw new Error('The metadata service did not return detail data for this title.');
-      const country=globalThis.Intl?.Locale?new Intl.Locale(navigator.language||'en-US').region:null;
-      const region=country&&/^[A-Z]{2}$/.test(country)?country:'US';
+      const region=detailRegion();
       const available=result['watch/providers']?.results?.[region]||{};
       const providerNames=[...(available.flatrate||[]),...(available.rent||[]),...(available.buy||[])].map(v=>str(v.provider_name));
       const normalized=normalizeTitle({...title,...result,id:title.tmdbId,type:title.type,detailsLoaded:true,providers:isObject(result['watch/providers']?.results)?providerNames:title.providers, directors:result.credits?undefined:title.directors,actors:result.credits?undefined:title.actors,studios:Array.isArray(result.production_companies)?undefined:title.studios,countries:Array.isArray(result.origin_country)||Array.isArray(result.production_countries)?undefined:title.countries,genreIds:result.genres||result.genre_ids?undefined:title.genreIds,original_language:result.original_language||title.language},title.type);
@@ -1048,7 +1214,7 @@
     const title=findItem(key)||state.runtimeCache.get(key);
     if(!title)return;
     const token=++state.detailToken,generation=state.generation;
-    state.detail={key,title,tab:'about',loading:force||!title.detailsLoaded,error:''};renderDetail();$('modal-body').scrollTop=0;
+    state.detail={key,title,tab:'about',loading:force||!title.detailsLoaded,error:''};renderDetail();$('basher-detail-scroll').scrollTop=0;
     if(title.detailsLoaded&&!force)return;
     try {
       const enriched=await getMetadata(title,force);
@@ -1066,7 +1232,7 @@
   function isTitleDetail(result,title){
     return isObject(result)&&!Array.isArray(result.results)&&
       Number(result.tmdbId??result.tmdb_id??result.id)===title.tmdbId&&
-      typeOf(result,title.type)===title.type&&Boolean(str(result.title||result.name).trim());
+      metadataMedia(result)===title.type&&Boolean(str(result.title||result.name).trim());
   }
   function detailRegion(){
     try{const region=new Intl.Locale(navigator.language||'en-US').region;return /^[A-Z]{2}$/.test(region||'')?region:'US';}
@@ -1075,7 +1241,7 @@
   function detailRegionName(region){return countryName(region);}
   function cinemaTab(id){
     const detail=state.detail;if(!detail||!['about','watch','extra'].includes(id))return;
-    detail.tab=id;renderDetail();$('modal-body').scrollTop=0;
+    detail.tab=id;renderDetail();$('basher-detail-scroll').scrollTop=0;
     if(id!=='about'&&!detail.rich)void loadCinemaExtras();
   }
   async function loadCinemaExtras(force=false){
@@ -1132,7 +1298,7 @@
   }
   function detailAbout(t,item,detail){
     const facts=[detailFact('Director',t.directors.join(', ')),detailFact('Cast',t.actors.join(', ')),
-      detailFact('Studios',t.studios.join(', ')),detailFact('Country',t.countries.map(countryName).join(', ')),
+      detailFact('Studios',t.studios.join(', ')),detailFact('Country',t.countries.filter(code=>!/^(theatrical|streaming|television|tv|digital|physical|home video|direct[- ]to[- ]video|festival)$/i.test(code.trim())).map(countryName).join(', ')),
       detailFact('Original language',t.language?languageName(t.language):'')].filter(Boolean);
     const overview=detailSection('Synopsis',el('p',{class:'ty-cinema-overview'},t.overview||'A synopsis is not available yet.'));
     const notes=item?personalNotes(item,detail):null;
@@ -1170,13 +1336,13 @@
     try{const url=new URL(raw);return url.protocol==='https:'&&['themoviedb.org','www.themoviedb.org','justwatch.com','www.justwatch.com'].includes(url.hostname)?url.href:'';}
     catch{return '';}
   }
-  function detailRefresh(){
-    return el('button',{type:'button',class:'button quiet','data-focus-key':'cinema-retry',onclick:()=>void loadCinemaExtras(true)},'Refresh information');
+  function detailRefresh(label='Refresh information'){
+    return el('button',{type:'button',class:'button quiet','data-focus-key':'cinema-retry',onclick:()=>void loadCinemaExtras(true)},label);
   }
   function detailWatch(t,rich){
     const names=t.providers.length?detailSection('Previously saved providers',el('p',{},t.providers.join(' · ')),el('p',{class:'fine'},'Availability has not been verified.')):null;
     if(!rich||rich.status==='loading')return el('div',{class:'ty-cinema-panel'},loading('Checking availability…'),names);
-    if(rich.status==='error')return el('div',{class:'ty-cinema-panel'},notice('Live availability could not be loaded. '+rich.error,'error'),names,detailRefresh());
+    if(rich.status==='error')return el('div',{class:'ty-cinema-panel'},notice('Live availability unavailable. '+rich.error,'error',detailRefresh('Retry')),names);
     const available=rich.available;
     const groups=available?[detailProviderGroup('Stream with subscription',available.flatrate),detailProviderGroup('Free or ad-supported',[...(Array.isArray(available.free)?available.free:[]),...(Array.isArray(available.ads)?available.ads:[])]),detailProviderGroup('Rent',available.rent),detailProviderGroup('Buy',available.buy)].filter(Boolean):[];
     const link=providerLink(available?.link);
@@ -1194,7 +1360,7 @@
   }
   function detailExtra(rich){
     if(!rich||rich.status==='loading')return el('div',{class:'ty-cinema-panel'},loading('Finding extra media…'));
-    if(rich.status==='error')return el('div',{class:'ty-cinema-panel'},notice('Extra media could not be loaded. '+rich.error,'error'),detailRefresh());
+    if(rich.status==='error')return el('div',{class:'ty-cinema-panel'},notice('Extra media unavailable. '+rich.error,'error',detailRefresh('Retry')));
     const videos=(rich.videos||[]).filter(v=>v?.site==='YouTube'&&/^[A-Za-z0-9_-]{11}$/.test(str(v.key))&&['Trailer','Teaser','Featurette','Behind the Scenes','Clip'].includes(v.type))
       .sort((a,b)=>Number(!!b.official)-Number(!!a.official)||Number(b.type==='Trailer')-Number(a.type==='Trailer')).slice(0,8);
     const related=rich.related.filter(t=>!rich.collection?.items.some(c=>c.key===t.key));
@@ -1227,14 +1393,12 @@
     const tabs=el('nav',{class:'ty-cinema-tabs','aria-label':'Title detail sections'},
       [['about','About'],['watch','Where to watch'],['extra','Extra media']].map(([id,name])=>
         el('button',{type:'button','aria-pressed':String(tab===id),'data-focus-key':'cinema-tab:'+id,onclick:()=>cinemaTab(id)},name)));
-    const contents=[tabs,detailHero(t,item),
+    const contents=[detailHero(t,item),
       tab==='about'?el('div',{class:'ty-cinema-about'},busy?loading('Loading title details…'):error?notice('Additional details unavailable: '+error,'',btn('Retry details','retry-detail',{compact:true})):!t.overview?btn('Refresh details','retry-detail',{compact:true}):null,detailAbout(t,item,detail)):
       tab==='watch'?detailWatch(t,detail.rich):detailExtra(detail.rich)];
     if(item) {
-      const statusLabel=item.status==='watching'?(item.watching==='now'?'Watching Now':'Up Next'):statuses[item.status];
-      const controls=[el('div',{class:'ty-detail-state'},el('strong',{},statusLabel),
-        el('span',{class:'score'},score(item))),
-        folderLabels(item),titleActions(item,{details:false})];
+      const actions=titleActions(item,{details:false});
+      const controls=[folderLabels(item),actions];
       // Retain the existing ability to mark a title watched without assigning a rating.
       if(item.status!=='watched'){
         const forward=el('div',{class:'ty-detail-extra'},el('button',{type:'button',class:'button quiet',onclick:()=>{
@@ -1244,35 +1408,76 @@
         if(item.status==='watching')forward.append(el('button',{type:'button',class:'button quiet',onclick:()=>{if(updateItem(key,{status:'watchlist'})){closeModal();toast('Moved to Watchlist.');}}},'Return to Watchlist'));
         controls.push(forward);
       }
-      if(item.rating!==null)controls.push(el('button',{type:'button',class:'button quiet',onclick:()=>{if(updateItem(key,{rating:null})){renderDetail();toast('Rating cleared. Title remains Watched.');}}},'Clear rating'));
+      if(item.rating!==null)actions.append(el('button',{type:'button',class:'ty-quick basher-clear-rating',onclick:()=>{if(updateItem(key,{rating:null})){renderDetail();toast('Rating cleared. Title remains Watched.');}}},'Clear rating'));
       contents.push(el('div',{class:'detail-controls'},controls));
     } else contents.push(el('button',{type:'button',class:'button primary',onclick:()=>addResult(key)},'Add to watchlist'));
-    const modal=$('modal'),body=$('modal-body'),same=modal.open&&modal.classList.contains('ty-cinema-modal'),scroll=same?body.scrollTop:0;
-    showModal(t.title,contents);
+    const modal=$('modal'),same=modal.open&&modal.classList.contains('ty-cinema-modal'),scroll=same?($('basher-detail-scroll')?.scrollTop||0):0;
+    const pane=el('div',{class:'basher-detail-scroll',id:'basher-detail-scroll'},contents);
+    showModal(t.title,tabs,pane);
     modal.classList.toggle('ty-cinema-modal',true);
-    body.scrollTop=scroll||0;
+    pane.scrollTop=scroll;
+    if(!same){const heading=$('modal-title');heading.tabIndex=-1;heading.focus({preventScroll:true});}
   }
 
 
-  // Bounded on-device cache is shared only for public TMDB discovery data, not private Ask chats.
-  let discoveryCache=read(KEYS.cache,{});
-  if(!isObject(discoveryCache))discoveryCache={};
+  // Version the public metadata cache only. Older builds cached the hardcoded
+  // search response under unrelated queries; don't reuse those entries.
+  const metadataCacheVersion=2,rawDiscoveryCache=read(KEYS.cache,null);
+  let discoveryCache=rawDiscoveryCache?.version===metadataCacheVersion&&isObject(rawDiscoveryCache.entries)?rawDiscoveryCache.entries:{};
+  const metadataRequests=new Map();
+  function metadataMedia(raw){
+    if(!isObject(raw))return null;
+    if(raw.media_type)return valid(raw.media_type,['movie','tv'],null);
+    if(['movie','tv'].includes(raw.type))return raw.type;
+    if(['movie','tv'].includes(raw.media))return raw.media;
+    // TV details use type: 'Scripted' (etc.), not a media-type discriminator.
+    return raw.title&&!raw.name?'movie':raw.name&&!raw.title?'tv':null;
+  }
+  function validateMetadataResponse(raw,path,params={}){
+    if(isObject(raw)&&(raw.success===false||raw.error))throw new Error('The metadata service rejected the request.');
+    const data=isObject(raw)&&(isObject(raw.data)||Array.isArray(raw.data))?raw.data:raw;
+    const detail=/^\/(movie|tv)\/([1-9][0-9]*)$/.exec(path),collection=/^\/collection\/([1-9][0-9]*)$/.exec(path);
+    if(detail){
+      const id=Number(detail[2]);
+      if(!isObject(data)||Array.isArray(data.results)||metadataMedia(data)!==detail[1]||
+        Number(data.tmdbId??data.tmdb_id??data.id)!==id||!str(data.title||data.name).trim())
+        throw new Error('The metadata service returned a different response instead of title details.');
+    }else if(collection){
+      if(!isObject(data)||!Array.isArray(data.parts)||Number(data.id)!==Number(collection[1]))throw new Error('The metadata service returned a different response instead of a film collection.');
+    }else{
+      const results=Array.isArray(data)?data:data?.results;
+      if(!Array.isArray(results))throw new Error('The metadata service did not return a list of titles.');
+      const expected=/^\/(?:search|discover|trending)\/(movie|tv)(?:\/week)?$/.exec(path)?.[1]||/^\/(movie|tv)\/[1-9][0-9]*\/(?:recommendations|similar)$/.exec(path)?.[1];
+      if(expected&&results.length&&!results.some(t=>isObject(t)&&metadataMedia(t)===expected&&normalizeTitle(t,expected)))
+        throw new Error('The metadata service returned results for a different media type.');
+      if(params.page&&data?.page&&Number(data.page)!==Number(params.page))throw new Error('No additional page was returned by the metadata service.');
+    }
+    return data;
+  }
   async function cachedTMDB(path,params={},force=false,status={}) {
     const key=JSON.stringify([path,Object.entries(params).sort(([a],[b])=>a.localeCompare(b))]), previous=discoveryCache[key];
     if(!force&&previous?.value&&Date.now()-previous.time<15*60*1000)return previous.value;
-    if(!navigator.onLine) {if(previous?.value){status.stale=true;return previous.value;}throw new Error('No cached results for this search. Connect to the internet to discover new titles.');}
+    if(!navigator.onLine) {if(previous?.value){status.stale=true;status.reason='Offline.';return previous.value;}throw new Error('No cached results for this search. Connect to the internet to discover new titles.');}
     try {
-      const data=await cloud.tmdb(path,params);
-      discoveryCache[key]={time:Date.now(),value:data};
-      const entries=Object.entries(discoveryCache).sort((a,b)=>b[1].time-a[1].time).slice(0,40);
-      discoveryCache=Object.fromEntries(entries);write(KEYS.cache,discoveryCache);
-      return data;
-    } catch(error) {if(!force&&previous?.value){status.stale=true;return previous.value;}throw error;}
+      if(!metadataRequests.has(key))metadataRequests.set(key,(async()=>{
+        const data=validateMetadataResponse(await cloud.tmdb(path,params),path,params);
+        discoveryCache[key]={time:Date.now(),value:data};
+        const entries=Object.entries(discoveryCache).sort((a,b)=>b[1].time-a[1].time).slice(0,40);
+        discoveryCache=Object.fromEntries(entries);write(KEYS.cache,{version:metadataCacheVersion,entries:discoveryCache});
+        return data;
+      })().finally(()=>metadataRequests.delete(key)));
+      return await metadataRequests.get(key);
+    } catch(error) {if(!force&&previous?.value){status.stale=true;status.reason=safeError(error);return previous.value;}throw error;}
   }
   function normalizeResults(payload,fallback) {
     const results=Array.isArray(payload)?payload:payload?.results;
     if(!Array.isArray(results))throw new Error('The TMDB proxy response needs a results array.');
-    return results.map(t=>normalizeTitle(t,fallback)).filter(Boolean);
+    return results.filter(t=>isObject(t)&&t.adult!==true&&metadataMedia(t)===fallback).map(t=>normalizeTitle({...t,type:fallback},fallback)).filter(Boolean);
+  }
+  function orderSearchResults(items,query){
+    const exact=value=>str(value).normalize('NFKD').replace(/\p{M}/gu,'').trim().toLocaleLowerCase();
+    const wanted=exact(query);
+    return wanted?[...items].sort((a,b)=>Number(exact(b.title)===wanted)-Number(exact(a.title)===wanted)):items;
   }
   function unique(items) {return [...new Map(items.map(t=>[t.key,t])).values()];}
   function combineMedia(movie,tv) {
@@ -1436,11 +1641,11 @@
     renderRecommended();
     let pool=[],stale=false,similar=false,genreFallback=false,hadResponse=false,lastError=null;
     const fetch=async(path,params)=>{
-      if(!current())return [];
+      if(!current()||lastError?.code==='TMDB_RATE_LIMIT')return [];
       try{
         const status={};
-        // A fresh request bypasses the application's 15-minute cache.
-        const payload=await cachedTMDB(path,params,true,status);
+        // Only a user-requested refresh bypasses the cache.
+        const payload=await cachedTMDB(path,params,force,status);
         stale=stale||!!status.stale;
         hadResponse=true;
         const list=normalizeResults(payload,media).filter(t=>t.type===media);
@@ -1463,11 +1668,16 @@
           if(pool.length<recPageSize*2){
             let ids=[...seed.genreIds];
             if(!ids.length&&current()){
-              try{const details=await cachedTMDB('/'+media+'/'+seed.tmdbId,{append_to_response:'credits,watch/providers'});ids=normalizeTitle({...seed,...details},media)?.genreIds||[];}catch{}
+              try{const details=await cachedTMDB('/'+media+'/'+seed.tmdbId,{append_to_response:'credits,watch/providers'});ids=normalizeTitle({...seed,...details,type:media},media)?.genreIds||[];}catch{}
             }
             if(ids.length&&current()){
               const groups=randomOrder([...new Set(ids)]).slice(0,3);
-              const related=await Promise.all(groups.map((id,i)=>discovery({with_genres:String(id),page:i===0?1:1+Math.floor(Math.random()*4)})));
+              const related=[];
+              for(let i=0;i<groups.length&&current()&&lastError?.code!=='TMDB_RATE_LIMIT';i++){
+                related.push(await discovery({with_genres:String(groups[i]),page:i===0?1:1+Math.floor(Math.random()*4)}));
+                merge(related.at(-1).filter(t=>t.genreIds.some(g=>ids.includes(g))));
+                if(pool.length>=recPageSize*2)break;
+              }
               if(related.flat().length)genreFallback=true;
               merge(related.flat().filter(t=>t.genreIds.some(g=>ids.includes(g))));
             }
@@ -1477,10 +1687,10 @@
           const options=randomOrder(allGenres).slice(0,3);
           const eraOptions=randomOrder([1980,1990,2000,2010,2020]);
           const field=media==='movie'?'primary_release_date':'first_air_date';
-          const tasks=options.map((g,i)=>discovery(i===0?{with_genres:String(g),page:1+Math.floor(Math.random()*6)}:i===1?{with_genres:String(g),page:1}:{
-            with_genres:String(g),[field+'.gte']:eraOptions[0]+'-01-01',[field+'.lte']:(eraOptions[0]+9)+'-12-31',page:1}));
-          tasks.push(discovery({page:2+Math.floor(Math.random()*14)}));
-          merge((await Promise.all(tasks)).flat());
+          const tasks=options.map((g,i)=>i===0?{with_genres:String(g),page:1+Math.floor(Math.random()*6)}:i===1?{with_genres:String(g),page:1}:{
+            with_genres:String(g),[field+'.gte']:eraOptions[0]+'-01-01',[field+'.lte']:(eraOptions[0]+9)+'-12-31',page:1});
+          tasks.push({page:2+Math.floor(Math.random()*14)});
+          for(const args of tasks){if(!current()||lastError?.code==='TMDB_RATE_LIMIT'||pool.length>=recPageSize*2)break;merge(await discovery(args));}
           if(pool.length<recPageSize*2)merge(await fetch('/trending/'+media+'/week',{}));
         }
       }
@@ -1544,12 +1754,12 @@
         if(!force||prior||!navigator.onLine)throw error;
         const k=JSON.stringify([path,Object.entries(args).sort(([a],[b])=>a.localeCompare(b))]);
         if(!discoveryCache[k]?.value)throw error;
-        payload=discoveryCache[k].value;status.stale=true;
+        payload=discoveryCache[k].value;status.stale=true;status.reason=safeError(error);
       }
       if(!current())return;
-      if(force&&status.stale&&prior){state[id]={...prior,status:'ready',note:'Offline. Keeping the previous results.'};renderGroup(id);return;}
+      if(force&&status.stale&&prior){state[id]={...prior,status:'ready',note:'Keeping the previous results. '+(status.reason||'Could not refresh the metadata service.')};renderGroup(id);return;}
       const raw=Array.isArray(payload)?payload:payload?.results;
-      const all=unique(normalizeResults(payload,media).filter(t=>t.type===media));
+      const all=orderSearchResults(unique(normalizeResults(payload,media).filter(t=>t.type===media)),id==='search'?params.query:'');
       const fingerprint=all.map(t=>t.key).join(',');
       const reported=Number(payload.page);
       const totalRaw=Number(payload.total_pages??payload.totalPages);
@@ -1561,7 +1771,7 @@
       let items=all;
       if(id==='search')items=all.filter(t=>genreMatches(t,selected,decade));
       const next=page<500&&(total?page<total:raw.length>=20);
-      let note=status.stale?'Showing cached results. Refresh when connected.':'';
+      let note=status.stale?'Showing cached results. '+(status.reason||'Could not update.') : '';
       if(!items.length&&all.length&&id==='recommended')note=note||'All eligible picks on this page are already saved or hidden.';
       state[id]={sign,status:'ready',items,page,total,next,note,fingerprint,keep:new Set()};
     }catch(error){
@@ -1906,14 +2116,76 @@
     const byKey=new Map(byScore.map(item=>[item.key,item]));
     const manual=(state.data.ranks[scope]||[]).map(key=>byKey.get(key)).filter(Boolean);
     const chosen=new Set(manual.map(item=>item.key));
-    return {items:[...manual,...byScore.filter(item=>!chosen.has(item.key))].slice(0,10),scope,available};
+    return {items:[...manual,...byScore.filter(item=>!chosen.has(item.key))].slice(0,10),scope,available,pool:byScore};
   }
   function moveRank(key,direction) {
-    if(folderScope()!=='all')return;
+    if(transition||folderScope()!=='all')return;
     const {items,scope}=rankingCandidates(), ids=items.map(i=>i.key), pos=ids.indexOf(key), target=pos+direction;
     if(pos<0||target<0||target>=ids.length)return;
     [ids[pos],ids[target]]=[ids[target],ids[pos]];
     state.data.ranks[scope]=ids;commit();toast('Ranking updated.');
+  }
+  // Basher 1.5: edit a complete ranking in a reversible draft, not one arrow at a time.
+  function showWatchedLibrary() {
+    state.tab='watched';state.folder='all';state.decade='all';
+    state.libraryQuery[state.media+':watched']='';
+    closeModal();navigate('library');window.scrollTo(0,0);
+  }
+  function showRankingEditor() {
+    if(folderScope()!=='all'||transition){toast('Select All folders and wait for your library to finish loading.');return;}
+    const initial=rankingCandidates(), scope=initial.scope, generation=state.generation;
+    const original=initial.items.map(item=>item.key);
+    const draft=original.slice(), all=initial.pool, byKey=new Map(all.map(item=>[item.key,item]));
+    if(!draft.length){showWatchedLibrary();return;}
+    const label=scope.endsWith(':worst')?'Worst 10':scope.includes(':decade:')?'Top 10 · '+scope.split(':').at(-1)+'s':'Top 10';
+    let slot=0;
+    const list=el('div',{class:'basher-ranking-editor-list','aria-label':'Ranking order'});
+    const search=el('input',{type:'search',placeholder:'Find a rated title…','aria-label':'Search rated watched titles'});
+    const replacements=el('div',{class:'basher-ranking-replacements','aria-label':'Matching titles'});
+    const replacing=el('h3',{class:'basher-ranking-replace-title'});
+    const message=el('p',{class:'fine',role:'status'});
+    const save=el('button',{class:'button primary',type:'button',disabled:true},'Save ranking');
+    function refreshResults() {
+      replacing.textContent='Replace #'+(slot+1);
+      const q=search.value.trim().toLowerCase();
+      const matches=all.filter(item=>!draft.includes(item.key)&&(!q||item.title.toLowerCase().includes(q)||String(item.year)===q));
+      replacements.replaceChildren(...matches.slice(0,30).map(item=>
+        el('button',{type:'button',class:'basher-ranking-choice',onclick:()=>{
+          draft[slot]=item.key;message.textContent=item.title+' selected for rank '+(slot+1)+'.';search.value='';refresh();
+        }},el('span',{},item.title,item.year?' · '+item.year:''),el('strong',{},formatRating(item.rating)))));
+      if(!matches.length)replacements.append(el('p',{class:'fine'},'No other rated titles match.'));
+      else if(matches.length>30)replacements.append(el('p',{class:'fine'},'Showing 30 of '+matches.length+'. Search to narrow the list.'));
+    }
+    function refresh() {
+      const active=document.activeElement, focusKey=active?.dataset?.focusKey;
+      list.replaceChildren(...draft.map((key,i)=>{
+        const item=byKey.get(key);
+        const move=(direction)=>{const target=i+direction;if(target<0||target>=draft.length)return;[draft[i],draft[target]]=[draft[target],draft[i]];if(slot===i)slot=target;else if(slot===target)slot=i;refresh();};
+        return el('div',{class:'basher-ranking-editor-row'+(slot===i?' selected':'')},
+          el('span',{class:'basher-ranking-index'},String(i+1)),
+          el('div',{class:'basher-ranking-editor-title'},el('strong',{},item.title),el('span',{class:'fine'},[item.year,formatRating(item.rating)].filter(Boolean).join(' · '))),
+          el('div',{class:'basher-ranking-editor-actions'},
+            el('button',{type:'button',class:'button compact',disabled:i===0,'aria-label':'Move '+item.title+' up','data-focus-key':'up:'+key,onclick:()=>move(-1)},'↑'),
+            el('button',{type:'button',class:'button compact',disabled:i===draft.length-1,'aria-label':'Move '+item.title+' down','data-focus-key':'down:'+key,onclick:()=>move(1)},'↓'),
+            el('button',{type:'button',class:'button compact','aria-pressed':String(slot===i),'data-focus-key':'replace:'+key,onclick:()=>{slot=i;refresh();search.focus({preventScroll:true});replacing.scrollIntoView({block:'nearest'});}},'Replace')));
+      }));
+      if(focusKey)Array.from(list.querySelectorAll('[data-focus-key]')).find(node=>node.dataset.focusKey===focusKey&&!node.disabled)?.focus({preventScroll:true});
+      save.disabled=equal(draft,original);refreshResults();
+    }
+    search.addEventListener('input',refreshResults);
+    save.addEventListener('click',()=>{
+      const current=rankingCandidates();
+      if(transition||generation!==state.generation||scope!==current.scope||folderScope()!=='all'||
+        !equal(original,current.items.map(item=>item.key))||draft.some(key=>!current.pool.some(item=>item.key===key))){
+        message.textContent='Your library changed while editing. Close this editor and reopen it.';return;
+      }
+      state.data.ranks[scope]=draft.slice();closeModal();commit();toast('Ranking saved.');
+    });
+    openQuickModal('Edit '+label,el('div',{class:'basher-ranking-editor'},
+      el('p',{class:'fine'},'Arrange your favorites or replace any spot with another rated title. Ratings and watched history are unchanged.'),
+      list,el('div',{class:'basher-ranking-replace'},replacing,search,replacements),message,
+      el('div',{class:'dialog-actions basher-ranking-editor-footer'},btn('Cancel','close-modal'),save)));
+    refresh();
   }
   const rankNumerals=['I','II','III','IV','V','VI','VII','VIII','IX','X'];
   function rankControls(item,i,items,filtered){
@@ -1931,11 +2203,11 @@
       if(!path||portrait)return;
       portrait=el('img',{class:'basher-hero-poster',alt:'',decoding:'async'});
       portrait.addEventListener('load',()=>{
-        if(stage.dataset.art==='banner')return;
+        stage.setAttribute('data-has-poster','true');
         blur=el('img',{class:'basher-hero-blur',alt:'',decoding:'async',src:portrait.src});
-        art.append(blur);stage.setAttribute('data-art','poster');
+        art.append(blur);if(stage.dataset.art!=='banner')stage.setAttribute('data-art','poster');
       },{once:true});
-      portrait.addEventListener('error',()=>{portrait?.remove();portrait=null;if(stage.dataset.art!=='banner')stage.setAttribute('data-art','none');},{once:true});
+      portrait.addEventListener('error',()=>{portrait?.remove();portrait=null;stage.removeAttribute('data-has-poster');if(stage.dataset.art!=='banner')stage.setAttribute('data-art','none');},{once:true});
       art.append(portrait);portrait.src='https://image.tmdb.org/t/p/w342'+path;
     };
     const showBanner=path=>{
@@ -1962,12 +2234,23 @@
   function rankedFeature(item,items,filtered){
     const details=()=>void perform(()=>openDetails(item.key));
     const art=el('button',{type:'button',class:'poster-button basher-hero-art','aria-label':'Details for '+item.title,onclick:details});
-    const stage=el('div',{class:'basher-hero-stage','data-art':'none'},art,
-      el('div',{class:'basher-hero-badges'},rankLabel(item,0),el('span',{class:'basher-hero-rating'},formatRating(item.rating))));
+    const stage=el('div',{class:'basher-hero-stage','data-art':'none'},art,el('span',{class:'basher-hero-noart'},tycheIcon('clapper')),
+      el('div',{class:'basher-hero-badges'},rankLabel(item,0)));
     heroArt(stage,art,item);
+    const artToggle=el('button',{type:'button',class:'basher-art-toggle button compact',onclick:()=>{
+      const posterMode=stage.getAttribute('data-preferred')==='poster';
+      stage.setAttribute('data-preferred',posterMode?'banner':'poster');
+      artToggle.textContent=posterMode?'Poster':'Banner';
+      artToggle.setAttribute('aria-label',posterMode?'Show portrait poster':'Show widescreen banner');
+    },'aria-label':'Show portrait poster'},'Poster');
     return el('article',{class:'basher-rank-hero'},stage,
       el('div',{class:'basher-hero-copy'},el('button',{type:'button',class:'title-button basher-hero-name',onclick:details},item.title),
-        el('p',{class:'ty-feature-meta'},meta(item)),titleActions(item),rankControls(item,0,items,filtered)));
+        el('div',{class:'basher-hero-meta'},el('p',{class:'ty-feature-meta'},meta(item)),el('strong',{class:'basher-hero-rating'},formatRating(item.rating))),
+        el('div',{class:'basher-hero-commandbar'},
+          el('button',{type:'button',class:'button compact',onclick:details},'Details'),
+          el('button',{type:'button',class:'button compact',onclick:()=>openRating(item.key)},'Edit rating'),
+          artToggle),
+        rankControls(item,0,items,filtered)));
   }
   // Measure available content space and the chosen type size, rather than device names.
   let podiumResizer=null,podiumFitCount=0,podiumFitPrior=false;
@@ -2010,9 +2293,8 @@
   }
   function renderRankings() {
     const {items,available,scope}=rankingCandidates(),filtered=folderScope()!=='all',mode=viewMode(rankingViewScope());
-    const toolbar=el('div',{class:'ty-rank-toolbar secondary-control'},segment([['top','Top 10'],['worst','Worst 10'],['decade','By decade']],'rank-type',state.rankType),
-      !isLean()&&state.rankType==='decade'&&available.length?select('Ranking decade','rank-decade',available.map(d=>[String(d),d+'s']),state.rankDecade):null,
-      viewControl(rankingViewScope()));
+    const toolbar=el('div',{class:'ty-rank-toolbar basher-ranking-tabs secondary-control'},segment([['top','Top 10'],['worst','Worst 10'],['decade','By decade']],'rank-type',state.rankType),
+      !isLean()&&state.rankType==='decade'&&available.length?select('Ranking decade','rank-decade',available.map(d=>[String(d),d+'s']),state.rankDecade):null);
     const featured=items.length>0&&(isLean()||state.rankType!=='worst');
     const count=Math.min(3,items.length);
     const podium=featured&&watchPodium(count);
@@ -2022,11 +2304,17 @@
       rankedFeature(items[0],items,filtered)):null;
     const rows=items.slice(featureCount).map((item,index)=>{
       const i=index+featureCount;
-      return el('article',{class:'ty-ranked-title'},el('div',{class:'ty-rank-line'},rankLabel(item,i),rankControls(item,i,items,filtered)),card(item,'library',mode));
+      return el('article',{class:'ty-ranked-title'+(mode==='posters'&&featured?' basher-medal-card':''), 'data-rank':i+1},el('div',{class:'ty-rank-line'},rankLabel(item,i),rankControls(item,i,items,filtered)),card(item,'library',mode));
     });
-    return el('div',{class:'ty-rankings'},toolbar,
+    const watchedCount=state.data.items.filter(item=>item.type===state.media&&item.status==='watched').length;
+    const editBar=el('div',{class:'basher-ranking-editbar'},
+      el('div',{class:'basher-ranking-edit-actions'},
+        el('button',{type:'button',class:'button primary compact',disabled:!items.length||filtered||transition,onclick:showRankingEditor},'Edit ranking'),
+        el('button',{type:'button',class:'button secondary compact',onclick:showWatchedLibrary},'Watched ('+watchedCount+')')),
+      viewControl(rankingViewScope()));
+    return el('div',{class:'ty-rankings'},toolbar,editBar,
       items.length?el('div',{},leaders,rows.length?el('div',{class:'ty-ranked-grid '+(mode==='posters'?'ty-ranked-posters':'ty-ranked-list')},rows):null):empty('Your rankings begin with a rating',filtered?'No rated titles in this folder.':'Rate movies and series in your library to build a personal ranking.'),
-      items.length&&!filtered?el('div',{class:'ty-rank-footer'},el('p',{class:'fine'},'Use the arrows to adjust your personal ranking.'),state.data.ranks[scope]?btn('Reset to rating order','reset-ranking',{variant:'quiet',compact:true}):null):null,
+      items.length&&!filtered?el('div',{class:'ty-rank-footer'},state.data.ranks[scope]?btn('Reset to rating order','reset-ranking',{variant:'quiet',compact:true}):null):null,
       items.length&&filtered?el('p',{class:'fine ty-rank-footer'},'Select All folders to edit the main ranking.'):null);
   }
 
@@ -2041,7 +2329,7 @@
   }
   function renderStatistics() {
     const items=state.data.items.filter(i=>i.type===state.media&&inFolder(i)),watched=items.filter(i=>i.status==='watched'),avg=average(items);
-    const metrics=el('div',{class:'metrics'},metric(items.length,'In library'),metric(watched.length,'Watched'),metric(items.filter(i=>i.status==='watchlist').length,'Watchlist'),metric(avg===null?'—':formatRating(avg),'Average rating'));
+    const metrics=el('div',{class:'metrics'},metric(items.length,'In library'),el('button',{type:'button',class:'metric basher-watched-metric',onclick:showWatchedLibrary,'aria-label':'View watched titles'},el('strong',{},watched.length),el('span',{},'Watched ↗')),metric(items.filter(i=>i.status==='watchlist').length,'Watchlist'),metric(avg===null?'—':formatRating(avg),'Average rating'));
     const advanced=can('advancedStats');
     const rated=items.filter(i=>i.rating!==null),decades=[...new Set(rated.map(decadeOf).filter(Boolean))].sort((a,b)=>a-b);
     const favoritePanel=advanced?el('section',{class:'panel section-block'},el('h2',{},'Your favorites'),
@@ -2174,7 +2462,7 @@
   }
   function profileSignOut(){return btn('Sign out','sign-out',{variant:'danger',compact:true});}
   async function editProfile(draft=null){
-    if(!state.account||transition||profileWritePending)return;
+    if(!state.account||transition||authPending||profileWritePending)return;
     const accountId=state.account.id,generation=state.generation;
     const sameAccount=()=>state.account?.id===accountId&&state.generation===generation&&!transition;
     if(draft&&(draft.accountId!==accountId||draft.generation!==generation))return;
@@ -2249,7 +2537,8 @@
         el('div',{class:'ty-modus-person'},avatarVisual(),el('div',{class:'ty-modus-identity-text'},
           el('h3',{},state.account.username),state.account.bio?el('p',{class:'profile-bio muted'},state.account.bio):null)),
         btn('Edit','edit-profile',{compact:true,attrs:{disabled:transition,'aria-label':'Edit profile'}})):
-        setting('Explore','Local library',btn('Sign in','auth',{compact:true,attrs:{'data-mode':'signin'}})),
+        setting('Explore','Local library',el('div',{class:'basher-auth-settings'},btn('Sign in','auth',{compact:true,attrs:{'data-mode':'signin'}}),btn('Create account','auth',{compact:true,attrs:{'data-mode':'signup'}}))),
+      state.account?setting('Sign-in & security','Manage your email and password.',btn('Manage','account-security',{compact:true,attrs:{disabled:transition||authPending}})):null,
       state.account?setting('Cloud synchronization',syncStatus,btn(state.syncing?'Syncing…':'Sync now','sync',{compact:true,attrs:{disabled:state.syncing||transition||!navigator.onLine}})):null,
       state.account&&state.explore.items.length?setting('Explore library',state.explore.items.length+' separate local title(s)',state.cloudVersion!==null?btn('Review local data','merge',{compact:true}):null):null,
       state.account&&state.cloudStatus==='error'?setting('Session recovery','',btn('Sign in again','auth',{compact:true,attrs:{'data-mode':'signin'}})):null);
@@ -2262,7 +2551,7 @@
     const connectionPanel=settingsGroup('About',
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
       setting('Metadata','Film Ledger uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data is supplied via TMDB / JustWatch.'),
-      setting('Version','Basher 1.3 · Interface refinement'));
+      setting('Version','Basher 1.5 · Account & Persona'));
     if(isLean()){
       for(const row of appearancePanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="size"],[data-action="interface"]'))row.remove();
       for(const row of dataPanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="export"],[data-action="export-local"]'))row.remove();
@@ -2318,7 +2607,7 @@
     },
     explore:()=>{state.prefs.explored=true;savePrefs();closeModal();renderShell();navigate('library');},
     auth:button=>authModal(button.dataset.mode),
-    'close-modal':closeModal,'go-search':()=>navigate('search'),'go-settings':()=>navigate('settings'),'go-account':()=>{modusSection='account';navigate('settings');},'edit-profile':()=>void perform(editProfile),'edit-avatar':()=>void perform(editAvatar),
+    'account-security':()=>void perform(accountSecurity),'close-modal':closeModal,'go-search':()=>navigate('search'),'go-settings':()=>navigate('settings'),'go-account':()=>{modusSection='account';navigate('settings');},'edit-profile':()=>void perform(editProfile),'edit-avatar':()=>void perform(editAvatar),
     'library-tab':b=>{state.tab=b.dataset.value;renderLibrary();},
     'watch-stage':b=>{state.watchStage=b.dataset.value;renderLibrary();},
     'library-decade':b=>{state.decade=b.dataset.value;if(folderDecade(state.data.folders.find(f=>f.id===state.folder)?.name)!==null)state.folder='all';renderLibrary();},
@@ -2424,7 +2713,9 @@
     const svg=document.createElementNS(ns,'svg');
     for(const [k,v] of Object.entries({viewBox:'0 0 32 32',width:26,height:26,fill:'none',stroke:'currentColor','stroke-width':tychePoses[id]?1.56:1.9,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',class:'ty-icon'}))svg.setAttribute(k,v);
     const add=(tag,attrs)=>{const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);svg.append(node);};
-    if(['bullets','rows','grid'].includes(id)){
+    if(id==='ellipsis'){
+      for(const x of [7,16,25])add('circle',{cx:x,cy:16,r:2,fill:'currentColor',stroke:'none'});
+    }else if(['bullets','rows','grid'].includes(id)){
       svg.setAttribute('stroke-width','1.5');
       const rect=(x,y,w,h)=>add('rect',{x,y,width:w,height:h,rx:.8});
       if(id==='bullets'){

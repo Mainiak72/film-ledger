@@ -9,6 +9,9 @@
     sdkUrl: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4'
   });
 
+  // The project allowlists this HTTPS callback. It is shared by the web/PWA
+  // and local PC build, and never installs an auth session in the main app.
+  const AUTH_REDIRECT='https://mainiak72.github.io/film-ledger/confirm.html';
   let clientPromise;
 
   function loadSDK() {
@@ -17,7 +20,7 @@
       const script = document.createElement('script');
       script.src = CONFIG.sdkUrl;
       script.onload = () => resolve();
-      script.onerror = () => reject(new Error('SDK failed'));
+      script.onerror = () => {script.remove();reject(new Error('Could not load account services. Check your connection and retry.'));};
       document.head.append(script);
     });
   }
@@ -26,31 +29,79 @@
     if (!clientPromise) {
       clientPromise = loadSDK().then(() =>
         globalThis.supabase.createClient(CONFIG.url, CONFIG.anonKey, {
-          auth: { persistSession: true, storageKey: AUTH_STORAGE_KEY }
+          auth: { persistSession: true, storageKey: AUTH_STORAGE_KEY, flowType:'implicit', detectSessionInUrl:false }
         })
-      );
+      ).catch(error=>{clientPromise=undefined;throw error;});
     }
     return clientPromise;
   }
 
-  // This ALWAYS sends a valid body. Ignore path and params for now.
-  async function tmdb() {
-    const c = await getClient();
-    const body = {
-      action: "search",
-      media: "movie",
-      kind: "title",
-      query: "inception"
-    };
-
-    console.log("HARDCODED body:", body);
-
-    const result = await c.functions.invoke(CONFIG.tmdbFunction, { body });
-    if (result.error) {
-      console.error(result.error);
-      throw new Error(result.error.message || "Failed");
+  // Basher: use typed search requests and the repository's documented GET path proxy.
+  // Keep TMDB credentials on Supabase. Never substitute a hardcoded title or unrelated response.
+  let tmdbRetryUntil=0;
+  function tmdbError(status=0,retryAfter='') {
+    if(status===429) {
+      const seconds=Number(retryAfter),date=Date.parse(retryAfter);
+      const delay=retryAfter&&Number.isFinite(seconds)&&seconds>=0?seconds*1000:
+        Number.isFinite(date)?Math.max(0,date-Date.now()):30000;
+      tmdbRetryUntil=Math.max(tmdbRetryUntil,Date.now()+Math.max(1000,delay));
+      const error=new Error('The metadata service is rate-limited. Please wait and try again.');
+      error.code='TMDB_RATE_LIMIT';return error;
     }
-    return result.data;
+    const error=new Error(status===401||status===403?'The metadata service denied access (HTTP '+status+'). Check the Supabase TMDB function access settings.':
+      status?'The metadata service returned HTTP '+status+'. Retry, or check the TMDB function if this persists.':
+      'Could not reach the metadata service. Check your connection and try again.');
+    error.status=status;return error;
+  }
+  function tmdbRequest(path,params) {
+    const match=/^\/(search|discover)\/(movie|tv)$/.exec(path);
+    if(!match&&!/^\/trending\/(movie|tv)\/week$/.test(path)&&
+      !/^\/(movie|tv)\/[1-9][0-9]*(\/(recommendations|similar))?$/.test(path)&&
+      !/^\/collection\/[1-9][0-9]*$/.test(path)) throw new Error('Unsupported metadata request.');
+    const allowed=new Set(['query','include_adult','language','page','with_genres','with_original_language','sort_by',
+      'primary_release_date.gte','primary_release_date.lte','first_air_date.gte','first_air_date.lte','append_to_response']);
+    const args=new URLSearchParams();
+    for(const [key,value] of Object.entries(params||{})){
+      if(!allowed.has(key)||!['string','number','boolean'].includes(typeof value))throw new Error('Unsupported metadata parameter.');
+      if(typeof value==='number'&&!Number.isFinite(value)||String(value).length>500)throw new Error('Invalid metadata parameter.');
+      args.set(key,String(value));
+    }
+    if(match?.[1]==='search'&&!String(params?.query||'').trim())throw new Error('Enter a title to search.');
+    const query=args.toString();
+    return {match,query:path.slice(1)+(query?'?'+query:'')};
+  }
+  async function tmdb(path,params={}) {
+    if(Date.now()<tmdbRetryUntil){const error=new Error('The metadata service is rate-limited. Please wait and try again.');error.code='TMDB_RATE_LIMIT';throw error;}
+    const request=tmdbRequest(path,params),c=await getClient();
+    // The deployed adapter was known to accept this POST body for title search.
+    // Replace the old fixed movie/query with the requested type and search text.
+    if(request.match?.[1]==='search'&&Number(params.page||1)===1) {
+      const result=await c.functions.invoke(CONFIG.tmdbFunction,{body:{action:'search',media:request.match[2],kind:'title',query:params.query}});
+      if(!result.error)return result.data;
+      const response=result.error.context,status=Number(response?.status)||0;
+      if(status===429)throw tmdbError(status,response.headers?.get('Retry-After')||'');
+      // Only fall back on documented method/path mismatch, not rate-limits, access denial or outages.
+      let message='';
+      if(status===400||status===415){try{const body=await response.clone().json();message=String(body?.status_message||body?.message||body?.error||'');}catch{}}
+      if(status!==405&&!((status===400||status===415)&&/bad path|missing path|method not allowed|unsupported (?:method|media type)/i.test(message)))throw tmdbError(status);
+    }
+    // Verified repository contract: GET /functions/v1/tmdb?path=<encoded TMDB path>.
+    // Use the same public key/session as the authenticated SDK invocation.
+    const {data,error}=await c.auth.getSession();
+    if(error)throw new Error('Could not read the metadata connection session. Sign in again or retry.');
+    const url=CONFIG.url+'/functions/v1/'+CONFIG.tmdbFunction+'?'+new URLSearchParams({path:request.query});
+    let response;
+    try{
+      response=await fetch(url,{method:'GET',cache:'no-store',headers:{apikey:CONFIG.anonKey,Authorization:'Bearer '+(data?.session?.access_token||CONFIG.anonKey)}});
+    }catch{throw tmdbError();}
+    if(!response.ok){
+      if(response.status===400||response.status===404||response.status===405){
+        const error=new Error('This metadata route was not accepted (HTTP '+response.status+'). The deployed TMDB function may need to be checked against the repository GET proxy.');
+        error.status=response.status;throw error;
+      }
+      throw tmdbError(response.status,response.headers?.get('Retry-After')||'');
+    }
+    try{return await response.json();}catch{throw new Error('The metadata service returned an unreadable response.');}
   }
 
   // Basher 1.0: recovery-only connection, never writes library/profile data.
@@ -243,12 +294,102 @@
     if(await avatarPresent(access))throw new Error('Avatar removal was not confirmed.');
     if((await authenticatedUser(access.client)).id!==accountId)throw new Error('Account changed while removing avatar.');
   }
+  function authError(error,fallback){
+    const code=typeof error?.code==='string'?error.code:'';
+    const status=Number(error?.status)||0;
+    const messages={
+      invalid_credentials:'The email or password is incorrect.',
+      email_not_confirmed:'Confirm your email first, or resend the confirmation email.',
+      email_address_invalid:'Enter a valid email address.',
+      signup_disabled:'Account registration is not enabled for this project.',
+      email_provider_disabled:'Email sign-in is currently disabled.',
+      phone_provider_disabled:'SMS verification is not configured.',
+      weak_password:'Choose a stronger password that meets the security requirements.',
+      same_password:'Choose a password different from your current password.',
+      reauthentication_needed:'Request a verification code below, then enter it with your new password.',
+      reauthentication_not_valid:'The verification code is invalid or expired. Request another code.',
+      otp_expired:'The verification code or link has expired.',
+      email_exists:'This change could not be completed. Try signing in or resetting your password.',
+      user_already_exists:'This change could not be completed. Try signing in or resetting your password.',
+      over_email_send_rate_limit:'Too many emails requested. Wait before requesting another.',
+      over_request_rate_limit:'Too many requests. Wait a little and try again.',
+      email_address_not_authorized:'The email delivery service is not configured for this address. Contact Film Ledger support.',
+      session_not_found:'Your session has expired. Sign in again.',
+      validation_failed:'Check the entered information and try again.'
+    };
+    const message=messages[code]||(status===429?'Too many requests. Wait a little and try again.':
+      status===0?'Could not connect to account services. Check your connection and retry.':fallback);
+    return Object.assign(new Error(message),{code,status});
+  }
+  function checkedEmail(value){
+    const email=str(value);
+    if(email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error('Enter a valid email address.');
+    return email;
+  }
+  function checkedPassword(value){
+    if(typeof value!=='string'||value.length<8||value.length>128)throw new Error('Password must contain 8–128 characters.');
+    return value;
+  }
   async function signIn(email, password) {
     const c=await getClient();
-    const {data,error}=await c.auth.signInWithPassword({email,password});
-    if(error) throw requestedError(error,'Sign-in failed.');
-    if(!data?.session || !data?.user) throw new Error('Sign-in did not create a session. Please verify your existing account.');
+    const {data,error}=await c.auth.signInWithPassword({email:checkedEmail(email),password});
+    if(error) throw authError(error,'Sign-in failed. Try again.');
+    if(!data?.session || !data?.user) throw new Error('Sign-in did not create a session. Please verify your account.');
     return data;
+  }
+  async function signUp(email,password){
+    const c=await getClient();
+    const {data,error}=await c.auth.signUp({email:checkedEmail(email),password:checkedPassword(password),options:{emailRedirectTo:AUTH_REDIRECT}});
+    if(error)throw authError(error,'Registration could not be completed. Try again or contact Film Ledger support.');
+    if(data?.session&&data?.user?.id)return data;
+    // A confirmation-required or duplicate-address response must not imply
+    // that a real account was created or reveal whether one exists.
+    return {session:null};
+  }
+  async function resendConfirmation(email){
+    const c=await getClient();
+    const {error}=await c.auth.resend({type:'signup',email:checkedEmail(email),options:{emailRedirectTo:AUTH_REDIRECT}});
+    if(error)throw authError(error,'Confirmation email could not be requested. Try again later.');
+  }
+  async function requestPasswordReset(email){
+    const c=await getClient();
+    const {error}=await c.auth.resetPasswordForEmail(checkedEmail(email),{redirectTo:AUTH_REDIRECT});
+    if(error)throw authError(error,'Password reset could not be requested. Try again later.');
+  }
+  async function checkOwner(accountId){
+    const c=await getClient(),user=await authenticatedUser(c);
+    if(user.id!==accountId)throw new Error('Account mismatch. Sign in again.');
+    return {c,user};
+  }
+  async function loadContact(accountId){
+    const {user}=await checkOwner(accountId);
+    // Auth contact details are never persisted in the app's library cache.
+    return {email:str(user.email),pendingEmail:str(user.new_email),phone:str(user.phone)};
+  }
+  async function changeEmail(accountId,email){
+    const value=checkedEmail(email);
+    const {c,user}=await checkOwner(accountId);
+    if(value.toLowerCase()===str(user.email).toLowerCase())throw new Error('Enter an email address different from your current one.');
+    const {data,error}=await c.auth.updateUser({email:value},{emailRedirectTo:AUTH_REDIRECT});
+    if(error)throw authError(error,'Email address change could not be requested.');
+    if(data?.user?.id!==accountId)throw new Error('Email change was not confirmed. Reopen account security.');
+    const current=(await checkOwner(accountId)).user;
+    return {confirmed:str(current.email).toLowerCase()===value.toLowerCase()};
+  }
+  async function requestPasswordCode(accountId){
+    const {c}=await checkOwner(accountId);
+    const {error}=await c.auth.reauthenticate();
+    if(error)throw authError(error,'Verification code could not be requested.');
+    await checkOwner(accountId);
+  }
+  async function changePassword(accountId,password,nonce=''){
+    const value=checkedPassword(password),code=str(nonce);
+    if(code&&!/^\d{6}$/.test(code))throw new Error('Enter the six-digit verification code.');
+    const {c}=await checkOwner(accountId);
+    const {data,error}=await c.auth.updateUser({password:value,...(code?{nonce:code}:{})});
+    if(error)throw authError(error,'Password could not be changed. Sign in again or request a verification code.');
+    if(data?.user?.id!==accountId)throw new Error('Password change was not confirmed. Sign in again.');
+    await checkOwner(accountId);
   }
   async function signOut() {
     const c=await getClient();
@@ -316,7 +457,7 @@
   globalThis.FilmCloud = {
     configured:()=>true, tmdb,
     session, verifiedUser, signIn, loadProfile, updateProfile, loadAvatar, saveAvatar, removeAvatar,
-    signUp:async()=>{throw new Error('Account creation will be restored in Basher 1.2. Sign in with your existing account.');},
+    signUp, resendConfirmation, requestPasswordReset, loadContact, changeEmail, requestPasswordCode, changePassword,
     signOut, onAuthChange, loadLibrary, saveLibrary, deleteLibrary:blocked,
     ask:async()=>{throw new Error('Ask will be restored in a later Basher update.');},
     entitlements:{

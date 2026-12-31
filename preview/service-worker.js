@@ -1,33 +1,66 @@
 'use strict';
-const PREFIX = 'film-ledger-preview-static-';
-const CACHE = PREFIX + 'basher-1.3-20261231-interface';
-const CORE = ['./', './index.html', './styles.css?v=130-interface', './tyche-wordmark.css', './cloud.js', './app.js?v=130-interface', './manifest.webmanifest',
-  './imperial-cinema.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];
+// Isolate each installed app, even if several paths share one origin.
 const scope = new URL(self.registration.scope);
-const coreURLs = CORE.map(path => new URL(path, scope).href);
+const PREFIX = 'film-ledger-preview-static-';
+const SCOPE_PREFIX = PREFIX + encodeURIComponent(scope.pathname) + ':';
+const CACHE = SCOPE_PREFIX + '15-accounts';
+const CORE = [
+  './index.html', './styles.css?v=15-accounts', './tyche-wordmark.css?v=15-accounts',
+  './cloud.js?v=15-accounts', './app.js?v=15-accounts', './manifest.webmanifest',
+  './imperial-cinema.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'
+];
+const coreURLs = new Set(CORE.map(path => new URL(path, scope).href));
+const indexURL = new URL('./index.html', scope);
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(coreURLs.map(url => new Request(url, {cache: 'reload'})))).then(() => self.skipWaiting()));
+  // Fetch only known public app-shell resources, never personalized pages.
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    const requests = Array.from(coreURLs, url => new Request(url, {
+      cache:'reload', credentials:'omit', redirect:'error'
+    }));
+    await cache.addAll(requests);
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith(PREFIX) && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.map(async key => {
+      if (key === CACHE || !key.startsWith(PREFIX)) return;
+      if (key.startsWith(SCOPE_PREFIX)) {
+        await caches.delete(key);
+        return;
+      }
+      // Only retire a legacy unscoped Film Ledger cache if it belongs
+      // exclusively to this directory. Leave other installed copies alone.
+      if (key.slice(PREFIX.length).includes(':')) return;
+      const entries = await (await caches.open(key)).keys();
+      if (entries.some(req => req.url === indexURL.href) &&
+          entries.every(req => new URL('.', req.url).href === scope.href ||
+            new URL('.', req.url).href === new URL('./icons/', scope).href))
+        await caches.delete(key);
+    }));
+    await self.clients.claim();
+  })());
 });
 self.addEventListener('fetch', event => {
-  const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
-  const entry = url.pathname === scope.pathname || url.pathname === new URL('./index.html', scope).pathname;
-  // Refresh the welcome/app document on normal online navigations. Never persist
-  // a navigation or its query parameters; cached static index is offline fallback only.
-  if (event.request.mode === 'navigate' && entry) {
+  const req = event.request;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+  if (req.mode === 'navigate') {
+    if (url.pathname !== scope.pathname && url.pathname !== indexURL.pathname) return;
+    // Try the current deployment before falling back to the fixed, clean HTML.
+    // Never store navigation URLs (which can contain parameters) or their responses.
     event.respondWith((async () => {
-      try { const response = await fetch(event.request, {cache: 'no-cache'}); if (response.ok) return response; }
-      catch (_) {}
-      const cache = await caches.open(CACHE);
-      return (await cache.match(new URL('./index.html', scope).href)) || fetch(event.request);
+      let response;
+      try {
+        response = await fetch(req, {cache:'no-cache'});
+        if (response.ok || response.status < 500) return response;
+      } catch (_) {}
+      return await caches.match(indexURL.href, {cacheName:CACHE}) || response || Response.error();
     })());
     return;
   }
-  if (coreURLs.includes(url.href)) event.respondWith(caches.open(CACHE).then(async cache => {
-    const cached = await cache.match(event.request);
-    return cached || fetch(event.request);
-  }));
+  if (coreURLs.has(url.href))
+    event.respondWith(caches.match(req, {cacheName:CACHE}).then(cached => cached || fetch(req)));
 });

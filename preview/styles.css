@@ -1419,3 +1419,316 @@ html.basher-compact body #main #profile .profile-card{margin:0 0 4px!important;p
 @media(max-width:700px),(max-width:1000px) and (max-height:500px) and (pointer:coarse){
   html body #shell .ty-header{padding-top:max(8px,env(safe-area-inset-top,0px))!important}
 }
+
+/* Basher stabilization — centered safe-area dialogs; only content scrolls.
+   The title, detail tabs and filter actions remain visible, even on short phones. */
+html body #modal.basher-filter-sheet[open],
+html body #modal.ty-cinema-modal[open],
+html body #modal.basher-action-modal[open]{
+  position:fixed!important;
+  inset:12px!important;
+  inset:max(12px,env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))!important;
+  margin:auto!important;
+  height:auto!important;
+  max-height:calc(100vh - 24px)!important;
+  max-height:calc(100dvh - max(12px,env(safe-area-inset-top,0px)) - max(12px,env(safe-area-inset-bottom,0px)))!important;
+  max-width:min(calc(100vw - 24px),calc(100vw - max(10px,env(safe-area-inset-left,0px)) - max(10px,env(safe-area-inset-right,0px))))!important;
+  border-radius:15px!important;
+  display:flex!important;flex-direction:column;overflow:hidden!important;
+  padding:0!important;box-sizing:border-box!important;
+}
+html body #modal.basher-filter-sheet[open]{width:min(490px,calc(100vw - 24px))!important}
+html body #modal.ty-cinema-modal[open]{width:min(900px,calc(100vw - 24px))!important}
+html body #modal.basher-action-modal[open]{width:min(420px,calc(100vw - 24px))!important}
+html body #modal:is(.basher-filter-sheet,.ty-cinema-modal,.basher-action-modal)::backdrop{
+  background:#0009;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+html body #modal:is(.basher-filter-sheet,.ty-cinema-modal,.basher-action-modal) .modal-top{
+  flex:none;position:static;z-index:auto;align-items:center;
+  padding:5px 12px!important;
+  border-bottom:1px solid var(--ty-rule)!important;
+}
+html body #modal:is(.basher-filter-sheet,.ty-cinema-modal,.basher-action-modal) .modal-top h2{
+  font-size:clamp(1.1rem,4vw,1.45rem)!important;line-height:1.3!important;
+  min-width:0;overflow-wrap:anywhere;
+}
+html body #modal:is(.basher-filter-sheet,.ty-cinema-modal,.basher-action-modal) .modal-top .icon-button{
+  flex:none;width:44px!important;min-width:44px!important;min-height:44px!important;
+  padding:0!important;margin:0!important;
+}
+html body #modal:is(.basher-filter-sheet,.ty-cinema-modal,.basher-action-modal) #modal-title:focus{outline:none}
+html body #modal.basher-filter-sheet .basher-sheet-fields{
+  padding:10px 12px!important;gap:8px;
+}
+html body #modal.basher-filter-sheet .basher-sheet-genres>button.basher-sheet-chip{
+  flex-basis:calc((100% - 8px)/3);
+  background:var(--surface)!important;border-color:var(--ty-rule)!important;
+  min-height:44px!important;padding:3px 2px!important;
+  line-height:1.18!important;font-size:var(--ty-caption-size,.78rem)!important;
+}
+html body #modal.basher-filter-sheet .basher-sheet-genres>button.basher-sheet-chip[aria-pressed=true]{
+  color:var(--ty-ink)!important;background:var(--accent-tint)!important;border-color:var(--ty-ink)!important;
+}
+html body #modal.basher-filter-sheet .basher-sheet-actions{
+  grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);
+  padding:6px 12px 8px!important;
+}
+@media(max-width:340px){
+  html body #modal.basher-filter-sheet .basher-sheet-genres>button.basher-sheet-chip{flex-basis:calc((100% - 4px)/2)}
+}
+html[data-size=large] body #modal.basher-filter-sheet .basher-sheet-genres>button.basher-sheet-chip{
+  flex-basis:calc((100% - 4px)/2);font-size:var(--ty-control-size,.95rem)!important;
+}
+
+/* Content inside the cinema detail dialog cannot collapse under a long synopsis. */
+html body #modal.ty-cinema-modal #modal-body{
+  flex:1 1 auto;min-height:0;overflow:hidden!important;
+  display:flex!important;flex-direction:column;gap:0!important;padding:0!important;
+}
+html body #modal.ty-cinema-modal .ty-cinema-tabs{
+  flex:none;position:static;padding:0 12px!important;z-index:auto;
+  border-bottom:1px solid var(--ty-rule);gap:4px;
+}
+html body #modal.ty-cinema-modal .ty-cinema-tabs button{
+  flex:1 1 0;min-width:0;max-width:180px;
+  min-height:44px!important;text-align:center!important;
+  white-space:normal!important;overflow-wrap:anywhere;
+  padding:6px 2px!important;line-height:1.2!important;
+}
+html body #modal.ty-cinema-modal .basher-detail-scroll{
+  flex:1 1 auto;min-height:0;min-width:0;
+  display:flex;flex-direction:column;gap:12px;
+  overflow-y:auto;overscroll-behavior:contain;
+  padding:12px clamp(12px,3vw,26px) 14px;scrollbar-width:thin;
+}
+html body #modal.ty-cinema-modal .basher-detail-scroll>*{flex:0 0 auto;min-width:0}
+html body #modal.ty-cinema-modal .ty-cinema-hero{flex:none}
+html body #modal.ty-cinema-modal .ty-cinema-identity{min-height:0;align-items:center}
+html body #modal.ty-cinema-modal .ty-cinema-identity>.poster{
+  width:100%;height:auto!important;min-width:0;aspect-ratio:2/3;
+}
+html body #modal.ty-cinema-modal .ty-cinema-identity>.poster img{object-fit:cover}
+html body #modal.ty-cinema-modal .ty-cinema-meta{gap:5px}
+html body #modal.ty-cinema-modal .ty-cinema-panel{min-height:0;gap:12px}
+html body #modal.ty-cinema-modal .ty-cinema-about{gap:10px}
+html body #modal.ty-cinema-modal .ty-cinema-section{gap:6px}
+html body #modal.ty-cinema-modal .notice{
+  padding:10px 12px!important;display:grid;gap:4px;
+  border-radius:8px!important;line-height:1.45;font-size:.82rem;
+  overflow-wrap:anywhere;
+}
+html body #modal.ty-cinema-modal .notice p{margin:0;line-height:1.45}
+html body #modal.ty-cinema-modal .notice .button{justify-self:start;min-height:44px;padding-inline:4px!important}
+html body #modal.ty-cinema-modal .detail-controls{gap:2px!important;padding-top:7px!important}
+html body #modal.ty-cinema-modal .detail-controls>.ty-title-actions{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,106px),1fr));gap:2px 6px!important;
+}
+html body #modal.ty-cinema-modal .detail-controls .ty-quick{
+  min-width:0!important;width:100%!important;white-space:normal!important;
+  overflow-wrap:anywhere;min-height:44px!important;padding-inline:4px!important;
+}
+html body #modal.ty-cinema-modal .ty-cinema-note textarea{min-height:78px;font-size:max(16px,1rem)!important}
+html body #modal.ty-cinema-modal .ty-cinema-note-footer{gap:4px 8px}
+@media(max-width:700px),(max-width:1000px) and (max-height:500px) and (pointer:coarse){
+  html body #modal.ty-cinema-modal .ty-cinema-identity{
+    grid-template-columns:minmax(70px,min(33%,112px)) minmax(0,1fr);
+    padding:8px;gap:10px;
+  }
+  html body #modal.ty-cinema-modal .ty-cinema-facts{gap:9px 12px}
+  html body #modal.ty-cinema-modal .ty-cinema-meta-line{font-size:.84rem}
+  html body #modal.ty-cinema-modal .ty-cinema-genres{font-size:.8rem}
+  html body #modal.ty-cinema-modal .ty-cinema-rating{font-size:1.4rem}
+}
+
+/* Details is always a visible primary action. Secondary actions move into an
+   accessible, centered native dialog only in Compact layout; Full is unchanged. */
+html body #main .basher-more-button,
+html body #main .basher-discovery-actions,
+html body #main .basher-rank-compact-help{display:none!important}
+html.basher-compact body #main .basher-desktop-action,
+html.basher-compact body #main .rank-actions,
+html.basher-compact body #main .basher-rank-full-help{display:none!important}
+html.basher-compact body #main .basher-rank-compact-help{display:block!important}
+html.basher-compact body #main .basher-card-actions,
+html.basher-compact body #main .basher-discovery-actions{
+  display:grid!important;grid-template-columns:minmax(0,1fr) 44px;
+  gap:6px!important;width:100%;max-width:235px;margin:0 auto!important;
+  padding:0!important;align-items:stretch;
+}
+html.basher-compact body #main .basher-primary-detail,
+html.basher-compact body #main button.basher-more-button{
+  display:inline-flex!important;align-items:center;justify-content:center!important;
+  min-height:44px!important;border:1px solid var(--ty-rule)!important;
+  border-radius:7px!important;background:var(--surface)!important;
+  padding:3px 6px!important;color:var(--ty-ink)!important;
+  width:100%!important;min-width:0!important;margin:0!important;
+}
+html.basher-compact body #main button.basher-more-button .ty-icon{width:22px;height:22px}
+html.basher-compact body #main .basher-saved-actions{
+  flex-direction:column;gap:2px!important;align-items:center;
+  justify-content:flex-end!important;flex-wrap:nowrap!important;
+}
+html.basher-compact body #main .basher-saved-actions .basher-saved-status{
+  white-space:normal;min-height:22px;line-height:1.25;text-align:center;
+  padding:0 2px;
+}
+html.basher-compact body #main .poster-card .title-button{
+  display:flex;width:100%!important;justify-content:center!important;text-align:center!important;
+}
+html.basher-compact body #main .list-card .basher-card-actions,
+html.basher-compact body #main .list-card .basher-discovery-actions{margin-inline:0!important}
+html.basher-compact body #main .list-card .basher-saved-actions{align-items:flex-start}
+html body #modal.basher-action-modal #modal-body{
+  flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding:4px 14px 8px!important;display:block!important;
+}
+.basher-action-menu{display:grid;gap:0;min-width:0}
+html body #modal.basher-action-modal button.basher-menu-item{
+  color:var(--text)!important;text-align:start!important;justify-content:flex-start;
+  display:flex;align-items:center;width:100%;min-height:48px!important;
+  border:0!important;border-bottom:1px solid var(--ty-rule)!important;
+  background:transparent!important;border-radius:0!important;
+  padding:10px 5px!important;font-size:var(--ty-control-size,.89rem)!important;
+  white-space:normal!important;overflow-wrap:anywhere;line-height:1.3!important;
+}
+html body #modal.basher-action-modal button.basher-menu-item:last-child{border-bottom:0!important}
+html body #modal.basher-action-modal button.basher-menu-item.danger{color:var(--ty-red,var(--danger))!important}
+html body #modal.basher-action-modal button.basher-menu-item:focus-visible{outline-offset:-2px}
+html.basher-compact body #main button.basher-active-chip{
+  position:relative;isolation:isolate;min-height:44px!important;
+  border:0!important;background:transparent!important;border-radius:7px!important;
+  padding:6px 10px!important;
+}
+html.basher-compact body #main button.basher-active-chip::before{
+  content:'';position:absolute;z-index:-1;inset:6px 0;
+  border-radius:7px;border:1px solid var(--ty-rule);background:var(--accent-tint);
+}
+
+/* Basher account lifecycle: keep primary forms and navigation legible on all widths. */
+.basher-auth-form{gap:2px}
+.basher-auth-status{min-height:1.4em;line-height:1.45;margin:0 0 8px;overflow-wrap:anywhere}
+.basher-auth-switchers{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding-top:14px;border-top:1px solid var(--line)}
+.basher-auth-switchers>.button{min-height:44px}
+.basher-auth-settings{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.basher-account-security-form{display:grid;gap:4px;padding-bottom:20px;margin-bottom:18px;border-bottom:1px solid var(--line);min-width:0}
+.basher-account-security-form h3{margin:0;font-size:1.08rem}
+.basher-account-contact{overflow-wrap:anywhere;color:var(--text);margin:0 0 12px}
+.basher-account-security-form .field{margin-bottom:6px}
+.basher-account-security-form .dialog-actions{justify-content:flex-end}
+@media(max-width:700px){
+  .basher-auth-settings{justify-content:flex-start}
+  .basher-auth-switchers{display:grid;grid-template-columns:1fr}
+  .basher-auth-form .dialog-actions>.button,.basher-account-security-form .dialog-actions>.button{width:100%}
+}
+
+/* Basher 1.5 — ranking workspace */
+.basher-ranking-editbar{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 16px}
+.basher-ranking-editbar .button{min-height:44px;flex:0 1 auto}
+.basher-ranking-editor{display:grid;gap:12px;min-width:0}
+.basher-ranking-editor-list{display:grid;gap:4px}
+.basher-ranking-editor-row{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid var(--line,rgba(127,127,127,.25))}
+.basher-ranking-editor-row.selected{border-bottom-color:var(--accent);background:rgba(127,127,127,.07)}
+.basher-ranking-index{font-weight:700;color:var(--accent-visible,var(--accent));text-align:center}
+.basher-ranking-editor-title{min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
+.basher-ranking-editor-actions{display:flex;align-items:center;gap:2px}
+.basher-ranking-editor-actions .button{min-height:44px;min-width:32px;padding:4px 6px!important;font-size:.82rem}
+.basher-ranking-editor-actions [aria-pressed=true]{color:var(--accent-visible,var(--accent));text-decoration:underline}
+.basher-ranking-replace{display:grid;gap:8px}
+.basher-ranking-replace-title{margin:0}
+.basher-ranking-replacements{display:grid;max-height:220px;overflow:auto;overscroll-behavior:contain}
+.basher-ranking-choice{display:flex;justify-content:space-between;gap:8px;text-align:left;align-items:center;min-height:44px;padding:8px;border:0;border-bottom:1px solid var(--line,rgba(127,127,127,.25));background:transparent;color:inherit}
+.basher-ranking-choice>span{min-width:0;overflow-wrap:anywhere}
+.basher-ranking-choice strong{color:var(--accent-visible,var(--accent));white-space:nowrap}
+.basher-ranking-editor-footer{position:sticky;bottom:0;background:var(--bg,#111);padding:8px 0}
+.basher-watched-metric{color:inherit;text-align:left;cursor:pointer}
+@media(max-width:380px){.basher-ranking-editor-row{grid-template-columns:22px minmax(0,1fr)}.basher-ranking-editor-actions{grid-column:2;justify-content:flex-start}.basher-ranking-editor-actions .button{min-width:44px}}
+
+/* Basher 1.5 — cinematic ranking frame inspired by the original Film Ledger. */
+html body #main .basher-rank-hero{border:1.5px solid var(--ty-honor,#d9b976);border-radius:12px;overflow:hidden;box-shadow:0 7px 25px color-mix(in srgb,var(--ty-honor,#d9b976) 13%,transparent);background:var(--bg);margin-bottom:22px}
+html body #main .basher-hero-stage{aspect-ratio:2/1;max-height:340px;border-radius:0;min-height:155px}
+html body #main .basher-hero-stage .basher-hero-art::after{background:linear-gradient(180deg,#0002 0%,transparent 36%,transparent 100%)}
+html body #main .basher-hero-stage[data-art=poster] .basher-hero-poster{height:88%;box-shadow:0 0 0 1px #e9c97d88,0 5px 24px #0009}
+html body #main .basher-hero-stage[data-art=banner][data-preferred=poster] :is(.basher-hero-poster,.basher-hero-blur){display:block}
+html body #main .basher-hero-stage[data-art=banner][data-preferred=poster] .basher-hero-banner{display:none}
+html body #main .basher-hero-badges{top:9px;left:0;right:0;justify-content:center;text-shadow:none}
+html body #main .basher-hero-badges .ty-rank-number{display:grid;place-items:center;min-width:44px;height:44px;padding:0 9px;border:1px solid #f2d998;border-radius:50%;background:linear-gradient(145deg,#f7df9a,#c59c4e);color:#21190b!important;box-shadow:0 3px 12px #0006;font-size:1.55rem!important}
+html body #main .basher-hero-copy{padding:10px 10px 6px;gap:4px;border-top:1px solid color-mix(in srgb,var(--ty-honor,#d9b976) 45%,transparent)}
+.basher-hero-meta{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 10px;color:var(--muted);font-size:.85rem}
+.basher-hero-meta p{margin:0}
+html body #main .basher-hero-meta .basher-hero-rating{font-size:1.1rem;color:var(--ty-honor,#d9b976)}
+.basher-hero-commandbar{display:flex;justify-content:center;gap:4px;flex-wrap:wrap;width:100%}
+.basher-hero-commandbar .button{min-height:44px;padding:4px 8px!important;font-size:.88rem!important}
+.basher-hero-commandbar .basher-art-toggle{display:none}
+.basher-rank-hero:has(.basher-hero-stage[data-art=banner][data-has-poster=true]) .basher-art-toggle{display:inline-flex}
+html.basher-compact body #main .basher-rank-hero .rank-actions{display:none!important}
+html body #main .basher-medal-card{position:relative;padding-top:0}
+html body #main .basher-medal-card .ty-rank-line{position:relative;min-height:0;height:0;z-index:3;justify-content:center;pointer-events:none}
+html body #main .basher-medal-card .ty-rank-number{display:grid;place-items:center;position:absolute;top:8px;left:50%;transform:translateX(-50%);height:34px;min-width:34px;padding:0 7px;background:#d9b976;color:#1a1a15!important;border:1px solid #d9b976;border-radius:18px;box-shadow:0 2px 8px #0008;font-size:1rem!important;line-height:1}
+html body #main .basher-medal-card .ty-rank-number.silver{background:#c7cbd1;border-color:#e0e5ea}
+html body #main .basher-medal-card .ty-rank-number.bronze{background:#c18c65;border-color:#e3bc96}
+html body #main .basher-medal-card .ty-rank-line .rank-actions{display:none!important}
+
+/* Basher 1.5: edge-to-edge navigation rhythm and useful compact toolbars. */
+:is(html.basher-compact,html) body #main .basher-ranking-editbar{display:flex;justify-content:space-between;align-items:center;gap:4px 10px;flex-wrap:wrap;margin:3px 0 12px}
+.basher-ranking-edit-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
+:is(html.basher-compact,html) body #main .basher-ranking-edit-actions .button{min-height:44px;padding:4px 8px!important}
+:is(html.basher-compact,html) body #main .basher-ranking-editbar .view-symbols{margin:0!important;flex:0 0 auto}
+.basher-hero-noart{display:none;position:absolute;inset:0;place-items:center;pointer-events:none;color:#d9b976}
+.basher-hero-stage[data-art=none] .basher-hero-noart{display:grid}
+.basher-hero-noart .ty-icon{width:48px;height:48px;opacity:.7}
+@media(max-width:700px){
+  :is(html.basher-compact,html) body #main :is(#library-tabs,#profile-tabs,#discovery-tabs){
+    display:flex!important;justify-content:stretch!important;align-items:stretch!important;
+    width:100%!important;gap:0!important;margin:2px 0 6px!important;padding:0!important;
+    border-bottom:1px solid var(--ty-rule)!important;
+  }
+  :is(html.basher-compact,html) body #main :is(#library-tabs,#profile-tabs,#discovery-tabs)>button{
+    flex:1 1 0!important;min-width:0!important;min-height:44px!important;text-align:center;
+    white-space:normal!important;overflow-wrap:normal;line-height:1.22!important;padding:6px 3px!important;
+  }
+  :is(html.basher-compact,html) body #main .basher-ranking-tabs.ty-rank-toolbar{display:grid!important;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:4px!important;margin:0 0 4px!important}
+  :is(html.basher-compact,html) body #main .basher-ranking-tabs>.segmented{display:flex!important;align-items:stretch;justify-content:stretch!important;width:100%;gap:0!important;margin:0!important}
+  :is(html.basher-compact,html) body #main .basher-ranking-tabs>.segmented>button{flex:1 1 0;min-width:0;min-height:44px;white-space:normal!important;line-height:1.2!important;padding-inline:4px!important}
+  :is(html.basher-compact,html) body #main .basher-ranking-tabs>select{width:100%;max-width:100%;min-height:44px}
+  :is(html.basher-compact,html) body #main .basher-ranking-editbar{margin:2px 0 10px!important;justify-content:space-between;gap:4px}
+  :is(html.basher-compact,html) body #main .basher-ranking-editbar .view-symbols{gap:0!important;margin:0!important}
+  :is(html.basher-compact,html) body #main .basher-ranking-editbar .view-symbols button{min-width:44px!important;min-height:44px!important;padding:4px!important}
+  :is(html.basher-compact,html) body #main .basher-ranking-edit-actions .button{font-size:.79rem!important;padding:4px 6px!important;white-space:normal!important}
+  :is(html.basher-compact,html) body #main .basher-ranking-edit-actions{flex:1 1 auto;justify-content:flex-start}
+  :is(html.basher-compact,html) body #main #profile .profile-card{margin-bottom:4px!important;padding-block:5px!important}
+  :is(html.basher-compact,html) body #main .watch-stage-row>.segmented{width:100%;display:flex!important;gap:0!important}
+  :is(html.basher-compact,html) body #main .watch-stage-row>.segmented>button{flex:1 1 0;min-width:0;min-height:44px;white-space:normal!important}
+  :is(html.basher-compact,html) body #settings-content .ty-modus-nav{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:0!important;margin:0 0 4px!important;padding:0!important}
+  :is(html.basher-compact,html) body #settings-content .ty-modus-nav>button{width:100%;min-height:44px;min-width:0;white-space:normal!important;overflow-wrap:normal;line-height:1.2!important;padding:5px 2px!important;font-size:.81rem!important}
+  :is(html.basher-compact,html) body #modal .ty-cinema-tabs{display:flex!important;align-items:stretch;justify-content:stretch!important;width:100%;gap:0!important;overflow-x:visible!important}
+  :is(html.basher-compact,html) body #modal .ty-cinema-tabs>button{flex:1 1 0!important;min-width:0;min-height:44px!important;white-space:normal!important;text-align:center;line-height:1.15!important;padding:5px 3px!important}
+  :is(html.basher-compact,html) body #main #community .basher-forum-card{width:100%;margin:0!important;min-height:0!important;gap:10px!important}
+  :is(html.basher-compact,html) body #main #community .community-grid{gap:0!important}
+  :is(html.basher-compact,html) body #main #community .intro{margin-bottom:8px!important}
+}
+@media(max-width:390px){
+  :is(html.basher-compact,html) body #main .basher-ranking-editbar{justify-content:space-between}
+  :is(html.basher-compact,html) body #main .basher-ranking-edit-actions .button{font-size:.76rem!important;padding:4px!important}
+}
+@media(max-width:345px){
+  :is(html.basher-compact,html) body #main .basher-ranking-edit-actions{width:100%;justify-content:space-between}
+  :is(html.basher-compact,html) body #main .basher-ranking-editbar .view-symbols{width:100%;justify-content:stretch}
+  :is(html.basher-compact,html) body #main .basher-ranking-editbar .view-symbols button{flex:1 1 0}
+  :is(html.basher-compact,html) body #settings-content .ty-modus-nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:700px){
+  html[data-size=large] body #settings-content .ty-modus-nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+  html[data-size=large] body #main .basher-ranking-editbar .view-symbols{width:100%;justify-content:stretch}
+  html[data-size=large] body #main .basher-ranking-editbar .view-symbols button{flex:1 1 0}
+}
+/* Avoid a gold emblem hiding the portrait when the landscape isn't available. */
+:is(html.basher-compact,html) body #main .basher-hero-stage[data-art=poster] .basher-hero-badges,
+:is(html.basher-compact,html) body #main .basher-hero-stage[data-preferred=poster] .basher-hero-badges{justify-content:flex-start;left:8px;right:auto}
+
+@media(max-width:700px){
+  html body #shell .ty-header #media-switch:not([hidden]){display:flex!important;gap:0!important;width:100%!important;max-width:none!important;padding:0 12px!important}
+  html body #shell .ty-header #media-switch>button{flex:1 1 0!important;min-width:0!important;min-height:44px!important;text-align:center}
+  html.basher-compact body #settings-content .setting>.segmented{justify-content:stretch!important;gap:0!important}
+  html.basher-compact body #settings-content .setting>.segmented>button{flex:1 1 0;min-width:0;min-height:44px;white-space:normal!important}
+  html.basher-compact body #settings-content .setting>.ty-poses{justify-content:space-between!important}
+}
