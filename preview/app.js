@@ -1144,6 +1144,33 @@
           )
     );
   }
+  // Restore only absent legacy decade folders. Existing folders, IDs, memberships
+  // and all non-folder library fields remain unchanged.
+  const defaultFolderDecades=Array.from({length:11},(_,i)=>1920+i*10);
+  function missingDefaultDecades(){
+    const present=new Set(state.data.folders.map(f=>folderDecade(f.name)));
+    return defaultFolderDecades.filter(d=>!present.has(d));
+  }
+  function restoreDefaultFolders(generation){
+    if(transition||generation!==state.generation){toast('Wait for your account library to finish loading.');return;}
+    const missing=missingDefaultDecades();
+    if(!missing.length){toast('All default decade folders are already present.');return;}
+    const limit=cloud.entitlements.folderLimit(state.account);
+    if(state.data.folders.length+missing.length>limit){toast('Not enough folder space. Free up '+(state.data.folders.length+missing.length-limit)+' slots to restore defaults.');return;}
+    const newFolders=new Map(missing.map(d=>{
+      const id='default-decade-'+d;
+      return [d,{id:state.data.folders.some(f=>f.id===id)?uid():id,name:d+'s'}];
+    }));
+    state.data.folders.push(...newFolders.values());
+    for(const item of state.data.items){
+      const folder=newFolders.get(decadeOf(item));
+      if(!folder||item.folderIds.includes(folder.id))continue;
+      item.folderIds.push(folder.id);
+      if(isNewAddition(item))tycheAdds.get(item.key).changed=true;
+    }
+    commit();showFolders();
+    toast('Restored '+missing.length+' decade folder'+(missing.length===1?'':'s')+'.');
+  }
   function showFolders() {
     const list=el('div',{class:'folder-list'});
     for(const folder of sortedFolders()) {
@@ -1157,9 +1184,13 @@
         }},'Delete'))));
     }
     const limit=cloud.entitlements.folderLimit(state.account);
-    showModal('Custom folders',el('p',{class:'muted'},'Organize movies and series across your entire library. Folder assignments are retained when titles move. Remove all titles from a folder before deleting it.'),list,
+    const generation=state.generation,missing=missingDefaultDecades();
+    showModal('Custom folders',el('p',{class:'muted'},'Organize your library. Empty a folder before deleting it.'),list,
       state.data.folders.length===0?el('p',{class:'fine'},'No folders yet.'):null,
-      el('button',{type:'button',class:'button primary',disabled:state.data.folders.length>=limit,onclick:()=>folderEditor()},'Create folder'),
+      el('div',{class:'dialog-actions basher-folder-footer'},
+        el('button',{type:'button',class:'button primary',disabled:state.data.folders.length>=limit,onclick:()=>folderEditor()},'Create folder'),
+        el('button',{type:'button',class:'button secondary',disabled:!missing.length,onclick:()=>restoreDefaultFolders(generation)},'Restore defaults')),
+      el('p',{class:'fine'},'Restore missing decade folders (1920s–2020s) and refill them by release year. Other folders stay unchanged.'),
       Number.isFinite(limit)?el('p',{class:'fine'},'Explore: '+state.data.folders.length+' of '+limit+' custom folders.'):null);
   }
   function folderEditor(folder) {
@@ -2597,7 +2628,7 @@
     const connectionPanel=settingsGroup('About',
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
       setting('Metadata','Film Ledger uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data is supplied via TMDB / JustWatch.'),
-      setting('Version','Basher 1.5.5 · Fine engraving'));
+      setting('Version','Basher 1.5.6 · Compact dialogs'));
     if(isLean()){
       for(const row of appearancePanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="size"],[data-action="interface"]'))row.remove();
       for(const row of dataPanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="export"],[data-action="export-local"]'))row.remove();

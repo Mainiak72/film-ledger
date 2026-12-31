@@ -1882,3 +1882,52 @@ html.basher-compact body #main .poster-card .basher-saved-actions:has(>button.ba
 html.basher-compact body #main .poster-card .basher-saved-actions:has(>button.basher-rate)>button{
   padding-inline:2px!important;
 }
+
+/* Basher 1.5.6 — every dialog takes only the height its current content needs.
+   Explicit intrinsic sizing prevents fixed, four-edge insets stretching the
+   popup to the entire viewport. Long lists scroll; filter actions stay visible. */
+html body #modal[open],
+html body #modal:is(.basher-filter-sheet,.ty-cinema-modal,.basher-action-modal)[open]{
+  position:fixed!important;
+  inset:12px!important;
+  inset:max(12px,env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))!important;
+  margin:auto!important;
+  height:max-content!important;
+  min-height:0!important;
+  max-height:calc(100vh - 24px)!important;
+  max-height:calc(100dvh - max(12px,env(safe-area-inset-top,0px)) - max(12px,env(safe-area-inset-bottom,0px)))!important;
+  max-width:calc(100vw - 24px)!important;
+  display:flex!important;
+  flex-direction:column;
+  overflow:hidden!important;
+  box-sizing:border-box!important;
+}
+html body #modal[open]>.modal-top{position:static;flex:none;padding:5px 12px!important}
+html body #modal[open]>.modal-top .icon-button{flex:none;min-width:44px;min-height:44px}
+html body #modal[open]>#modal-body{
+  flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  align-content:start;gap:10px;
+  padding:12px;
+}
+html body #modal.basher-filter-sheet #modal-body,
+html body #modal.ty-cinema-modal #modal-body{
+  flex:0 1 auto;min-height:0;overflow:hidden!important;
+}
+html body #modal.basher-filter-sheet .basher-filter-form,
+html body #modal.basher-filter-sheet .basher-sheet-fields,
+html body #modal.ty-cinema-modal .basher-detail-scroll{
+  flex:0 1 auto;min-height:0;
+}
+html body #modal.basher-filter-sheet .basher-sheet-fields{gap:6px;padding-block:8px!important}
+html body #modal.basher-filter-sheet .basher-sheet-actions{flex:none}
+html body #modal.ty-cinema-modal .basher-detail-scroll{gap:9px;padding-block:9px 11px}
+html body #modal .basher-folder-footer{gap:8px}
+html body #modal .basher-folder-footer>.button{
+  background:transparent!important;border:0!important;border-radius:0!important;
+  box-shadow:none!important;min-height:44px;white-space:normal;flex:1 1 130px;
+}
+@media(max-width:700px){
+  html body #modal .folder-list .stat-row{gap:6px;padding-block:6px}
+  html body #modal .folder-controls{gap:0 4px;justify-content:flex-end}
+  html body #modal .folder-controls>.button{padding-inline:3px!important;min-height:44px}
+}
