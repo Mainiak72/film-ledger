@@ -1787,8 +1787,8 @@ html[data-size=large] .ty-watch-panel .ty-provider-list{grid-template-columns:1f
 }
 
 
-/* Basher 1.5.3 — continuous clapperboard trim, with the same header and
-   navigation dimensions. The 4px accent sits within the existing bars. */
+/* Basher 1.5.5 — fine engraving: full-width gold hairline with subtle
+   diagonal inlays. Preserve header/navigation dimensions and chosen accent. */
 html body #shell .ty-header{
   position:sticky!important;top:0!important;z-index:20;
   border-bottom:1px solid transparent!important;
@@ -1798,10 +1798,15 @@ html body #shell .bottom-nav{
 }
 html body #shell .ty-header::after,html body #shell .bottom-nav::before{
   content:'';position:absolute;inset-inline:0;
-  width:100%;height:4px;pointer-events:none;
-  background:repeating-linear-gradient(135deg,
-    var(--ty-ink,var(--accent)) 0 6px,
-    color-mix(in srgb,var(--ty-ink,var(--accent)) 12%,var(--bg)) 6px 12px);
+  width:100%;height:2px;pointer-events:none;
+  background:
+    repeating-linear-gradient(128deg,transparent 0 11px,
+      color-mix(in srgb,var(--bg) 58%,transparent) 11px 12px,
+      transparent 12px 18px),
+    linear-gradient(90deg,
+      color-mix(in srgb,var(--ty-ink,var(--accent)) 83%,var(--bg)),
+      var(--ty-ink,var(--accent)) 50%,
+      color-mix(in srgb,var(--ty-ink,var(--accent)) 83%,var(--bg)));
 }
 html body #shell .ty-header::after{bottom:-1px}
 html body #shell .bottom-nav::before{top:-1px;opacity:.83}
