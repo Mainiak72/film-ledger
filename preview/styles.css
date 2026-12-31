@@ -1091,23 +1091,33 @@ html body .ty-editor-picture{width:96px;height:96px}
 .ty-profile-editor-foot{display:flex;justify-content:center;border-top:1px solid var(--ty-rule);padding-top:10px;margin-top:4px}
 
 
-/* Basher 1.2.2 — landing reel. Only affects the welcome screen. */
-.landing .landing-reel-art{position:relative;isolation:isolate;background:radial-gradient(ellipse,color-mix(in srgb,var(--accent) 12%,transparent),transparent 68%);overflow:visible}
-.landing .landing-reel{position:relative;display:block;box-sizing:border-box;width:min(73%,168px);aspect-ratio:1;border-radius:50%;color:var(--accent-visible,var(--accent));border:1.5px solid currentColor;background:var(--surface);background:linear-gradient(145deg,color-mix(in srgb,var(--surface) 79%,currentColor),var(--surface) 60%,color-mix(in srgb,var(--surface) 92%,currentColor));box-shadow:3px 5px 0 -1px color-mix(in srgb,var(--surface) 88%,currentColor),0 9px 24px rgba(0,0,0,.21),inset 0 0 0 3px color-mix(in srgb,currentColor 28%,transparent);transform:rotate(-18deg)}
-.landing .landing-reel::before{content:"";position:absolute;inset:5%;border:1px solid currentColor;opacity:.37;border-radius:50%;pointer-events:none}
-.landing .landing-reel .reel-hole{position:absolute;display:block;box-sizing:border-box;left:50%;top:50%;width:25%;aspect-ratio:1;border-radius:50%;background:var(--bg);border:1px solid color-mix(in srgb,currentColor 70%,transparent);box-shadow:inset 1px 2px 5px rgba(0,0,0,.28);transform:translate(-50%,-50%) rotate(var(--angle)) translateY(-111%)}
-.landing .landing-reel .reel-hub{position:absolute;display:block;box-sizing:border-box;left:50%;top:50%;width:16%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);background:var(--bg);border:1px solid currentColor;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 12%,transparent)}
-.landing .landing-reel .reel-hub::after{content:"";position:absolute;inset:33%;border-radius:50%;background:currentColor;opacity:.8}
-
-
-/* Basher — the opening reel with a flowing, perforated film strip. */
-.landing .landing-reel-wave{width:min(100%,272px);aspect-ratio:1.42;background:radial-gradient(ellipse at 40% 50%,color-mix(in srgb,var(--accent) 13%,transparent),transparent 69%)}
-.landing .landing-reel-wave .landing-reel{width:min(62%,158px);transform:translateX(-18%) rotate(-18deg);z-index:2}
-.landing .landing-film-strip{position:absolute;display:block;width:51%;aspect-ratio:1;right:0;top:9%;color:var(--accent-visible,var(--accent));z-index:1;filter:drop-shadow(0 3px 3px rgba(0,0,0,.35))}
-.landing .landing-film-strip::before,.landing .landing-film-strip::after{content:"";position:absolute;inset:0;display:block;pointer-events:none}
-.landing .landing-film-strip::before{background:currentColor;opacity:.85;clip-path:polygon(-2.81% 74.38%,0.68% 76.96%,4.28% 79.07%,8.05% 80.66%,12.00% 81.66%,16.07% 81.94%,20.08% 81.46%,23.81% 80.27%,27.11% 78.53%,29.94% 76.44%,32.37% 74.13%,34.46% 71.69%,36.30% 69.15%,37.94% 66.55%,39.43% 63.91%,40.81% 61.25%,42.09% 58.57%,43.30% 55.92%,44.45% 53.31%,45.56% 50.76%,46.63% 48.32%,47.66% 46.01%,48.67% 43.87%,49.63% 41.95%,50.55% 40.28%,51.39% 38.91%,52.11% 37.91%,52.64% 37.30%,52.86% 37.10%,52.65% 37.22%,51.97% 37.48%,51.03% 37.62%,50.22% 37.56%,49.90% 37.47%,50.21% 37.65%,51.09% 38.30%,51.13% 38.34%,52.28% 39.32%,53.39% 40.32%,54.46% 41.34%,55.50% 42.38%,56.51% 43.43%,57.50% 44.48%,58.48% 45.54%,59.45% 46.59%,60.43% 47.65%,61.44% 48.71%,62.50% 49.77%,63.65% 50.84%,64.94% 51.91%,66.44% 52.99%,68.24% 54.03%,70.44% 54.94%,73.09% 55.55%,76.06% 55.63%,79.05% 55.08%,81.73% 53.97%,83.95% 52.53%,85.75% 50.94%,87.25% 49.27%,88.53% 47.55%,89.69% 45.74%,90.78% 43.81%,91.84% 41.75%,92.89% 39.52%,93.96% 37.09%,95.05% 34.45%,96.17% 31.58%,97.35% 28.46%,98.58% 25.08%,99.87% 21.43%,101.22% 17.48%,80.78% 10.52%,79.47% 14.32%,78.24% 17.80%,77.09% 20.97%,76.01% 23.83%,75.01% 26.39%,74.08% 28.64%,73.22% 30.60%,72.44% 32.25%,71.76% 33.59%,71.18% 34.61%,70.73% 35.31%,70.47% 35.67%,70.45% 35.69%,70.79% 35.41%,71.57% 34.91%,72.82% 34.39%,74.40% 34.10%,75.95% 34.14%,77.18% 34.42%,77.94% 34.73%,78.27% 34.91%,78.25% 34.90%,77.99% 34.68%,77.53% 34.25%,76.91% 33.64%,76.17% 32.86%,75.32% 31.95%,74.37% 30.91%,73.32% 29.77%,72.17% 28.55%,70.92% 27.26%,69.57% 25.91%,68.11% 24.51%,66.55% 23.10%,64.87% 21.66%,64.91% 21.70%,61.80% 19.42%,58.36% 17.59%,54.51% 16.39%,50.37% 16.03%,46.29% 16.64%,42.65% 18.08%,39.62% 20.02%,37.16% 22.23%,35.13% 24.56%,33.40% 26.96%,31.88% 29.42%,30.50% 31.93%,29.22% 34.47%,28.02% 37.03%,26.87% 39.60%,25.75% 42.15%,24.66% 44.66%,23.58% 47.11%,22.51% 49.45%,21.45% 51.65%,20.41% 53.69%,19.38% 55.51%,18.38% 57.09%,17.46% 58.37%,16.63% 59.33%,15.98% 59.96%,15.55% 60.28%,15.39% 60.37%,15.44% 60.36%,15.55% 60.35%,15.46% 60.34%,14.99% 60.21%,14.04% 59.80%,12.64% 58.97%,10.81% 57.62%)}
-.landing .landing-film-strip::after{background:var(--surface);background:linear-gradient(130deg,color-mix(in srgb,var(--surface) 83%,currentColor),var(--bg) 66%,color-mix(in srgb,var(--surface) 84%,currentColor));clip-path:polygon(-2.09% 73.49%,1.32% 76.01%,4.80% 78.05%,8.42% 79.58%,12.18% 80.52%,16.04% 80.79%,19.83% 80.33%,23.36% 79.21%,26.49% 77.56%,29.20% 75.57%,31.53% 73.35%,33.56% 70.98%,35.35% 68.51%,36.95% 65.97%,38.42% 63.37%,39.78% 60.73%,41.05% 58.09%,42.25% 55.45%,43.40% 52.85%,44.50% 50.30%,45.57% 47.86%,46.62% 45.53%,47.63% 43.37%,48.61% 41.41%,49.56% 39.70%,50.44% 38.28%,51.21% 37.20%,51.81% 36.50%,52.15% 36.19%,52.11% 36.20%,51.67% 36.37%,50.99% 36.47%,50.44% 36.43%,50.35% 36.41%,50.83% 36.67%,51.82% 37.41%,51.87% 37.45%,53.04% 38.45%,54.18% 39.48%,55.27% 40.52%,56.32% 41.57%,57.35% 42.64%,58.34% 43.70%,59.32% 44.76%,60.29% 45.81%,61.27% 46.86%,62.27% 47.91%,63.30% 48.94%,64.42% 49.98%,65.65% 51.01%,67.07% 52.03%,68.76% 53.00%,70.80% 53.85%,73.24% 54.41%,75.97% 54.49%,78.72% 53.97%,81.19% 52.95%,83.25% 51.62%,84.94% 50.13%,86.35% 48.55%,87.58% 46.90%,88.71% 45.14%,89.77% 43.27%,90.81% 41.24%,91.84% 39.04%,92.90% 36.64%,93.98% 34.02%,95.10% 31.17%,96.27% 28.06%,97.49% 24.69%,98.78% 21.05%,100.14% 17.11%,81.86% 10.89%,80.55% 14.70%,79.32% 18.19%,78.17% 21.37%,77.08% 24.25%,76.07% 26.82%,75.13% 29.09%,74.27% 31.07%,73.48% 32.75%,72.77% 34.13%,72.16% 35.21%,71.68% 35.96%,71.36% 36.40%,71.27% 36.51%,71.49% 36.32%,72.11% 35.92%,73.16% 35.49%,74.49% 35.25%,75.80% 35.28%,76.82% 35.51%,77.42% 35.76%,77.64% 35.88%,77.55% 35.81%,77.22% 35.54%,76.73% 35.08%,76.09% 34.44%,75.34% 33.65%,74.48% 32.73%,73.53% 31.69%,72.48% 30.56%,71.34% 29.34%,70.10% 28.06%,68.77% 26.73%,67.33% 25.36%,65.79% 23.96%,64.13% 22.55%,64.18% 22.59%,61.18% 20.39%,57.91% 18.65%,54.28% 17.52%,50.41% 17.18%,46.59% 17.75%,43.18% 19.10%,40.33% 20.93%,37.99% 23.03%,36.04% 25.27%,34.36% 27.60%,32.87% 30.00%,31.52% 32.46%,30.26% 34.97%,29.06% 37.51%,27.92% 40.06%,26.80% 42.61%,25.71% 45.12%,24.63% 47.57%,23.56% 49.93%,22.48% 52.16%,21.42% 54.23%,20.37% 56.10%,19.34% 57.73%,18.36% 59.08%,17.47% 60.12%,16.72% 60.84%,16.17% 61.25%,15.84% 61.43%,15.69% 61.48%,15.57% 61.50%,15.27% 61.47%,14.62% 61.30%,13.53% 60.83%,12.00% 59.93%,10.09% 58.51%)}
-.landing .film-strip-details{position:absolute;inset:0;z-index:2;clip-path:polygon(-2.50% 73.99%,0.96% 76.55%,4.51% 78.63%,8.21% 80.19%,12.08% 81.16%,16.06% 81.44%,19.97% 80.97%,23.61% 79.81%,26.84% 78.11%,29.62% 76.06%,32.00% 73.79%,34.07% 71.38%,35.89% 68.87%,37.51% 66.30%,38.99% 63.68%,40.36% 61.02%,41.64% 58.36%,42.84% 55.71%,43.99% 53.11%,45.10% 50.56%,46.17% 48.12%,47.21% 45.80%,48.22% 43.65%,49.19% 41.71%,50.12% 40.02%,50.98% 38.64%,51.72% 37.60%,52.28% 36.95%,52.55% 36.70%,52.42% 36.78%,51.84% 37.00%,51.01% 37.12%,50.31% 37.07%,50.10% 37.01%,50.48% 37.22%,51.41% 37.91%,51.45% 37.95%,52.62% 38.94%,53.73% 39.95%,54.81% 40.99%,55.86% 42.03%,56.87% 43.08%,57.87% 44.14%,58.84% 45.20%,59.82% 46.25%,60.80% 47.31%,61.80% 48.36%,62.85% 49.41%,63.99% 50.46%,65.25% 51.52%,66.71% 52.57%,68.46% 53.58%,70.60% 54.47%,73.15% 55.05%,76.02% 55.14%,78.90% 54.60%,81.49% 53.53%,83.65% 52.13%,85.40% 50.59%,86.86% 48.96%,88.12% 47.26%,89.26% 45.48%,90.34% 43.58%,91.39% 41.53%,92.44% 39.31%,93.50% 36.89%,94.58% 34.26%,95.71% 31.40%,96.88% 28.29%,98.11% 24.91%,99.39% 21.26%,100.75% 17.32%,81.25% 10.68%,79.94% 14.49%,78.71% 17.97%,77.56% 21.15%,76.48% 24.01%,75.47% 26.58%,74.54% 28.84%,73.68% 30.80%,72.89% 32.47%,72.20% 33.82%,71.61% 34.87%,71.14% 35.60%,70.85% 35.99%,70.81% 36.05%,71.09% 35.80%,71.80% 35.35%,72.97% 34.87%,74.44% 34.60%,75.89% 34.64%,77.02% 34.89%,77.71% 35.18%,77.99% 35.33%,77.95% 35.30%,77.66% 35.05%,77.18% 34.61%,76.56% 33.98%,75.81% 33.20%,74.96% 32.29%,74.00% 31.25%,72.95% 30.11%,71.81% 28.89%,70.57% 27.61%,69.22% 26.26%,67.77% 24.88%,66.22% 23.47%,64.55% 22.05%,64.59% 22.09%,61.53% 19.84%,58.16% 18.05%,54.41% 16.88%,50.39% 16.53%,46.42% 17.12%,42.88% 18.52%,39.93% 20.42%,37.52% 22.58%,35.52% 24.87%,33.82% 27.24%,32.31% 29.67%,30.94% 32.16%,29.67% 34.68%,28.47% 37.24%,27.32% 39.80%,26.21% 42.35%,25.12% 44.86%,24.04% 47.31%,22.97% 49.66%,21.90% 51.87%,20.85% 53.92%,19.81% 55.77%,18.80% 57.37%,17.85% 58.68%,17.00% 59.68%,16.30% 60.35%,15.82% 60.71%,15.59% 60.83%,15.55% 60.85%,15.56% 60.85%,15.38% 60.83%,14.83% 60.68%,13.82% 60.25%,12.36% 59.39%,10.50% 58.01%)}
-.landing .film-sprocket,.landing .film-divider{display:block;position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%) rotate(var(--tilt));pointer-events:none}
-.landing .film-sprocket{width:3.6%;height:2.2%;border-radius:.4px;background:currentColor;opacity:.77}
-.landing .film-divider{height:12%;width:1px;background:currentColor;opacity:.37}
+/* Basher 1.2.2 — Imperial cinema emblem on the welcome screen only. */
+.landing .landing-imperial-art {
+  position: relative;
+  width: min(100%, 272px);
+  height: 192px;
+  aspect-ratio: auto;
+  flex-shrink: 0;
+  background: none;
+  overflow: visible;
+}
+.landing .landing-imperial-art img {
+  display: block;
+  width: min(122%, 332px);
+  max-width: none;
+  height: auto;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  user-select: none;
+}
+@media (max-width: 360px) {
+  .landing .landing-imperial-art { height: 164px; }
+  .landing .landing-imperial-art img { width: min(115%, 290px); }
+}
+@media (max-height: 720px) and (min-width: 361px) {
+  .landing .landing-imperial-art { height: 160px; }
+  .landing .landing-imperial-art img { width: min(110%, 300px); }
+}

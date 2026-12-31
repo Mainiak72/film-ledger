@@ -1,8 +1,8 @@
 'use strict';
 const PREFIX = 'film-ledger-preview-static-';
-const CACHE = PREFIX + 'basher-1.2.2-20261230-3-wave';
-const CORE = ['./', './index.html', './styles.css?v=122-wave', './tyche-wordmark.css', './cloud.js', './app.js', './manifest.webmanifest',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];
+const CACHE = PREFIX + 'basher-1.2.2-20261230-4-imperial';
+const CORE = ['./', './index.html', './styles.css?v=122-imperial', './tyche-wordmark.css', './cloud.js', './app.js', './manifest.webmanifest',
+  './imperial-cinema.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];
 const scope = new URL(self.registration.scope);
 const coreURLs = CORE.map(path => new URL(path, scope).href);
 self.addEventListener('install', event => {
