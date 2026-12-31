@@ -11,10 +11,10 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=15-accounts">
-  <link rel="stylesheet" href="tyche-wordmark.css?v=15-accounts">
-  <script defer src="cloud.js?v=15-accounts"></script>
-  <script defer src="app.js?v=15-accounts"></script>
+  <link rel="stylesheet" href="styles.css?v=152-watch-links">
+  <link rel="stylesheet" href="tyche-wordmark.css?v=152-watch-links">
+  <script defer src="cloud.js?v=152-watch-links"></script>
+  <script defer src="app.js?v=152-watch-links"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -48,6 +48,7 @@
       </div>
       </div>
     </header>
+    <div id="basher-pull-refresh" data-phase="idle"></div>
     <main id="main" tabindex="-1">
       <section id="library" class="screen" hidden aria-labelledby="library-title">
         <div class="page-heading"><div><h1 id="library-title">Archive</h1></div><button class="button secondary compact basher-discover-link" data-nav="search">Discover titles <span aria-hidden="true">↗</span></button></div>
@@ -98,7 +99,13 @@
     </div></nav>
   </div>
   <dialog id="modal" aria-labelledby="modal-title"><div class="modal-top"><h2 id="modal-title"></h2><button class="icon-button" data-action="close-modal" aria-label="Close dialog">×</button></div><div id="modal-body"></div></dialog>
-  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="notification-stack">
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <div id="account-notice" class="basher-account-notice" hidden>
+      <span id="account-notice-message" role="status" aria-live="polite"></span>
+      <button id="account-notice-dismiss" type="button" class="basher-notice-dismiss" aria-label="Dismiss account message">×</button>
+    </div>
+  </div>
   <noscript><p class="noscript">Film Ledger needs JavaScript to operate.</p></noscript>
 </body>
 </html>

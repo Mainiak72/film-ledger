@@ -141,6 +141,29 @@
   let syncTimer, toastTimer, authSubscription, transition=false, authPending=false, modalFocus, modalScroll;
   const pageScroll=new Map();
   function toast(message) { $('toast').textContent=String(message); $('toast').hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('toast').hidden=true,4200); }
+  // Important account notices are independent of short-lived action toasts.
+  let accountNoticeInline=null;
+  function dismissAccountNotice(){
+    $('account-notice').hidden=true;$('account-notice-message').textContent='';
+    if(accountNoticeInline){
+      accountNoticeInline.replaceChildren();accountNoticeInline.classList.remove('basher-auth-status-sticky');
+      accountNoticeInline=null;
+    }
+  }
+  function showAccountNotice(message,inlineStatus=null){
+    if(accountNoticeInline&&accountNoticeInline!==inlineStatus){
+      accountNoticeInline.replaceChildren();accountNoticeInline.classList.remove('basher-auth-status-sticky');
+    }
+    accountNoticeInline=inlineStatus;
+    $('account-notice-message').textContent=String(message);$('account-notice').hidden=false;
+    if(inlineStatus){
+      inlineStatus.classList.add('basher-auth-status-sticky');
+      inlineStatus.replaceChildren(el('span',{},message),
+        el('button',{type:'button',class:'basher-notice-dismiss','aria-label':'Dismiss account message',onclick:dismissAccountNotice},'×'));
+    }
+  }
+  $('account-notice-dismiss').addEventListener('click',dismissAccountNotice);
+
   // All dynamic content is constructed with text nodes and validated attributes.
   // There is intentionally no innerHTML or HTML interpolation anywhere in app.js.
   function el(tag, attrs={}, ...children) {
@@ -421,7 +444,7 @@
   }
   async function enterAccount(user,{verified=false,offer=true}={}) {
     if(!user?.id)throw new Error('The account session does not contain a user.');
-    resetAvatar();
+    dismissAccountNotice();resetAvatar();
     tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
     transition=true;clearTimeout(syncTimer);state.generation++;state.syncing=false;state.revision=0;
     state.account=cloud.entitlements.fromUser(user,verified);
@@ -437,10 +460,10 @@
       state.base=clone(remote);state.cloudVersion=loaded.cloudRevision;
       state.cloudStatus=state.cloudVersion===null?'ready':state.dirty?'pending':'synced';
       rememberAccount();
-      if(state.cloudVersion===null)toast(remote.items.length||remote.folders.length?'Recovered '+remote.items.length+' titles and '+remote.folders.length+' folders. Open Modus and press Sync now to initialize cloud storage.':'Your account library is ready. Open Modus and press Sync now to start cloud synchronization.');
+      if(state.cloudVersion===null)showAccountNotice(remote.items.length||remote.folders.length?'Recovered '+remote.items.length+' titles and '+remote.folders.length+' folders. Open Modus and press Sync now to initialize cloud storage.':'Your account library is ready. Open Modus and press Sync now to start cloud synchronization.');
     } catch(error) {
       state.cloudStatus=navigator.onLine?'error':'offline';state.cloudError=safeError(error);rememberAccount();
-      toast(cache?'Using the cached account library. Sync now in Modus to retry.':'Could not load cloud library. Retry Sync now in Modus before editing.');
+      showAccountNotice(cache?'Using the cached account library. Sync now in Modus to retry.':'Could not load cloud library. Retry Sync now in Modus before editing.');
     } finally {
       transition=false;renderShell();if(state.dirty)queueSync();
       if(state.page==='search')void loadDiscovery();
@@ -448,7 +471,7 @@
     }
   }
   function exitAccount() {
-    resetAvatar();
+    dismissAccountNotice();resetAvatar();
     tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
     clearTimeout(syncTimer);state.generation++;state.account=null;state.base=emptySnapshot();state.cloudVersion=null;state.dirty=false;state.syncing=false;state.cloudStatus='local';state.cloudError='';
     state.data=state.explore;state.chat=[];state.askBusy=false;state.askError='';state.discoveryStarted=false;removeKey(KEYS.active);
@@ -499,15 +522,15 @@
         if(reset||resend){
           await (reset?cloud.requestPasswordReset(email.value.trim()):cloud.resendConfirmation(email.value.trim()));
           completed=true;
-          if(current())status.textContent=reset?'If an account matches this email, a password reset link should arrive. Check spam as well.':
-            'If an account needs confirmation, a new link should arrive. Check spam as well.';
+          showAccountNotice(reset?'If an account matches this email, a password reset link should arrive. Check spam as well.':
+            'If an account needs confirmation, a new link should arrive. Check spam as well.',current()?status:null);
           return;
         }
         const result=await (signup?cloud.signUp(email.value.trim(),password.value):cloud.signIn(email.value.trim(),password.value));
         if(!result?.session){
           if(!signup)throw new Error('Sign-in did not create a session. Try again.');
           completed=true;
-          if(current())status.textContent='Check your inbox for a confirmation link, then sign in. If you already have an account, use sign in or reset your password instead.';
+          showAccountNotice('Check your inbox for a confirmation link, then sign in. If you already have an account, use sign in or reset your password instead.',current()?status:null);
           return;
         }
         let user=result.user||result.session.user,verified=false;
@@ -724,52 +747,16 @@
       if(generation===state.generation&&!transition)removeItem(key);
     });
   }
-  function moreTitleButton(item,discovery=false){
-    return el('button',{type:'button',class:'basher-more-button icon-button','data-focus-key':item.key+':more',
-      'aria-label':'More actions for '+item.title,'aria-haspopup':'dialog',onclick:()=>openTitleMenu(item.key,discovery)},tycheIcon('ellipsis'));
-  }
-  function openTitleMenu(key,discovery=false){
-    const item=findItem(key);if(!item||transition)return;
-    const generation=state.generation,owner=state.account?.id||'',page=state.page;
-    const entries=[];
-    const add=(label,callback,danger=false)=>entries.push(el('button',{type:'button',
-      class:'basher-menu-item'+(danger?' danger':''),'aria-label':label+' — '+item.title,onclick:()=>{
-        if(generation!==state.generation||owner!==(state.account?.id||'')||transition||!findItem(key)){closeModal();return;}
-        callback();
-      }},label));
-    if(!discovery){
-      add(item.rating==null?'Rate title':'Edit rating',()=>openRating(key));
-      if(item.status!=='watched'){
-        if(!(item.status==='watching'&&item.watching==='next'))add('Move to Up Next',()=>{moveTitle(key,'next');closeModal();});
-        if(!(item.status==='watching'&&item.watching==='now'))add('Move to Watching Now',()=>{moveTitle(key,'now');closeModal();});
-      }
-      if(page==='profile'&&state.profileTab==='rankings'&&folderScope()==='all'){
-        const {items}=rankingCandidates(),index=items.findIndex(candidate=>candidate.key===key);
-        if(index>0)add('Move up in ranking',()=>{moveRank(key,-1);closeModal();});
-        if(index>=0&&index<items.length-1)add('Move down in ranking',()=>{moveRank(key,1);closeModal();});
-      }
-    }
-    if(!isLean())add('Move to folder',()=>assignFolders(key));
-    if(!discovery&&item.rating!==null)add('Clear rating',()=>{
-      if(updateItem(key,{rating:null})){closeModal();toast('Rating cleared. Title remains Watched.');}
-    });
-    add('Remove from library',()=>discovery?removeDiscoveryTitle(key):confirmRemoveTitle(key),true);
-    openQuickModal(item.title,el('div',{class:'basher-action-menu','aria-label':'Library actions'},entries));
-    $('modal').classList.add('basher-action-modal');
-    const heading=$('modal-title');heading.tabIndex=-1;heading.focus({preventScroll:true});
-  }
   function titleActions(item,{details=true}={}){
     const key=item.key,action=(name,fn,cls='',label=name,secondary=true)=>el('button',{type:'button',
       class:'ty-quick '+cls+(details&&secondary?' basher-desktop-action':'')+(details&&!secondary?' basher-primary-detail':''),
       'data-focus-key':key+':'+name,'aria-label':label+' — '+item.title,onclick:fn},name);
     return el('div',{class:'ty-title-actions'+(details?' basher-card-actions':''),role:'group','aria-label':'Actions for '+item.title},
       details?action('Details',()=>void perform(()=>openDetails(key)),'','Details',false):null,
-      !isLean()&&state.page!=='profile'?action('Folder',()=>assignFolders(key),'secondary-control'):null,
       item.status!=='watched'&&!(item.status==='watching'&&item.watching==='next')?action('Next',()=>moveTitle(key,'next'),'','Move to Up Next'):null,
       item.status!=='watched'&&!(item.status==='watching'&&item.watching==='now')?action('Now',()=>moveTitle(key,'now'),'','Move to Watching Now'):null,
       action(item.rating==null?'Rate':'Edit rating',()=>openRating(key),'ty-rate','Rate'),
-      action('Delete',()=>confirmRemoveTitle(key),'danger','Delete'),
-      details?moreTitleButton(item):null);
+      action('Delete',()=>confirmRemoveTitle(key),'danger','Delete'));
   }
   function folderScope(){
     if(state.folder!=='all'&&!state.data.folders.some(f=>f.id===state.folder))state.folder='all';
@@ -805,9 +792,13 @@
     return names.length?el('p',{class:'ty-folder-labels'},names.join(' · ')):null;
   }
   function assignFolders(key){
-    if(isLean())return;
     const item=findItem(key);if(!item)return;
     const generation=state.generation,limit=cloud.entitlements.folderLimit(state.account);
+    const fromDetails=state.detail?.key===key;
+    const returnToDetails=()=>{
+      if(fromDetails&&generation===state.generation&&findItem(key)&&!transition)void perform(()=>openDetails(key));
+      else closeModal();
+    };
     const checks=sortedFolders().map(f=>({id:f.id,node:el('input',{type:'checkbox',checked:item.folderIds.includes(f.id)})}));
     const labels=checks.map(c=>el('label',{class:'folder-check'},c.node,state.data.folders.find(f=>f.id===c.id).name));
     const atLimit=state.data.folders.length>=limit;
@@ -816,7 +807,7 @@
     const form=el('form',{class:'ty-folder-form'},el('p',{class:'ty-dialog-title'},item.title),
       el('fieldset',{class:'folder-fieldset'},el('legend',{},'Existing folders'),labels.length?labels:el('p',{class:'fine'},'No custom folders yet.')),
       field('Create and assign a new folder',newName,atLimit?'Folder limit reached.':'Optional'),error,
-      el('div',{class:'dialog-actions'},el('button',{type:'button',class:'button quiet',onclick:closeModal},'Cancel'),el('button',{type:'submit',class:'button primary'},'Save folders')));
+      el('div',{class:'dialog-actions'},el('button',{type:'button',class:'button quiet',onclick:returnToDetails},fromDetails?'Back to details':'Cancel'),el('button',{type:'submit',class:'button primary'},'Save folders')));
     form.addEventListener('submit',event=>{
       event.preventDefault();const live=findItem(key);
       if(generation!==state.generation||!live||transition){closeModal();return;}
@@ -832,7 +823,7 @@
           const folder={id:uid(),name};state.data.folders.push(folder);ids.add(folder.id);
         }
       }
-      if(updateItem(key,{folderIds:[...ids]})){closeModal();toast('Folders saved.');}
+      if(updateItem(key,{folderIds:[...ids]})){returnToDetails();toast('Folders saved.');}
     });
     openQuickModal('Folders',form);
   }
@@ -855,14 +846,14 @@
     if(library)action=saved?titleActions(saved):null;
     else if(!saved)action=el('button',{...attrs,class:'button primary ty-add',onclick:()=>addResult(key)},'Add to watchlist');
     else action=el('span',{class:'basher-saved-status'},isNewAddition(saved)?'✓ Added':'✓ In library');
-    const remove=!library&&saved?el('button',{...attrs,class:'basher-remove danger basher-desktop-action','aria-label':'Remove '+title.title+' from library',onclick:()=>removeDiscoveryTitle(key)},'Remove'):null;
+    const remove=!library&&saved?el('button',{...attrs,class:'basher-remove danger','aria-label':'Remove '+title.title+' from library',onclick:()=>removeDiscoveryTitle(key)},'Remove'):null;
     const cls=(mode==='posters'?'poster-card':'list-card'+(mode==='dots'?' dot-card':''))+(!library&&saved?' ty-saved':'')+(library?' ty-library-card':'');
     return el('article',{class:cls},art,el('div',{class:'card-body'},el('div',{class:'title-wrap'},label,el('p',{class:'title-meta'},meta(library?title:(saved||title))),
         library&&saved?.rating!=null?el('p',{class:'score ty-card-score'},score(saved)):null,
         library?folderLabels(saved):null,
-        library&&mode==='posters'&&!isLean()&&title.overview?el('p',{class:'ty-card-overview'},title.overview):null),el('div',{class:'card-action'+(!library&&saved?' basher-saved-actions':'')},action,!library&&saved&&!isLean()?el('button',{type:'button',class:'ty-discovery-folder basher-desktop-action','aria-label':'Folder — '+saved.title,onclick:()=>assignFolders(saved.key)},'Folder'):null,remove,
-        !library&&saved?el('div',{class:'basher-discovery-actions'},el('button',{type:'button',class:'basher-primary-detail ty-quick',
-          'data-focus-key':key+':Details','aria-label':'Details — '+title.title,onclick:details},'Details'),moreTitleButton(saved,true)):null)));
+        library&&mode==='posters'&&!isLean()&&title.overview?el('p',{class:'ty-card-overview'},title.overview):null),el('div',{class:'card-action'+(!library&&saved?' basher-saved-actions':'')},action,
+        !library&&saved?el('button',{type:'button',class:'basher-primary-detail ty-quick',
+          'data-focus-key':key+':Details','aria-label':'Details — '+title.title,onclick:details},'Details'):null,remove)));
   }
 
   function cards(titles,context,mode) {return el('div',{class:mode==='posters'?'poster-grid':'list-grid'},titles.map(t=>card(t,context,mode)));}
@@ -1192,7 +1183,7 @@
       if(!isTitleDetail(result,title))throw new Error('The metadata service did not return detail data for this title.');
       const region=detailRegion();
       const available=result['watch/providers']?.results?.[region]||{};
-      const providerNames=[...(available.flatrate||[]),...(available.rent||[]),...(available.buy||[])].map(v=>str(v.provider_name));
+      const providerNames=['free','ads','flatrate','rent','buy'].flatMap(kind=>Array.isArray(available[kind])?available[kind]:[]).map(v=>str(v?.provider_name));
       const normalized=normalizeTitle({...title,...result,id:title.tmdbId,type:title.type,detailsLoaded:true,providers:isObject(result['watch/providers']?.results)?providerNames:title.providers, directors:result.credits?undefined:title.directors,actors:result.credits?undefined:title.actors,studios:Array.isArray(result.production_companies)?undefined:title.studios,countries:Array.isArray(result.origin_country)||Array.isArray(result.production_countries)?undefined:title.countries,genreIds:result.genres||result.genre_ids?undefined:title.genreIds,original_language:result.original_language||title.language},title.type);
       if(!normalized)throw new Error('Title details could not be read.');
       return normalized;
@@ -1319,22 +1310,60 @@
     });
     return detailSection('Personal notes',form);
   }
-  function detailProviderGroup(label,providers){
+  // TMDB/JustWatch lists offers per region but does not supply per-service
+  // playback URLs. Use established official service destinations; otherwise
+  // send the user to the title-specific availability listing, never guess IDs.
+  function providerLink(raw){
+    try{const url=new URL(raw);return url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&['themoviedb.org','www.themoviedb.org','justwatch.com','www.justwatch.com'].includes(url.hostname)?url.href:'';}
+    catch{return '';}
+  }
+  function watchSearch(t,region){
+    const country=/^[A-Z]{2}$/.test(region||'')?region.toLowerCase():'us';
+    return 'https://www.justwatch.com/'+country+'/search?q='+encodeURIComponent(t.title);
+  }
+  function providerDestination(provider,t,rich){
+    const name=str(provider?.provider_name).trim().toLowerCase();
+    const official=[
+      [/^(paramount\+|paramount plus).*amazon channel$/, 'https://www.primevideo.com/'],
+      [/^(paramount\+|paramount plus).*roku.*channel$/, 'https://therokuchannel.roku.com/'],
+      [/^(amazon|prime video).*channel$/, 'https://www.primevideo.com/'],
+      [/^(paramount\+|paramount plus)(?: premium| essential| with showtime)?$/, 'https://www.paramountplus.com/'],
+      [/^(amazon video|amazon prime video(?: with ads)?|prime video(?: with ads)?)$/, 'https://www.primevideo.com/'],
+      [/^(apple tv(?:\+| plus| store)?)$/, 'https://tv.apple.com/'],
+      [/^google play movies$/, 'https://play.google.com/store/movies'],
+      [/^youtube(?: premium| free)?$/, 'https://www.youtube.com/feed/storefront'],
+      [/^(fandango at home|vudu)(?: free)?$/, 'https://athome.fandango.com/'],
+      [/^tubi(?: tv)?$/, 'https://tubitv.com/'],
+      [/^the roku channel$/, 'https://therokuchannel.roku.com/'],
+      [/^pluto tv$/, 'https://pluto.tv/'],
+      [/^plex(?: channel)?$/, 'https://watch.plex.tv/'],
+      [/^kanopy$/, 'https://www.kanopy.com/'],
+      [/^hoopla$/, 'https://www.hoopladigital.com/'],
+      [/^netflix(?: standard with ads| basic with ads)?$/, 'https://www.netflix.com/'],
+      [/^hulu$/, 'https://www.hulu.com/'],
+      [/^disney plus(?: with ads)?$|^disney\+$/, 'https://www.disneyplus.com/'],
+      [/^(max|hbo max)(?: amazon channel)?$/, name.includes('amazon channel')?'https://www.primevideo.com/':'https://www.max.com/'],
+      [/^peacock(?: premium| premium plus)?$/, 'https://www.peacocktv.com/'],
+      [/^crunchyroll$/, 'https://www.crunchyroll.com/']
+    ].find(([pattern])=>pattern.test(name));
+    return official?{url:official[1],direct:true}:{url:providerLink(rich.available?.link)||watchSearch(t,rich.region),direct:false};
+  }
+  function detailProviderGroup(label,providers,t,rich){
     if(!Array.isArray(providers))return null;
     const byName=new Map();
-    for(const provider of providers){const name=str(provider?.provider_name).trim();if(name&&!byName.has(name))byName.set(name,provider);}
+    for(const provider of providers){const name=str(provider?.provider_name).trim();if(name&&!byName.has(name.toLowerCase()))byName.set(name.toLowerCase(),provider);}
     if(!byName.size)return null;
     return detailSection(label,el('div',{class:'ty-provider-list'},[...byName.values()].map(provider=>{
-      const path=validArtPath(provider.logo_path);
-      return el('div',{class:'ty-provider'},path?el('img',{src:'https://image.tmdb.org/t/p/w92'+path,alt:'',loading:'lazy',onerror:e=>e.target.remove()}):null,el('span',{},provider.provider_name));
+      const path=validArtPath(provider.logo_path),{url,direct}=providerDestination(provider,t,rich);
+      const name=str(provider.provider_name).trim();
+      return el('a',{class:'ty-provider',href:url,target:'_blank',rel:'noopener noreferrer',
+        'aria-label':(direct?'Open ':'Check availability for ')+name+' (external link)',title:direct?'Open service':'Open title availability'},
+        path?el('img',{src:'https://image.tmdb.org/t/p/w92'+path,alt:'',loading:'lazy',onerror:e=>e.target.remove()}):null,
+        el('span',{},name),el('span',{class:'ty-provider-arrow','aria-hidden':'true'},'↗'));
     })));
   }
   function detailExternalLink(url,label){
     return el('a',{class:'ty-cinema-link',href:url,target:'_blank',rel:'noopener noreferrer'},label+' ↗');
-  }
-  function providerLink(raw){
-    try{const url=new URL(raw);return url.protocol==='https:'&&['themoviedb.org','www.themoviedb.org','justwatch.com','www.justwatch.com'].includes(url.hostname)?url.href:'';}
-    catch{return '';}
   }
   function detailRefresh(label='Refresh information'){
     return el('button',{type:'button',class:'button quiet','data-focus-key':'cinema-retry',onclick:()=>void loadCinemaExtras(true)},label);
@@ -1344,12 +1373,23 @@
     if(!rich||rich.status==='loading')return el('div',{class:'ty-cinema-panel'},loading('Checking availability…'),names);
     if(rich.status==='error')return el('div',{class:'ty-cinema-panel'},notice('Live availability unavailable. '+rich.error,'error',detailRefresh('Retry')),names);
     const available=rich.available;
-    const groups=available?[detailProviderGroup('Stream with subscription',available.flatrate),detailProviderGroup('Free or ad-supported',[...(Array.isArray(available.free)?available.free:[]),...(Array.isArray(available.ads)?available.ads:[])]),detailProviderGroup('Rent',available.rent),detailProviderGroup('Buy',available.buy)].filter(Boolean):[];
+    const groups=available?[
+      detailProviderGroup('Free',available.free,t,rich),
+      detailProviderGroup('Free with ads',available.ads,t,rich),
+      detailProviderGroup('Subscription',available.flatrate,t,rich),
+      detailProviderGroup('Rent',available.rent,t,rich),
+      detailProviderGroup('Buy',available.buy,t,rich)
+    ].filter(Boolean):[];
     const link=providerLink(available?.link);
-    return el('div',{class:'ty-cinema-panel'},el('div',{class:'ty-cinema-section-head'},el('h3',{},'Availability'),el('span',{class:'fine'},detailRegionName(rich.region))),
+    const hasFree=['free','ads'].some(kind=>Array.isArray(available?.[kind])&&available[kind].some(p=>str(p?.provider_name).trim()));
+    return el('div',{class:'ty-cinema-panel ty-watch-panel'},el('div',{class:'ty-cinema-section-head'},el('h3',{},'Availability'),el('span',{class:'fine'},detailRegionName(rich.region))),
       rich.stale?notice('Showing saved availability while offline.'):null,
+      !hasFree&&rich.providerData?el('p',{class:'fine ty-free-status'},'No free offers listed for this region.'):null,
       groups.length?groups:el('p',{class:'muted'},rich.providerData?'No provider listings returned for this region.':'Provider information was not included in the response.'),
-      !groups.length?names:null,link?detailExternalLink(link,'See availability on TMDB'):null,el('p',{class:'fine'},'Watch-provider information via TMDB / JustWatch. Availability may change.'),detailRefresh());
+      !groups.length?names:null,
+      el('div',{class:'ty-watch-links'},detailExternalLink(watchSearch(t,rich.region),'Check more offers, including free options, on JustWatch'),link?detailExternalLink(link,'See title availability on TMDB'):null),
+      el('p',{class:'fine'},'Service links open official catalogs or the title’s availability page. Watch-provider data via TMDB / JustWatch; availability may change.'),detailRefresh());
+
   }
   function cinemaRelated(items){
     return el('div',{class:'ty-cinema-related'},items.map(title=>{
@@ -1393,12 +1433,15 @@
     const tabs=el('nav',{class:'ty-cinema-tabs','aria-label':'Title detail sections'},
       [['about','About'],['watch','Where to watch'],['extra','Extra media']].map(([id,name])=>
         el('button',{type:'button','aria-pressed':String(tab===id),'data-focus-key':'cinema-tab:'+id,onclick:()=>cinemaTab(id)},name)));
-    const contents=[detailHero(t,item),
+    const folderNames=item?sortedFolders().filter(f=>item.folderIds.includes(f.id)).map(f=>f.name):[];
+    const folderRow=item?el('div',{class:'ty-detail-folder'},el('div',{},el('strong',{},'Folders'),folderNames.length?el('p',{class:'fine'},folderNames.join(' · ')):null),
+      el('button',{type:'button',class:'button primary','data-focus-key':'detail-folders',onclick:()=>assignFolders(key)},folderNames.length?'Edit folders':'Add to folder')):null;
+    const contents=[detailHero(t,item),folderRow,
       tab==='about'?el('div',{class:'ty-cinema-about'},busy?loading('Loading title details…'):error?notice('Additional details unavailable: '+error,'',btn('Retry details','retry-detail',{compact:true})):!t.overview?btn('Refresh details','retry-detail',{compact:true}):null,detailAbout(t,item,detail)):
       tab==='watch'?detailWatch(t,detail.rich):detailExtra(detail.rich)];
     if(item) {
       const actions=titleActions(item,{details:false});
-      const controls=[folderLabels(item),actions];
+      const controls=[actions];
       // Retain the existing ability to mark a title watched without assigning a rating.
       if(item.status!=='watched'){
         const forward=el('div',{class:'ty-detail-extra'},el('button',{type:'button',class:'button quiet',onclick:()=>{
@@ -2551,7 +2594,7 @@
     const connectionPanel=settingsGroup('About',
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
       setting('Metadata','Film Ledger uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data is supplied via TMDB / JustWatch.'),
-      setting('Version','Basher 1.5 · Account & Persona'));
+      setting('Version','Basher 1.5.2 · Details & Discovery'));
     if(isLean()){
       for(const row of appearancePanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="size"],[data-action="interface"]'))row.remove();
       for(const row of dataPanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="export"],[data-action="export-local"]'))row.remove();
@@ -2713,8 +2756,10 @@
     const svg=document.createElementNS(ns,'svg');
     for(const [k,v] of Object.entries({viewBox:'0 0 32 32',width:26,height:26,fill:'none',stroke:'currentColor','stroke-width':tychePoses[id]?1.56:1.9,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',class:'ty-icon'}))svg.setAttribute(k,v);
     const add=(tag,attrs)=>{const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);svg.append(node);};
-    if(id==='ellipsis'){
-      for(const x of [7,16,25])add('circle',{cx:x,cy:16,r:2,fill:'currentColor',stroke:'none'});
+    if(id==='reel'){
+      add('circle',{cx:16,cy:16,r:13});
+      add('circle',{cx:16,cy:16,r:1.8});
+      for(let i=0;i<5;i++){const angle=i*Math.PI*2/5-Math.PI/2;add('circle',{cx:16+7.4*Math.cos(angle),cy:16+7.4*Math.sin(angle),r:3,fill:'none'});}
     }else if(['bullets','rows','grid'].includes(id)){
       svg.setAttribute('stroke-width','1.5');
       const rect=(x,y,w,h)=>add('rect',{x,y,width:w,height:h,rx:.8});
@@ -2837,6 +2882,69 @@
     for(const key of ['search','recommended','seasonal'])state[key]={status:'idle',items:[]};
     state.searchNeedsRefresh=!!queryConfig('search');
   }
+  // In-app pull-to-refresh. Start only at the top of a phone's content,
+  // leave the fixed navigation in place, and refresh the active data source.
+  // Never reload the document, clear storage, or initialize a cloud library.
+  async function refreshCurrentPage(){
+    if(transition||!navigator.onLine){toast('Offline — saved information is unchanged.');return;}
+    const page=state.page,generation=state.generation;
+    if(page==='search'){
+      if(queryConfig('search')){
+        if(state.search.status!=='loading')await getPage('search',state.search.page||1,true);
+      }else if(state.searchTab==='recommended'){
+        if(state.recommended.status!=='loading')await getRecommended(1,true);
+      }else if(state.searchTab==='seasonal'){
+        if(state.seasonal.status!=='loading')await getPage('seasonal',state.seasonal.page||1,true);
+      }else renderAsk();
+    }else{
+      if(state.account&&can('cloudSync')&&!state.syncing&&['library','profile','settings'].includes(page)){
+        await sync({force:true});
+        if(state.generation===generation&&state.cloudStatus==='error')toast(state.cloudError||'Could not sync. Your library is unchanged.');
+      }
+      if(state.generation===generation&&state.page===page&&!$('modal').open)renderPage();
+    }
+  }
+  function installPullRefresh(){
+    const main=$('main'),indicator=$('basher-pull-refresh');
+    if(!main||!indicator)return;
+    const reel=tycheIcon('reel'),label=el('span',{class:'sr-only',role:'status','aria-live':'polite'});
+    indicator.replaceChildren(reel,label);
+    let start=null,distance=0,busy=false;
+    const mobile=()=>window.matchMedia('(pointer:coarse) and (max-width:900px)').matches;
+    const blocked=()=>!mobile()||$('shell').hidden||$('modal').open||transition||busy;
+    const draw=(pixels,mode)=>{
+      distance=pixels;indicator.dataset.phase=mode;
+      indicator.style.setProperty('--pull-height',pixels+'px');
+      indicator.style.setProperty('--pull-turn',Math.round(pixels*3.5)+'deg');
+    };
+    const reset=()=>{start=null;draw(0,'idle');label.textContent='';};
+    main.addEventListener('touchstart',event=>{
+      if(blocked()||event.touches.length!==1||window.scrollY>1||event.target.closest('input,textarea,select,[contenteditable="true"]')){start=null;return;}
+      const finger=event.touches[0];start={x:finger.clientX,y:finger.clientY,id:finger.identifier,page:state.page,media:state.media,generation:state.generation};
+    },{passive:true});
+    main.addEventListener('touchmove',event=>{
+      if(!start)return;
+      if(blocked()||event.touches.length!==1||state.page!==start.page||state.media!==start.media||state.generation!==start.generation||window.scrollY>1){reset();return;}
+      const finger=event.touches[0],dy=finger.clientY-start.y,dx=finger.clientX-start.x;
+      if(finger.identifier!==start.id||(!distance&&(dy<0||Math.abs(dx)>Math.max(8,dy)))){reset();return;}
+      if(!distance&&dy<8)return;
+      if(!event.cancelable){reset();return;}
+      event.preventDefault();
+      const pixels=Math.min(80,Math.max(0,dy*.55));
+      draw(pixels,pixels>=56?'ready':'pulling');
+    },{passive:false});
+    main.addEventListener('touchcancel',()=>{if(!busy)reset()},{passive:true});
+    main.addEventListener('touchend',()=>{
+      if(!start)return;
+      const ready=distance>=56&&!blocked()&&state.page===start.page&&state.media===start.media&&state.generation===start.generation;
+      start=null;
+      if(!ready){reset();return;}
+      busy=true;draw(52,'refreshing');label.textContent='Refreshing';
+      // Let the reel be visible briefly even when local data refreshes instantly.
+      void Promise.all([perform(refreshCurrentPage),new Promise(resolve=>setTimeout(resolve,400))]).finally(()=>{busy=false;reset();});
+    },{passive:true});
+  }
   try{brandTyche();tycheMotion()}catch(err){console.warn('Tyche decorations unavailable',err)}
+  try{installPullRefresh()}catch(err){console.warn('Pull refresh unavailable',err)}
   void perform(bootstrap);
 })();

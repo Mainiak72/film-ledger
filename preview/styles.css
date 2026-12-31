@@ -1540,69 +1540,31 @@ html body #modal.ty-cinema-modal .ty-cinema-note-footer{gap:4px 8px}
   html body #modal.ty-cinema-modal .ty-cinema-rating{font-size:1.4rem}
 }
 
-/* Details is always a visible primary action. Secondary actions move into an
-   accessible, centered native dialog only in Compact layout; Full is unchanged. */
-html body #main .basher-more-button,
-html body #main .basher-discovery-actions,
-html body #main .basher-rank-compact-help{display:none!important}
+/* Compact cards keep Details in plain text; all library management is
+   available inside Details. Rankings use the existing ranking editor. */
 html.basher-compact body #main .basher-desktop-action,
-html.basher-compact body #main .rank-actions,
-html.basher-compact body #main .basher-rank-full-help{display:none!important}
-html.basher-compact body #main .basher-rank-compact-help{display:block!important}
-html.basher-compact body #main .basher-card-actions,
-html.basher-compact body #main .basher-discovery-actions{
-  display:grid!important;grid-template-columns:minmax(0,1fr) 44px;
-  gap:6px!important;width:100%;max-width:235px;margin:0 auto!important;
-  padding:0!important;align-items:stretch;
+html.basher-compact body #main .rank-actions{display:none!important}
+html.basher-compact body #main .basher-card-actions{
+  display:flex!important;justify-content:center!important;gap:0!important;width:100%;margin:0!important;padding:0!important;
 }
-html.basher-compact body #main .basher-primary-detail,
-html.basher-compact body #main button.basher-more-button{
+html.basher-compact body #main .basher-primary-detail{
   display:inline-flex!important;align-items:center;justify-content:center!important;
-  min-height:44px!important;border:1px solid var(--ty-rule)!important;
-  border-radius:7px!important;background:var(--surface)!important;
-  padding:3px 6px!important;color:var(--ty-ink)!important;
-  width:100%!important;min-width:0!important;margin:0!important;
+  min-height:44px!important;color:var(--ty-ink)!important;
+  padding:4px 6px!important;min-width:44px!important;margin:0!important;
 }
-html.basher-compact body #main button.basher-more-button .ty-icon{width:22px;height:22px}
 html.basher-compact body #main .basher-saved-actions{
-  flex-direction:column;gap:2px!important;align-items:center;
-  justify-content:flex-end!important;flex-wrap:nowrap!important;
+  flex-flow:row wrap;gap:0 4px!important;align-items:center;justify-content:center!important;
 }
 html.basher-compact body #main .basher-saved-actions .basher-saved-status{
-  white-space:normal;min-height:22px;line-height:1.25;text-align:center;
-  padding:0 2px;
+  flex:1 0 100%;white-space:normal;min-height:22px;line-height:1.25;text-align:center;justify-content:center;
+  padding:0;
 }
 html.basher-compact body #main .poster-card .title-button{
   display:flex;width:100%!important;justify-content:center!important;text-align:center!important;
 }
-html.basher-compact body #main .list-card .basher-card-actions,
-html.basher-compact body #main .list-card .basher-discovery-actions{margin-inline:0!important}
-html.basher-compact body #main .list-card .basher-saved-actions{align-items:flex-start}
-html body #modal.basher-action-modal #modal-body{
-  flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
-  padding:4px 14px 8px!important;display:block!important;
-}
-.basher-action-menu{display:grid;gap:0;min-width:0}
-html body #modal.basher-action-modal button.basher-menu-item{
-  color:var(--text)!important;text-align:start!important;justify-content:flex-start;
-  display:flex;align-items:center;width:100%;min-height:48px!important;
-  border:0!important;border-bottom:1px solid var(--ty-rule)!important;
-  background:transparent!important;border-radius:0!important;
-  padding:10px 5px!important;font-size:var(--ty-control-size,.89rem)!important;
-  white-space:normal!important;overflow-wrap:anywhere;line-height:1.3!important;
-}
-html body #modal.basher-action-modal button.basher-menu-item:last-child{border-bottom:0!important}
-html body #modal.basher-action-modal button.basher-menu-item.danger{color:var(--ty-red,var(--danger))!important}
-html body #modal.basher-action-modal button.basher-menu-item:focus-visible{outline-offset:-2px}
-html.basher-compact body #main button.basher-active-chip{
-  position:relative;isolation:isolate;min-height:44px!important;
-  border:0!important;background:transparent!important;border-radius:7px!important;
-  padding:6px 10px!important;
-}
-html.basher-compact body #main button.basher-active-chip::before{
-  content:'';position:absolute;z-index:-1;inset:6px 0;
-  border-radius:7px;border:1px solid var(--ty-rule);background:var(--accent-tint);
-}
+html.basher-compact body #main .list-card .basher-card-actions{margin-inline:0!important}
+html.basher-compact body #main .list-card .basher-saved-actions{justify-content:flex-start!important}
+html.basher-compact body #main .list-card .basher-saved-status{text-align:left}
 
 /* Basher account lifecycle: keep primary forms and navigation legible on all widths. */
 .basher-auth-form{gap:2px}
@@ -1731,4 +1693,134 @@ html body #main .basher-medal-card .ty-rank-line .rank-actions{display:none!impo
   html.basher-compact body #settings-content .setting>.segmented{justify-content:stretch!important;gap:0!important}
   html.basher-compact body #settings-content .setting>.segmented>button{flex:1 1 0;min-width:0;min-height:44px;white-space:normal!important}
   html.basher-compact body #settings-content .setting>.ty-poses{justify-content:space-between!important}
+}
+
+/* Basher 1.5.1 — account instructions stay until deliberately dismissed. */
+#notification-stack{position:fixed;z-index:50;bottom:calc(82px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(calc(100% - 24px),460px);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+#notification-stack .toast{position:static;inset:auto;transform:none;max-width:100%;pointer-events:auto}
+.basher-account-notice,.basher-auth-status-sticky{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;border:1px solid var(--accent);background:var(--bg);color:var(--text);padding:10px 8px 10px 14px;border-radius:10px;line-height:1.45;box-shadow:0 5px 24px #0005;text-align:left}
+.basher-account-notice{width:100%;pointer-events:auto;font-size:.9rem}
+.basher-account-notice[hidden],#notification-stack .toast[hidden]{display:none!important}
+.basher-account-notice>span,.basher-auth-status-sticky>span{min-width:0;flex:1;overflow-wrap:anywhere;align-self:center}
+html body .basher-notice-dismiss{flex:0 0 44px;min-width:44px;min-height:44px;font:1.5rem/1 system-ui,sans-serif!important;color:var(--accent);background:transparent;border:0;border-radius:6px;cursor:pointer;padding:0}
+body:has(#modal[open]) #notification-stack{visibility:hidden}
+
+
+/* Basher 1.5.2 — flat controls, no button bubbles, on phone and desktop.
+   Preserve image rounding (posters and avatars), the color samples, focus
+   rings, and the decorative Roman ranking medals. */
+html body button:not(.swatch):not(.poster-button),
+html body #main button.basher-primary-detail,
+html.basher-compact body #main button.basher-active-chip,
+html body #modal.basher-filter-sheet .basher-sheet-genres>button.basher-sheet-chip,
+html body #modal.basher-filter-sheet .basher-sheet-actions>button.primary:not(.swatch),
+html body #modal button.basher-notice-dismiss{
+  border:0!important;border-radius:0!important;background-color:transparent!important;box-shadow:none!important;
+}
+html body #modal.basher-filter-sheet .basher-sheet-genres>button.basher-sheet-chip,
+html body #modal.basher-filter-sheet .basher-sheet-actions>button.primary:not(.swatch){
+  background:transparent!important;color:var(--muted)!important;
+  background-image:linear-gradient(currentColor,currentColor)!important;background-repeat:no-repeat!important;
+  background-position:50% calc(100% - 3px)!important;background-size:0 1px!important;
+}
+html body #modal.basher-filter-sheet .basher-sheet-genres>button.basher-sheet-chip[aria-pressed=true],
+html body #modal.basher-filter-sheet .basher-sheet-actions>button.primary:not(.swatch){
+  background-color:transparent!important;color:var(--ty-ink)!important;
+  background-size:calc(100% - 8px) 1.5px!important;font-weight:650!important;
+}
+html.basher-compact body #main button.basher-active-chip::before{content:none!important}
+html.basher-compact body #main button.basher-active-chip{
+  color:var(--ty-ink)!important;padding:5px 8px!important;
+  background-size:calc(100% - 12px) 1px!important;
+}
+html body #settings-content button.swatch{border-radius:0!important}
+html body #main .basher-saved-actions>button.basher-primary-detail,
+html body #main .basher-saved-actions>button.basher-remove{
+  min-height:44px!important;min-width:44px!important;width:auto!important;flex:0 1 auto;
+  padding-inline:6px!important;white-space:normal!important;overflow-wrap:anywhere;
+}
+html body #modal .ty-detail-folder{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px;
+  border-block:1px solid var(--ty-rule);padding:2px 0;
+}
+.ty-detail-folder>div{min-width:0;overflow-wrap:anywhere}
+.ty-detail-folder strong{color:var(--ty-ink);font-size:.9rem}
+.ty-detail-folder .fine{margin:3px 0;font-size:.78rem}
+html body #modal .ty-detail-folder>.button{min-height:44px;white-space:normal;max-width:155px}
+html body #modal.ty-cinema-modal .ty-watch-panel{gap:10px}
+html body #modal.ty-cinema-modal .ty-watch-panel .ty-cinema-section{gap:2px}
+.ty-watch-panel .ty-cinema-section>h3{font-size:.92rem}
+.ty-watch-panel .ty-provider-list{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;
+}
+.ty-watch-panel a.ty-provider{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:5px;
+  min-width:0;min-height:44px;align-items:center;padding:4px 0;
+  border:0;border-bottom:1px solid var(--ty-rule);border-radius:0;text-decoration:none;
+  color:var(--text);font-size:.79rem;line-height:1.28;
+}
+.ty-watch-panel a.ty-provider:not(:has(img)){grid-template-columns:minmax(0,1fr) auto}
+.ty-watch-panel .ty-provider img{width:25px;height:25px;border-radius:4px;object-fit:contain}
+.ty-watch-panel .ty-provider span{overflow-wrap:anywhere}
+.ty-provider-arrow{color:var(--ty-ink);font:400 12px system-ui,sans-serif}
+.ty-watch-panel .ty-provider:hover{color:var(--ty-ink)}
+.ty-watch-links{display:grid;gap:0;border-top:1px solid var(--ty-rule);padding-top:2px}
+.ty-watch-links .ty-cinema-link{font-size:.85rem;padding:8px 0;min-height:44px}
+.ty-watch-panel .fine{font-size:.78rem;line-height:1.4}
+@media(max-width:360px){
+  .ty-watch-panel .ty-provider-list{grid-template-columns:1fr}
+}
+html[data-size=large] .ty-watch-panel .ty-provider-list{grid-template-columns:1fr}
+
+/* A slightly lower, slimmer phone navigation bar. The hardware safe-area
+   inset stays intact, and each destination retains a 50px tap target. */
+@media(max-width:700px){
+  html body #shell .bottom-nav{
+    padding-top:2px!important;
+    padding-bottom:calc(2px + env(safe-area-inset-bottom,0px))!important;
+  }
+  html body #shell .bottom-nav .ty-nav-items button{
+    min-height:50px!important;gap:2px!important;padding-block:2px!important;
+  }
+  html body #shell #main{padding-bottom:calc(82px + env(safe-area-inset-bottom,0px))!important}
+  #notification-stack{bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+}
+
+
+/* Film clapper accents: a fine rule with just a short striped detail. */
+html body #shell .ty-header{
+  position:sticky!important;top:0!important;z-index:20;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 85%,var(--line))!important;
+}
+html body #shell .bottom-nav{
+  border-top:1px solid color-mix(in srgb,var(--accent) 60%,var(--line))!important;
+}
+html body #shell .ty-header::after,html body #shell .bottom-nav::before{
+  content:'';position:absolute;left:50%;transform:translateX(-50%);
+  width:42px;height:3px;pointer-events:none;
+  background:repeating-linear-gradient(135deg,var(--accent) 0 3px,transparent 3px 6px);
+}
+html body #shell .ty-header::after{bottom:-1px}
+html body #shell .bottom-nav::before{top:-1px;opacity:.72}
+
+/* Only the content underneath the header moves on the pull gesture.
+   No document reload or second native pull-to-refresh. */
+#basher-pull-refresh{display:none;height:0;overflow:hidden;pointer-events:none}
+@media(pointer:coarse) and (max-width:900px){
+  html,body{overscroll-behavior-y:none}
+  #basher-pull-refresh{
+    display:flex;justify-content:center;align-items:center;height:var(--pull-height,0px);
+    color:var(--accent);overflow-anchor:none;transition:height .2s ease;
+  }
+  #basher-pull-refresh[data-phase=pulling],#basher-pull-refresh[data-phase=ready]{transition:none}
+  #basher-pull-refresh .ty-icon{
+    width:27px;height:27px;transform:rotate(var(--pull-turn,0deg));opacity:.85;
+  }
+  #basher-pull-refresh[data-phase=ready] .ty-icon{opacity:1}
+  #basher-pull-refresh[data-phase=refreshing] .ty-icon{animation:basher-reel-rotate .85s linear infinite;opacity:1}
+  @keyframes basher-reel-rotate{to{transform:rotate(360deg)}}
+  @media(prefers-reduced-motion:reduce){
+    #basher-pull-refresh{transition:none}
+    #basher-pull-refresh .ty-icon{transform:none!important;animation:none!important}
+  }
 }
