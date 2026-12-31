@@ -1787,21 +1787,47 @@ html[data-size=large] .ty-watch-panel .ty-provider-list{grid-template-columns:1f
 }
 
 
-/* Film clapper accents: a fine rule with just a short striped detail. */
+/* Basher 1.5.3 — continuous clapperboard trim, with the same header and
+   navigation dimensions. The 4px accent sits within the existing bars. */
 html body #shell .ty-header{
   position:sticky!important;top:0!important;z-index:20;
-  border-bottom:1px solid color-mix(in srgb,var(--accent) 85%,var(--line))!important;
+  border-bottom:1px solid transparent!important;
 }
 html body #shell .bottom-nav{
-  border-top:1px solid color-mix(in srgb,var(--accent) 60%,var(--line))!important;
+  border-top:1px solid transparent!important;
 }
 html body #shell .ty-header::after,html body #shell .bottom-nav::before{
-  content:'';position:absolute;left:50%;transform:translateX(-50%);
-  width:42px;height:3px;pointer-events:none;
-  background:repeating-linear-gradient(135deg,var(--accent) 0 3px,transparent 3px 6px);
+  content:'';position:absolute;inset-inline:0;
+  width:100%;height:4px;pointer-events:none;
+  background:repeating-linear-gradient(135deg,
+    var(--ty-ink,var(--accent)) 0 6px,
+    color-mix(in srgb,var(--ty-ink,var(--accent)) 12%,var(--bg)) 6px 12px);
 }
 html body #shell .ty-header::after{bottom:-1px}
-html body #shell .bottom-nav::before{top:-1px;opacity:.72}
+html body #shell .bottom-nav::before{top:-1px;opacity:.83}
+/* Selection is expressed by color and a slightly larger label. No competing
+   underline, no button-size changes, and keyboard focus remains visible. */
+html body #shell .ty-header #media-switch>button{
+  background-image:none!important;background-size:0 0!important;
+  color:var(--muted)!important;
+}
+html body #shell .ty-header #media-switch>button[aria-pressed=true]{
+  color:var(--ty-ink,var(--accent))!important;
+}
+html body #shell .ty-header #media-switch>button>.basher-media-label{
+  display:inline-block;transform:scale(1);transform-origin:center;
+  transition:transform var(--ty-speed) ease;
+}
+html body #shell .ty-header #media-switch>button[aria-pressed=true]>.basher-media-label{
+  transform:scale(1.10);
+}
+@media(prefers-reduced-motion:reduce){
+  html body #shell .ty-header #media-switch>button>.basher-media-label{transition:none}
+}
+/* The main landmark is programmatically focused on navigation and can keep
+   Safari's default blue outline while the pull indicator displaces it.
+   Suppress only the landmark outline, not focus on interactive descendants. */
+html body #shell #main:focus{outline:none!important}
 
 /* Only the content underneath the header moves on the pull gesture.
    No document reload or second native pull-to-refresh. */
