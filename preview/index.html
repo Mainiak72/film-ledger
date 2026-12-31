@@ -11,10 +11,10 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=156-folders">
-  <link rel="stylesheet" href="tyche-wordmark.css?v=156-folders">
-  <script defer src="cloud.js?v=156-folders"></script>
-  <script defer src="app.js?v=156-folders"></script>
+  <link rel="stylesheet" href="styles.css?v=157-tyche">
+  <link rel="stylesheet" href="tyche-wordmark.css?v=157-tyche">
+  <script defer src="cloud.js?v=157-tyche"></script>
+  <script defer src="app.js?v=157-tyche"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -39,13 +39,15 @@
       <div class="header-inner">
         <a class="brand" href="#library" data-nav="library"><img src="icons/icon-192.png" alt="" width="36" height="36"><span>Film Ledger</span></a>
         <div class="header-right"><span id="sync-status" class="connection" role="status"></span><button id="account-button" class="account-button" data-nav="profile" aria-label="Open account and profile">Explore</button></div>
-        <div id="media-switch" class="media-switch"
+        <div class="basher-media-row">
+          <div id="media-switch" class="media-switch"
            role="group" aria-label="Media type">
         <button type="button" data-action="switch-media"
           data-value="movie" aria-pressed="true"><span class="basher-media-label">Movies</span></button>
         <button type="button" data-action="switch-media"
           data-value="tv" aria-pressed="false"><span class="basher-media-label">TV Shows</span></button>
-      </div>
+          </div>
+        </div>
       </div>
     </header>
     <div id="basher-pull-refresh" data-phase="idle"></div>

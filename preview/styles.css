@@ -457,7 +457,7 @@ html body .ty-head-grid>.ty-head-acct{grid-row:1!important;grid-column:4!importa
 html body .ty-head-grid:not(:has(>.ty-head-status)){grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important}
 html body .ty-head-grid:not(:has(>.ty-head-status))>.ty-head-acct{grid-column:3!important}
 html body .ty-head-grid>.ty-head-status{grid-row:1!important;grid-column:3!important;justify-self:end}
-html body .ty-head-grid>#media-switch{grid-row:2!important;grid-column:1/-1!important;justify-self:center}
+html body .ty-head-grid>.basher-media-row{grid-row:2!important;grid-column:1/-1!important;justify-self:center}
 @media(max-width:750px){
  html body .ty-header .ty-head-grid,html body .ty-header .ty-head-grid:not(:has(>.ty-head-status)){grid-template-columns:auto minmax(0,1fr)!important;column-gap:8px!important;padding-inline:12px}
  html body .ty-head-grid>.ty-head-brand{grid-column:1!important;justify-self:start!important}
@@ -1129,7 +1129,6 @@ html body #shell .ty-header {
   background:var(--bg)!important;
   -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
 }
-html body #shell .ty-header #media-switch[hidden]{display:none!important}
 html body #shell #main{
   padding-left:max(var(--ty-pad),env(safe-area-inset-left,0px))!important;
   padding-right:max(var(--ty-pad),env(safe-area-inset-right,0px))!important;
@@ -1282,7 +1281,7 @@ html body .basher-sheet-actions>.primary{background:var(--accent)!important;colo
   html body #shell .ty-header .ty-head-grid>.ty-head-acct,
   html body #shell .ty-header .ty-head-grid>.ty-head-status{display:none!important}
   html body #shell .ty-head-grid>.ty-head-brand .ty-brand .tyche-wordmark{font-size:clamp(16px,5vw,24px)!important}
-  html body #shell .ty-head-grid>#media-switch{grid-row:2!important;grid-column:1/-1!important;justify-self:center}
+  html body #shell .ty-head-grid>.basher-media-row{grid-row:2!important;grid-column:1/-1!important;justify-self:center}
   html body #shell .bottom-nav .ty-nav-items button{min-height:54px!important}
   html body #main .view-symbols button{min-width:44px!important;min-height:44px!important}
   html body #shell #main{padding-top:10px!important}
@@ -1930,4 +1929,32 @@ html body #modal .basher-folder-footer>.button{
   html body #modal .folder-list .stat-row{gap:6px;padding-block:6px}
   html body #modal .folder-controls{gap:0 4px;justify-content:flex-end}
   html body #modal .folder-controls>.button{padding-inline:3px!important;min-height:44px}
+}
+
+/* Basher 1.5.7 — the wordmark stays still while the media row folds away.
+   The divider is attached to the header, so it travels with the layout. */
+html body #shell .ty-header .basher-media-row{
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+  grid-row:2!important;grid-column:1/-1!important;
+  justify-self:stretch!important;min-width:0;min-height:0;opacity:1;
+  visibility:visible;
+}
+html body #shell .ty-header .basher-media-row>#media-switch{
+  grid-row:1!important;grid-column:1!important;
+  min-height:0!important;align-self:stretch;margin-block:0!important;
+  overflow:hidden;
+}
+html body #shell .ty-header #media-switch>button:focus-visible{outline-offset:-3px}
+html:is([data-screen=community],[data-screen=settings]) body #shell .ty-header .basher-media-row{
+  grid-template-rows:minmax(0,0fr);opacity:0;visibility:hidden;pointer-events:none;
+}
+@media(prefers-reduced-motion:no-preference){
+  html.basher-header-motion body #shell .ty-header .basher-media-row{
+    transition:grid-template-rows 220ms cubic-bezier(.22,.75,.25,1),
+      opacity 150ms ease,visibility 0s;
+  }
+  html.basher-header-motion:is([data-screen=community],[data-screen=settings]) body #shell .ty-header .basher-media-row{
+    transition:grid-template-rows 220ms cubic-bezier(.22,.75,.25,1),
+      opacity 140ms ease,visibility 0s 220ms;
+  }
 }

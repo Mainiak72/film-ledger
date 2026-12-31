@@ -258,6 +258,7 @@
     const changed=state.page!==page;
     if(changed)pageScroll.set(state.media+':'+state.page,window.scrollY||0);
     state.page=page;
+    if(changed&&focus)document.documentElement.classList.add('basher-header-motion');
     if(location.hash!=='#'+page) history.replaceState(null,'','#'+page);
     renderPage();
     if(focus)$('main').focus({preventScroll:true});
@@ -269,7 +270,13 @@
   }
   function renderPage() {
     document.documentElement.dataset.screen=state.page;
-    $('media-switch').hidden=state.page==='settings'||state.page==='community';
+    const mediaSwitch=$('media-switch'), mediaVisible=state.page!=='settings'&&state.page!=='community';
+    // Keep the controls mounted so the header can collapse and expand smoothly.
+    // Hidden controls are immediately unavailable to both touch and keyboard.
+    if(!mediaVisible&&mediaSwitch.contains(document.activeElement))$('main').focus({preventScroll:true});
+    mediaSwitch.inert=!mediaVisible;
+    mediaSwitch.setAttribute('aria-hidden',String(!mediaVisible));
+    for(const button of mediaSwitch.querySelectorAll('button'))button.tabIndex=mediaVisible?0:-1;
     for(const page of ['library','search','profile','community','settings']) $(page).hidden=state.page!==page;
     document.querySelectorAll('.bottom-nav [data-nav]').forEach(b=>b.getAttribute('data-nav')===state.page?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
     if(state.page==='library')renderLibrary();
@@ -2628,7 +2635,7 @@
     const connectionPanel=settingsGroup('About',
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
       setting('Metadata','Film Ledger uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data is supplied via TMDB / JustWatch.'),
-      setting('Version','Basher 1.5.6 · Compact dialogs'));
+      setting('Version','Basher 1.5.7 · Tyche & motion'));
     if(isLean()){
       for(const row of appearancePanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="size"],[data-action="interface"]'))row.remove();
       for(const row of dataPanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="export"],[data-action="export-local"]'))row.remove();
@@ -2827,7 +2834,7 @@
       const wrap=el('span',{class:'ty-brand'},tycheIcon('clapper'),el('span',{class:'tyche-wordmark'},'Film Ledger'));
       if(mark)mark.replaceWith(wrap);else target.replaceChildren(wrap);
       if(header&&header.contains(wrap)){
-        const row=$('media-switch').parentElement;
+        const row=$('media-switch').closest('.header-inner')||$('media-switch').parentElement;
         const slot=n=>[...row.children].find(child=>child.contains(n));
         const name=slot(wrap),acct=slot($('account-button')),status=slot($('sync-status'));
         if(name&&acct&&name!==acct){
