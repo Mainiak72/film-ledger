@@ -4281,7 +4281,7 @@
     for(const key of ['search','recommended','seasonal'])state[key]={status:'idle',items:[]};
     state.searchNeedsRefresh=!!queryConfig('search');
   }
-  // In-app pull-to-refresh. Start only at the top of a phone's content,
+  // In-app pull-to-refresh. Start only at the top of the page content,
   // leave the fixed navigation in place, and refresh the active data source.
   // Never reload the document, clear storage, or initialize a cloud library.
   async function refreshCurrentPage(){
@@ -4311,38 +4311,59 @@
     const reel=tycheIcon('reel'),label=el('span',{class:'sr-only',role:'status','aria-live':'polite'});
     indicator.replaceChildren(reel,label);
     let start=null,distance=0,busy=false;
-    const mobile=()=>touchScreen.matches;
-    const blocked=()=>!mobile()||$('shell').hidden||$('modal').open||transition||busy;
+    // A touch event is authoritative, including on tablets with a trackpad.
+    // Only use capability hints to set up overscroll before the first touch.
+    const root=document.documentElement;
+    if(navigator.maxTouchPoints>0||touchScreen.matches)root.classList.add('basher-touch-refresh');
+    const blocked=()=>$('shell').hidden||$('modal').open||transition||busy;
     const draw=(pixels,mode)=>{
       distance=pixels;indicator.dataset.phase=mode;
       indicator.style.setProperty('--pull-height',pixels+'px');
-      indicator.style.setProperty('--pull-turn',Math.round(pixels*3.5)+'deg');
+      if(mode!=='refreshing')indicator.style.setProperty('--pull-turn',Math.round(pixels*3.5)+'deg');
     };
     let frame=0;
     function disarm(){
       start=null;
-      main.removeEventListener('touchmove',drag);
       if(frame){cancelAnimationFrame(frame);frame=0;}
     }
     const reset=()=>{
       disarm();
-      if(distance||label.textContent){draw(0,'idle');label.textContent='';}
+      if(distance||indicator.dataset.phase!=='idle'){draw(0,'idle');label.textContent='';}
     };
+    // Register before the first move so WebKit can hand off a downward pull.
+    // Keep the browser's normal scroll path free of blocking listeners below the top.
+    let listening=false;
+    function watchTop(){
+      const nearTop=window.scrollY<=48;
+      if(listening===nearTop)return;
+      listening=nearTop;
+      if(nearTop)main.addEventListener('touchmove',drag,{passive:false});
+      else{
+        main.removeEventListener('touchmove',drag);
+        if(start)reset();
+      }
+    }
+    watchTop();
+    window.addEventListener('scroll',watchTop,{passive:true});
     main.addEventListener('touchstart',event=>{
       if(start)reset();
-      if(blocked()||event.touches.length!==1||window.scrollY>1||event.target.closest('input,textarea,select,[contenteditable="true"],.iq-options,[role="listbox"]'))return;
+      if(blocked()||event.touches.length!==1||window.scrollY>1||window.visualViewport?.scale>1.01||event.target.closest('input,textarea,select,[contenteditable="true"],.iq-options,[role="listbox"]'))return;
+      if(!root.classList.contains('basher-touch-refresh'))root.classList.add('basher-touch-refresh');
+      if(!listening)watchTop();
       const finger=event.touches[0];start={x:finger.clientX,y:finger.clientY,id:finger.identifier,page:state.page,media:state.media,generation:state.generation};
-      // Only top-edge gestures can trigger pull to refresh.
-      main.addEventListener('touchmove',drag,{passive:false});
     },{passive:true});
     function drag(event){
       if(!start)return;
       if(blocked()||event.touches.length!==1||state.page!==start.page||state.media!==start.media||state.generation!==start.generation||window.scrollY>1){reset();return;}
       const finger=event.touches[0],dy=finger.clientY-start.y,dx=finger.clientX-start.x;
-      if(finger.identifier!==start.id||(!distance&&(dy<0||Math.abs(dx)>Math.max(8,dy)))){reset();return;}
-      if(!distance&&dy<8)return;
-      if(!event.cancelable){reset();return;}
-      event.preventDefault();
+      if(finger.identifier!==start.id){reset();return;}
+      if(!distance){
+        if(Math.max(Math.abs(dx),Math.abs(dy))<5)return;
+        if(dy<=Math.abs(dx)){reset();return;}
+      }
+      // iPadOS may keep sending touches after native scrolling has claimed
+      // the gesture. Still track a downward pull while the page is at the top.
+      if(event.cancelable)event.preventDefault();
       distance=Math.min(80,Math.max(0,dy*.55));
       if(!frame)frame=requestAnimationFrame(()=>{
         frame=0;draw(distance,distance>=56?'ready':'pulling');
@@ -4351,7 +4372,7 @@
     main.addEventListener('touchcancel',()=>{if(!busy)reset()},{passive:true});
     main.addEventListener('touchend',()=>{
       if(!start)return;
-      const ready=distance>=56&&!blocked()&&state.page===start.page&&state.media===start.media&&state.generation===start.generation;
+      const ready=distance>=56&&window.scrollY<=1&&!blocked()&&state.page===start.page&&state.media===start.media&&state.generation===start.generation;
       disarm();
       if(!ready){reset();return;}
       busy=true;draw(52,'refreshing');label.textContent='Refreshing';

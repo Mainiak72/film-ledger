@@ -1870,25 +1870,24 @@ html body #shell #main:focus{outline:none!important}
 
 /* Only the content underneath the header moves on the pull gesture.
    No document reload or second native pull-to-refresh. */
-#basher-pull-refresh{display:none;height:0;overflow:hidden;pointer-events:none}
-@media(any-pointer:coarse){
-  /* The pull handler cancels downward swipes. Keep the root scrollable for trackpads. */
-  body{overscroll-behavior-y:none}
-  #basher-pull-refresh{
-    display:flex;justify-content:center;align-items:center;height:var(--pull-height,0px);
-    color:var(--accent);overflow-anchor:none;transition:height .2s ease;
-  }
-  #basher-pull-refresh[data-phase=pulling],#basher-pull-refresh[data-phase=ready]{transition:none}
-  #basher-pull-refresh .ty-icon{
-    width:27px;height:27px;transform:rotate(var(--pull-turn,0deg));opacity:.85;
-  }
-  #basher-pull-refresh[data-phase=ready] .ty-icon{opacity:1}
-  #basher-pull-refresh[data-phase=refreshing] .ty-icon{animation:basher-reel-rotate .85s linear infinite;opacity:1}
-  @keyframes basher-reel-rotate{to{transform:rotate(360deg)}}
-  @media(prefers-reduced-motion:reduce){
-    #basher-pull-refresh{transition:none}
-    #basher-pull-refresh .ty-icon{transform:none!important;animation:none!important}
-  }
+html.basher-touch-refresh,html.basher-touch-refresh body{overscroll-behavior-y:none}
+#basher-pull-refresh{
+  display:flex;justify-content:center;align-items:center;height:var(--pull-height,0px);
+  overflow:hidden;pointer-events:none;color:var(--accent);overflow-anchor:none;transition:height .2s ease;
+}
+#basher-pull-refresh[data-phase=pulling],#basher-pull-refresh[data-phase=ready]{transition:none}
+#basher-pull-refresh .ty-icon{
+  width:27px;height:27px;transform:rotate(var(--pull-turn,0deg));opacity:.85;
+}
+#basher-pull-refresh[data-phase=ready] .ty-icon{opacity:1}
+#basher-pull-refresh[data-phase=refreshing] .ty-icon{animation:basher-reel-rotate .85s linear infinite;opacity:1}
+@keyframes basher-reel-rotate{
+  from{transform:rotate(var(--pull-turn,0deg))}
+  to{transform:rotate(calc(var(--pull-turn,0deg) + 360deg))}
+}
+@media(prefers-reduced-motion:reduce){
+  #basher-pull-refresh{transition:none}
+  #basher-pull-refresh .ty-icon{transform:none!important;animation:none!important}
 }
 
 
