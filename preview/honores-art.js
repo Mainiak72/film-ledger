@@ -3,10 +3,83 @@
   'use strict';
   const hourglass = `<path d="M31 21H65M31 63H65M35 21C35 36 44 36 46 42C44 48 35 48 35 63M61 21C61 36 52 36 50 42C52 48 61 48 61 63"/>
       <path fill="currentColor" stroke="none" d="M41 29H55Q54 32 48 37Q42 32 41 29M40 58Q41 55 48 51Q55 55 56 58Z"/>`;
-  function medalFrame(level,glyph,isGenre) {
+  // Onyx and marble are drawn as SVG finishes. Keep each genre's silhouette,
+  // including the cutouts that would otherwise disappear in the dark stone.
+  function stoneFinish(svg,marble){
+    const ns=svg.namespaceURI;
+    const defs=document.createElementNS(ns,'defs');
+    const glyph=svg.querySelector('.ho-genre-glyph');
+    const rim=svg.firstElementChild;
+    svg.prepend(defs);
+    svg.classList.add(marble?'ho-marble':'ho-onyx');
+    function gradient(id,stops){
+      const ramp=document.createElementNS(ns,'linearGradient');
+      ramp.id=id;
+      ramp.setAttribute('y2','75%');
+      for(const [offset,hex] of stops){
+        const stop=document.createElementNS(ns,'stop');
+        stop.setAttribute('offset',offset);
+        stop.setAttribute('stop-color','#'+hex);
+        ramp.append(stop);
+      }
+      defs.append(ramp);
+      return 'url(#'+id+')';
+    }
+    const stone=gradient('ho-stone',marble?
+      [[0,'c3bdad'],[.2,'fffef8'],[.36,'eae5dc'],[.39,'bfa778'],[.41,'f4f1e8'],[.62,'fffdf5'],[.77,'ddd5c2'],[1,'faf6e8']]:
+      [[0,'121317'],[.19,'4a515b'],[.26,'b4bdc5'],[.31,'4c535e'],[.51,'13151b'],[.66,'292a31'],[.78,'848d99'],[.84,'4b505c'],[1,'111217']]);
+    if(!marble){
+      rim.setAttribute('fill',gradient('ho-face',[[0,'020204'],[.31,'060608'],[.41,'18191e'],[.47,'090a0e'],[.65,'020204'],[1,'050509']]));
+    }
+    rim.setAttribute('stroke',stone);
+    rim.setAttribute('stroke-width','3');
+    for(const [radius,ink,width] of [[45.9,marble?'#bca570':'#9499a4',.46],[43,marble?'#d8b771':'#96a1b2',.57]]){
+      const edge=rim.cloneNode(false);
+      edge.setAttribute('fill','none');
+      edge.setAttribute('stroke',ink);
+      edge.setAttribute('stroke-width',width);
+      edge.setAttribute('r',radius);
+      rim.after(edge);
+    }
+    const finish=part=>{
+      part.setAttribute('fill',stone);
+      part.setAttribute('stroke',marble?'#bda779':'#b0bac8');
+      part.setAttribute('stroke-width',marble?'.41':'.78');
+    };
+    svg.querySelectorAll('.ho-sprigs [fill="currentColor"]').forEach(finish);
+    const irons=glyph.querySelectorAll('[fill="url(#ho-iron)"]');
+    if(irons.length){
+      glyph.querySelector('defs').remove();
+      for(const pair of irons){
+        pair.setAttribute('fill',stone);
+        pair.querySelectorAll('rect,[paint-order]').forEach(finish);
+      }
+    }else glyph.querySelectorAll('[fill="currentColor"]').forEach(finish);
+  }
+
+  // Single-unlock bonus medals carry a small stone instead of a tier number.
+  const rarities={
+    65:['#ec869a',`<path d="M48 62C41 55 25 47 25 34A12 12 0 0 1 48 29A12 12 0 0 1 71 34C71 47 55 55 48 62Z"/>
+      <path fill="currentColor" stroke="none" d="M48 28l3 10 10 3-10 3-3 10-3-10-10-3 10-3Z"/>`],
+    66:['#85c8cf',`<path d="M30 24H66M30 61H66M35 25C35 38 42 38 45 42C43 46 35 47 35 60M61 25C61 38 54 38 51 42C53 46 61 47 61 60"/>
+      <path fill="currentColor" stroke="none" d="M40 32H56L48 39ZM39 57L48 51L57 57Z"/><path d="M48 43v5M27 38l-3 4 4 3M68 38l4 4-4 3"/>`],
+    67:['#c6c9df',`<circle cx="48" cy="42" r="19"/><path d="M48 28V42L57 48M43 17h10M48 17v6M62 28l4-4M30 24l4 4"/><circle cx="48" cy="42" r="2" fill="currentColor"/>`],
+    68:['#cd82d1',`<path d="M41 60L28 54L32 27L48 18L64 27L68 54L55 60M33 31H63M35 33L40 53L48 59L56 53L61 33M41 39L45 40M55 39L51 40M46 50H50M37 44L32 42M59 44L64 42M39 50L32 48M57 50L64 48"/><path stroke="none" fill="currentColor" d="M48 19L52 26L48 35L44 26Z"/>`],
+    69:['#d84a61',`<path fill="currentColor" stroke="none" fill-rule="evenodd" d="
+      M21 25 Q28 32 36 32 Q44 32 48 38 Q52 32 60 32 Q68 32 75 25
+      C72 36 75 48 65 53 C58 57 53 52 48 61 C43 52 38 57 31 53 C21 48 24 36 21 25Z
+      M29 39 C35 39 41 41 44 47 C36 49 31 46 29 39Z
+      M67 39 C61 39 55 41 52 47 C60 49 65 46 67 39Z"/>
+      <path fill="currentColor" stroke="none" d="M29 24Q39 24 45 32Q41 29 33 29ZM67 24Q57 24 51 32Q55 29 63 29Z"/>
+      <path stroke="none" fill="var(--ho-gold)" d="M48 19l3.6 6-3.6 7-3.6-7Z M48 39l2 4-2 6-2-6Z"/>`]
+  };
+
+  function medalFrame(level,glyph,isGenre,stone) {
     const n = Math.min(3,level);
     const ink = isGenre ? ' class="ho-genre-glyph" stroke="currentColor"' : '';
-    const numeral = level===5?'M43 72l5 10 5-10M41.5 72h3M51.5 72h3':
+    const numeral = level>5?
+      'M'+(level===7?'37':'40')+' 72l4.2 10 4.2-10m-9.6 0h2.5m5.9 0h2.4M'+(level===7?'51':'54')+' 72v10m-1.5 0h3m-3-10h3'+(level===7?'M57 72v10m-1.5 0h3m-3-10h3':''):
+      level===5?'M43 72l5 10 5-10M41.5 72h3M51.5 72h3':
       level===4?'M41 72v10m-1.5 0h3m-3-10h3M45 72l4.8 10 4.8-10M43.5 72h3M53.1 72h3':
       Array.from({ length: n }, (_, i) => {
       const x = 48 + (i - (n - 1) / 2) * 6;
@@ -20,12 +93,12 @@
         ${n === 3 ? 'M16 58Q22 54 21 48Q15 51 16 58M15 56Q15 50 9 46Q8 53 15 56M15 46Q21 43 22 36Q15 38 15 46M16 40Q18 35 14 29Q10 35 16 40' : 'M16 60Q17 54 12 49Q10 55 16 60'}"/>`;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
       <circle cx="48" cy="48" r="44.5" stroke-width="2"/>
-      ${level>3?'<circle class="ho-rim" cx="48" cy="48" r="44.5" stroke-width="1.85" stroke-dasharray="14 266" stroke-dashoffset="-190" opacity=".45" stroke="var(--ho-gleam, #fff)"/>':''}
-      <g${level>3?' color="#e0c181"':''}>
+      ${level>3||isGenre?'<circle class="ho-rim" cx="48" cy="48" r="44.5" stroke-width="1.85" stroke-dasharray="14 266" stroke-dashoffset="-190" opacity=".45" stroke="var(--ho-gleam, #fff)"/>':''}
+      <g${level===6?' color="#bfc7d1"':level>3?' color="#e0c181"':''}>
         ${glyph ? '<g'+ink+'>'+glyph+'</g>' : hourglass}
-        <path d="${numeral}" stroke-width="1.85"/>
+        ${stone?'<path fill="'+stone+'" stroke="none" d="M48 71L52.5 77L48 83L43.5 77Z"/>':'<path d="'+numeral+'" stroke-width="1.85"/>'}
       </g>
-      ${sprig}${sprig ? '<g transform="translate(96 0) scale(-1 1)">' + sprig + '</g>' : ''}
+      <g class="ho-sprigs">${sprig}${sprig ? '<g transform="translate(96 0) scale(-1 1)">' + sprig + '</g>' : ''}</g>
     </svg>`;
   }
 
@@ -357,41 +430,48 @@
     Suspicio: '#958CCB',   // twilight
     Mars: '#DA5650'        // lacquer red
   };
-  const colors = ['#cc946e','#bfc7ce','#d9b976','#df506c','#c875c3'];
+  const colors = ['#cc946e','#bfc7ce','#d9b976','#df506c','#c875c3','#8b95a3','#f6efdc'];
   const templates = new Map();
-  let ironSerial = 0;
+  let paintSerial = 0;
 
   globalThis.LedgerArt = (id,level=1) => {
     const medal = Number(id);
-    const rank = Math.min(medal>=41&&medal<=58?5:3, Math.max(1, Math.trunc(level) || 1));
+    const bonus=rarities[medal];
+    const rank = bonus?3:Math.min(medal>=41&&medal<=58?7:5, Math.max(1, Math.trunc(level) || 1));
     if (medal===59) {
       const image = document.createElement('img');
       image.alt = '';
       image.src = 'honors/genera-caesar.webp';
       return image;
     }
-    if (!Number.isInteger(medal) || medal<1 || (medal>32 && medal<41) || medal>58) throw new RangeError('Unknown tiered medal');
+    if (!Number.isInteger(medal) || medal<1 || (medal>32 && medal<41) || (medal>58&&!bonus)) throw new RangeError('Unknown tiered medal');
     const key = medal+':'+rank;
     if (!templates.has(key)) {
-      const {name,genreId,color} = globalThis.LedgerAwards.definitions[medal-1];
-      const glyph = glyphs[name];
+      const {name,genreId,color} = bonus?{}:globalThis.LedgerAwards.definitions[medal-1];
+      const glyph = bonus?'<g color="'+bonus[0]+'" stroke="currentColor">'+bonus[1]+'</g>':glyphs[name];
       if (!glyph && name!=='Historian') throw new Error('Missing medal artwork');
-      const parsed = new DOMParser().parseFromString(medalFrame(rank,glyph,!!genreId),'image/svg+xml');
+      const parsed = new DOMParser().parseFromString(medalFrame(rank,glyph,!!genreId,bonus?.[0]),'image/svg+xml');
       if (parsed.documentElement.localName!=='svg' || parsed.querySelector('parsererror')) throw new Error('Invalid medal artwork');
       const svg = document.importNode(parsed.documentElement,true);
       if (genreId) {
         svg.classList.add('ho-genre-art');
         svg.style.setProperty('--ho-metal',colors[rank-1]);
-        svg.style.setProperty('--ho-emblem',iconInks[name] || color);
-      } else svg.style.color = colors[rank-1];
+        svg.style.setProperty('--ho-emblem',rank===6?'#bcc6d0':rank===7?'#debd78':iconInks[name] || color);
+        if(rank>5)stoneFinish(svg,rank===7);
+      } else svg.style.color = bonus?'var(--ho-gold)':colors[rank-1];
       templates.set(key,svg);
     }
     const result = templates.get(key).cloneNode(true);
-    if (medal===58) {
-      // A showcase and a detail view can both display the same pair of irons.
-      const ref = 'ho-iron-'+(++ironSerial);
-      result.querySelector('linearGradient').id = ref;
-      for (const gun of result.querySelectorAll('[fill="url(#ho-iron)"]')) gun.setAttribute('fill','url(#'+ref+')');
+    // Inline SVG paint servers share the document's ID space, even across dialogs.
+    if (medal===58||rank>5) {
+      const serial=++paintSerial;
+      for(const ramp of result.querySelectorAll('linearGradient[id]')){
+        const old=ramp.id;
+        ramp.id=old+'-'+serial;
+        for(const attr of ['fill','stroke']){
+          for(const part of result.querySelectorAll('['+attr+'="url(#'+old+')"]'))part.setAttribute(attr,'url(#'+ramp.id+')');
+        }
+      }
     }
     return result;
   };

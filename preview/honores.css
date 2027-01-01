@@ -10,9 +10,14 @@
 .ho-secret.ho-tier-1{--ho-number:'I';filter:grayscale(1) sepia(.85) saturate(1.65) hue-rotate(-24deg) brightness(.79)}
 .ho-secret.ho-tier-2{--ho-number:'II';filter:grayscale(1) sepia(.2) hue-rotate(164deg) brightness(1.12)}
 .ho-secret.ho-tier-3{--ho-number:'III';filter:grayscale(1) sepia(.9) saturate(1.6) brightness(.9)}
-.ho-secret:is(.ho-tier-1,.ho-tier-2,.ho-tier-3){position:relative;container-type:inline-size}
+.ho-secret.ho-tier-4{--ho-number:'IV';filter:url("#arcana-crimson");mix-blend-mode:normal}
+.ho-secret.ho-tier-5{--ho-number:'V';filter:url("#arcana-tyrian");mix-blend-mode:normal}
+.ho-secret:is(.ho-tier-4,.ho-tier-5){clip-path:circle(47%)}
+.ho-art>.ho-glint{position:absolute;inset:0;pointer-events:none}
+.ho-secret + .ho-glint{transform:scale(.95)}
+.ho-secret[class*="ho-tier-"]{position:relative;container-type:inline-size}
 .ho-secret::after{content:var(--ho-number,none);position:absolute;inset:76% 40% 10%;display:grid;place-items:center;background:linear-gradient(90deg,transparent 23%,#0d0e0e 23% 77%,transparent 77%);color:#b8bac0;font:bold 12cqw/1 Georgia,serif}
-.ho-secret,.ho-art>img{mix-blend-mode:lighten}
+.ho-secret{mix-blend-mode:lighten}
 .ho-locked{opacity:.59}
 .ho-locked:has(.ho-secret){opacity:.9}
 :root[data-theme=light] :is(.ho-owner,.ho-secret,.ho-art>img){mix-blend-mode:normal;border-radius:50%}
@@ -38,7 +43,23 @@ html body #profile-account .ho-action.ho-title-button{display:block;position:rel
 
 /* Collection */
 .ho-root{max-width:58rem}
-.ho-tabs{gap:0 clamp(.35rem,2.15vw,1.75rem);margin-inline:auto;flex-wrap:nowrap}
+/* Cinema, Imperial, Series head the phone grid. In the wide layout,
+   put the same three in the center of a single evenly spaced row. */
+.ho-root>.ho-tabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;margin-inline:auto}
+.ho-tabs button.ho-tab{min-width:0}
+.ho-tabs [data-focus-key=ho-group-Imperial]{position:relative}
+html body .ho-root>.ho-tabs button.ho-tab[aria-pressed=true]{background-size:82% 1.5px!important}
+@media(min-width:761px){
+ .ho-tabs [data-focus-key=ho-group-Arcana],.ho-tabs [data-focus-key=ho-group-Discovery]{order:-1}
+ .ho-root>.ho-tabs button.ho-tab{font-size:clamp(13px,1.85vw,.92rem)}
+}
+@media(max-width:760px){
+ .ho-root>.ho-tabs{max-width:31rem;grid-template-columns:repeat(12,minmax(0,1fr))}
+ .ho-root>.ho-tabs button.ho-tab{grid-column:span 3}
+ .ho-root>.ho-tabs button.ho-tab:nth-child(-n+3){grid-column:span 4}
+ html body .ho-root>.ho-tabs button.ho-tab{font-size:clamp(11.5px,3.67vw,.95rem)}
+}
+html body .ho-root>.ho-tabs button.ho-tab[data-focus-key=ho-group-Imperial]{font-size:clamp(14px,4.5vw,1.1rem)}
 html body :is(.ho-dialog,.ho-root) button.ho-action.ho-tab{min-height:44px;padding:6px 2px;font-size:clamp(12.5px,3.4vw,.92rem);white-space:nowrap;color:var(--muted)}
 html body button.ho-action.ho-tab[aria-pressed=true]{color:var(--ho-gold)!important;background-size:100% 1.5px!important}
 .ho-root>.ho-row{margin-bottom:.28rem}
@@ -94,10 +115,31 @@ html body .ho-dialog .ho-history+.ho-history,html body .ho-dialog .ho-choice+.ho
 .ho-dialog:has(>.ho-history),.ho-dialog:has(>.ho-choice){gap:0}
 html body .ho-dialog button.ho-choice[aria-pressed=true]{background-size:0!important}
 .ho-history time{text-align:right;max-width:8rem}
-html body .ho-dialog button.ho-pick{display:flex;justify-content:center;color:var(--ho-gold);font-size:1.09rem}
-.ho-pick>img{width:min(28%,6.6rem);aspect-ratio:2/3;object-fit:cover;flex:none}
-.ho-pick>span{min-width:0}
-.ho-pick .ho-small{margin-top:.34rem}
+/* The poster and title share one details target. Save stays a separate tap. */
+.ho-pick-row{
+  position:relative;display:flex;align-items:center;gap:clamp(.7rem,3.6vw,1.25rem);
+  width:min(100%,32rem);text-align:left;padding:.38rem 0;
+}
+.ho-pick-row+.ho-pick-row::before{
+  content:'';position:absolute;inset:-.38rem 5% auto;height:1px;
+  background:linear-gradient(90deg,transparent,var(--ho-rule) 25% 75%,transparent);
+}
+.ho-pick-row>img{display:block;width:min(28%,6.6rem);aspect-ratio:2/3;object-fit:cover;flex:none;border-radius:.18rem}
+.ho-pick-info{flex:1;min-width:0;display:grid;justify-items:start;grid-template-columns:minmax(0,1fr)}
+html body #modal .ho-dialog button.ho-pick{
+  display:block;position:static;transform:none;min-height:44px;text-align:left;
+  color:var(--ho-gold);font-size:1.09rem;padding:.22rem 0
+}
+html body #modal .ho-dialog button.ho-pick::after{
+  content:'';display:block;position:absolute;inset:0;width:auto;height:auto;
+  transform:none;pointer-events:auto;background:none
+}
+.ho-pick .ho-small{margin-top:.25rem;text-wrap:pretty}
+html body #modal .ho-dialog button.ho-pick-save,.ho-pick-status{
+  display:flex;position:relative;z-index:1;align-items:center;justify-content:start;
+  min-height:44px;padding:.25rem 0;font-size:.91rem;line-height:1.35;text-align:left
+}
+.ho-pick-status{color:var(--ty-green,var(--muted));justify-self:stretch}
 html body .ho-dialog button.ho-choice{width:100%;display:grid;justify-items:center;gap:.52rem;padding:1.25rem .2rem;font-size:clamp(1.13rem,5vw,1.4rem)}
 html body button.ho-choice:disabled{opacity:.86}
 .ho-choice .ho-small{font-size:.9rem}
@@ -132,10 +174,6 @@ html body button.ho-choice:disabled{opacity:.86}
 @media(min-width:960px){
  .ho-root>.ho-grid{--ho-cols:6}
  .ho-root>.ho-grid:has(.ho-secret){--ho-cols:4;max-width:43rem}
-}
-@media(max-width:659px){
- .ho-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));justify-items:center;gap:0;margin:auto;max-width:28rem}
- html body .ho-root button.ho-action.ho-tab{font-size:.91rem}
 }
 @media(max-width:540px){
  html body .ho-root button.ho-action.ho-tab{padding-inline:1px}
@@ -180,18 +218,12 @@ html body .ho-titles.ho-dialog button.ho-choice{grid-template-columns:clamp(2.25
 .ho-title[class*="ho-genera-"]{--ho-light:#fff}
 .ho-title.ho-genera-58{--ho-light:#e2edf5;--ho-period:8.4s}
 .ho-title.ho-genera-59{--ho-light:#ffe1f6}
-@media(max-width:659px){
- .ho-root>.ho-tabs{display:flex;justify-content:center;flex-flow:row wrap;gap:0;max-width:31rem}
- html body .ho-root>.ho-tabs button.ho-tab{flex:0 1 24.5%;min-width:0;font-size:clamp(12px,3.55vw,.95rem)}
- html body .ho-root>.ho-tabs button.ho-tab[aria-pressed=true]{background-size:80% 1.5px!important}
-}
 @media(max-width:369px){
  .ho-scopes{gap:0 .56rem}
- html body .ho-root>.ho-tabs button.ho-tab{font-size:clamp(11px,3.57vw,13px)}
 }
 html body .ho-titles.ho-dialog button.ho-choice.ho-classic{grid-template-columns:minmax(0,1fr);gap:.1rem}
 
-/* The title keeps its own ink. The new finish colors the passing light. */
+/* Crimson and Tyrian highlights */
 :root{--ho-crimson:#f16a82;--ho-tyrian:#d988cf}
 :root[data-theme=light]{--ho-crimson:#a51a40;--ho-tyrian:#84287b}
 .ho-glimmer-4{--ho-aura:var(--ho-crimson);--ho-gleam:#ffb3bd}
@@ -205,7 +237,7 @@ html body .ho-titles.ho-dialog button.ho-choice.ho-classic{grid-template-columns
 .ho-title.ho-still:is(.ho-glimmer-4,.ho-glimmer-5){text-shadow:none}
 .ho-title:is(.ho-glimmer-4,.ho-glimmer-5).ho-still>span{background-image:none;color:var(--ho-tone)}
 @media(prefers-reduced-motion:no-preference) and (forced-colors:none){
- :is(.ho-show,.ho-focus) .ho-art:not(.ho-still) .ho-rim{animation:ho-rim-light 8.8s ease-in-out infinite}
+ :is(.ho-root,.ho-show,.ho-focus,.ho-dialog) .ho-art:not(.ho-still) .ho-rim{animation:ho-rim-light 8.8s ease-in-out infinite}
 }
 @keyframes ho-rim-light{
  0%,55%,100%{opacity:0}
@@ -216,7 +248,7 @@ html body .ho-titles.ho-dialog button.ho-choice.ho-classic{grid-template-columns
 @media(prefers-reduced-motion:reduce),(forced-colors:active){
  .ho-title:is(.ho-glimmer-4,.ho-glimmer-5)>span{background:none;color:var(--ho-tone)}
 }
-.ho-genre-grid .ho-genre.ho-earned:is(.ho-glimmer-4,.ho-glimmer-5)>.ho-small:last-of-type{color:var(--ho-aura)}
+.ho-grid .ho-tile.ho-earned:is(.ho-glimmer-4,.ho-glimmer-5)>.ho-small:last-of-type{color:var(--ho-aura)}
 .ho-tiers .ho-action:nth-child(4){--ho-tier:var(--ho-crimson)}
 .ho-tiers .ho-action:nth-child(5){--ho-tier:var(--ho-tyrian)}
 .ho-pair.ho-earned:nth-child(4)>span:first-child{color:var(--ho-crimson)}
@@ -230,12 +262,52 @@ html body .ho-dialog .ho-extra-tiers button.ho-tab[aria-pressed]{font-size:clamp
  .ho-extra-tiers:not(:has(button:nth-child(5))) button:nth-child(4){grid-column:3/span 2}
 }
 
+/* Genera titles follow the medal finish, including previews of the early ranks. */
+:root{--ho-onyx:#c2c8d1;--ho-marble:#fff2cf}
+:root[data-theme=light]{--ho-onyx:#212333;--ho-marble:#80602d}
+.ho-title.ho-rank-1{--ho-tone:#d69a71;--ho-light:#ffdbc1}
+.ho-title.ho-rank-2{--ho-tone:#bdc9d3;--ho-light:#f3faff}
+.ho-title.ho-rank-3{--ho-tone:#e0bc77;--ho-light:#fff1b3}
+.ho-title.ho-rank-4{--ho-tone:#f15e78}
+.ho-title.ho-rank-5{--ho-tone:#d681cf}
+.ho-glimmer-6{--ho-aura:var(--ho-onyx);--ho-gleam:#ecf3ff}
+.ho-glimmer-7{--ho-aura:var(--ho-marble);--ho-gleam:#ffde8c}
+.ho-title.ho-rank-6{--ho-tone:#18191f;--ho-light:#bac8df;--ho-period:8.8s}
+.ho-title.ho-rank-7{--ho-tone:#faf2e0;--ho-light:#efc875;--ho-period:8.8s}
+.ho-title.ho-rank-6:before{color:#aeb9ca}
+.ho-title.ho-rank-6>span{-webkit-text-stroke:.046em #d7dde6}
+.ho-title.ho-rank-7>span{-webkit-text-stroke:.015em #ffe2a1}
+.ho-onyx{--bg:#050509}
+:root[data-theme=light] .ho-onyx>.ho-sprigs,
+:root[data-theme=light] .ho-onyx>g[color],
+:root[data-theme=light] .ho-onyx .ho-genre-glyph{color:#c4cbd6}
+:root[data-theme=light] .ho-marble stop{stop-color:#857764}
+:root[data-theme=light] .ho-marble stop:nth-child(even){stop-color:#c8b28c}
+:root[data-theme=light] .ho-title.ho-rank-6>span{-webkit-text-stroke:.02em #18191f}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+ @supports (background-clip:text) or (-webkit-background-clip:text){
+  .ho-title.ho-rank-6:not(.ho-still)>span{background-image:linear-gradient(112deg,#111217 28%,#373940 35%,#0b0c10 43%,#5b626f 48%,#f0f4ff 50%,#6c727d 52%,#111218 56%,#30323b 65%,#111217 72%)}
+  .ho-title.ho-rank-7:not(.ho-still)>span{background-image:linear-gradient(112deg,#faf2df 37%,#fffdf4 45%,#e1b967 48%,#fffef7 50%,#ffda87 54%,#fff6de 60%,#faf2df 72%)}
+ }
+}
+@media(forced-colors:active){
+ .ho-title[class*="ho-rank-"]>span{-webkit-text-stroke:0;color:CanvasText}
+}
+.ho-grid .ho-tile.ho-earned:is(.ho-glimmer-6,.ho-glimmer-7)>.ho-small:last-of-type{color:var(--ho-aura)}
+.ho-tiers .ho-action:nth-child(6){--ho-tier:var(--ho-onyx)}
+.ho-tiers .ho-action:nth-child(7){--ho-tier:var(--ho-marble)}
+.ho-steps .ho-pair.ho-earned:nth-child(6)>span:first-child{color:var(--ho-onyx)}
+.ho-steps .ho-pair.ho-earned:nth-child(7)>span:first-child{color:var(--ho-marble)}
+.ho-dialog .ho-tiers.ho-many-tiers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;max-width:22rem}
+.ho-many-tiers button{grid-column:span 2;justify-self:center;white-space:nowrap}
+.ho-tiers.ho-many-tiers button:nth-child(4){grid-column:1/span 2}
+.ho-many-tiers:has(button:nth-child(7)) button:nth-child(n+4){grid-column:span 3}
+
 /* Atlas · tint the globe only. The sash and stones retain their own colors. */
-.ho-atlas-art{isolation:isolate;mix-blend-mode:lighten}
-.ho-atlas-art>img{mix-blend-mode:normal}
+.ho-atlas-art{isolation:isolate}
 .ho-atlas-art:after{content:'';position:absolute;inset:0;background:var(--accent);mix-blend-mode:color;pointer-events:none;
   clip-path:polygon(28% 22%,37% 12%,50% 9%,64% 12%,72% 22%,73% 27%,69% 32%,68% 39%,63% 48%,57% 49%,58% 40%,55% 35%,51% 34%,46% 34%,42% 38%,41% 48%,37% 47%,32% 39%,31% 32%,27% 27%)}
-:root[data-theme=light] .ho-atlas-art{mix-blend-mode:normal;border-radius:50%;background:#101111}
+
 .ho-title.ho-atlas{--ho-tone:#7bc3b1;--ho-light:#a0c5ec;--ho-period:8s}
 @media(prefers-reduced-motion:no-preference) and (forced-colors:none){
  @supports (background-clip:text) or (-webkit-background-clip:text){
@@ -290,4 +362,28 @@ html body .ho-root button.ho-apex[data-award-id="60"]{margin-bottom:0}
     @keyframes ho-bloom{0%,100%{opacity:.12}25%,75%{opacity:.21}50%{opacity:.47}}
     @keyframes ho-lift{0%,100%{opacity:.06}25%,75%{opacity:.29}50%{opacity:.98}}
   }
+}
+
+/* Premium awards share a transparent canvas in the showcase, history and details. */
+.ho-premium{clip-path:circle(49.5%);isolation:isolate}
+.ho-cutout{filter:url("#medal-cutout")}
+.ho-sculpture{background-image:url("honors/premium.webp");background-size:200% 200%;background-repeat:no-repeat}
+:root[data-theme=light] .ho-premium{filter:brightness(.70)}
+:root[data-theme=light] .ho-premium.ho-cutout{filter:url("#medal-cutout") brightness(.70)}
+.ho-premium-label{color:var(--muted);font-size:.84rem;letter-spacing:.045em;line-height:1.45;margin:0}
+.ho-title.ho-sibyl{--ho-tone:#d5a4e7;--ho-light:#fff2ff}
+.ho-title.ho-orpheus{--ho-tone:#f38290;--ho-light:#ffe8dd}
+.ho-title.ho-mercury{--ho-tone:#69cdb4;--ho-light:#e1fff0}
+.ho-title.ho-minerva{--ho-tone:#91b7fa;--ho-light:#f0f3ff}
+.ho-checklist .ho-pair.ho-complete>span:last-child{color:var(--ho-gold)}
+.ho-titles .ho-scopes{gap:0 .45rem;justify-content:space-evenly}
+html body .ho-titles .ho-scopes button.ho-tab{font-size:clamp(12px,3.35vw,.91rem)}
+@media(max-width:389px){
+ .ho-titles .ho-scopes{gap:0 .3rem}
+ html body .ho-titles .ho-scopes button.ho-tab{font-size:clamp(11px,3.25vw,13px);padding-inline:1px}
+}
+
+:root[data-theme=light] .ho-title[class*="ho-rank-"]{filter:brightness(.44)}
+@media(max-width:370px){
+ .ho-tiers.ho-many-tiers:not(:has(button:nth-child(7))) button.ho-tab{grid-column:span 3}
 }

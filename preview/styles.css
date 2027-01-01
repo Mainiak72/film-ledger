@@ -6,6 +6,9 @@
 :root[data-font=rounded]{--font:"Avenir Next","Trebuchet MS",system-ui,sans-serif;--display:var(--font)}
 :root[data-size=small]{font-size:14px;--space:.86rem}
 :root[data-size=large]{font-size:18px;--space:1.1rem}
+/* Keep native scrolling on both axes, including inside dialogs and tab rows. */
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none;width:0;height:0}
 *,*::before,*::after{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);line-height:1.5;min-height:100vh;min-height:100dvh;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}button,a,input,select,textarea{touch-action:manipulation}button{cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}button,a{ -webkit-user-select:none;user-select:none}a{color:inherit}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}button:active:not(:disabled){filter:brightness(.95)}[hidden]{display:none!important}
 h1,h2,h3,p{margin:0}h1,h2,h3{line-height:1.15;overflow-wrap:anywhere}h1{font-size:clamp(2.15rem,5vw,3rem);font-weight:600;letter-spacing:-.055em}h2{font-size:1.35rem;font-weight:650;letter-spacing:-.025em}h3{font-size:1.04rem;font-weight:650}p{overflow-wrap:anywhere}.muted,.fine{color:var(--muted)}.fine{font-size:.82rem}.eyebrow{font-family:system-ui,sans-serif;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.15em;margin-bottom:7px}.intro{color:var(--muted);max-width:52ch;margin:0 0 1.5rem}.sr-only,.skip:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.skip:focus{position:fixed;z-index:99;padding:12px;background:var(--surface)}
@@ -340,8 +343,8 @@ html body .bottom-nav .ty-nav-items button[aria-current=page]{background-size:26
 html body .ty-nav-items .ty-icon{width:24px;height:24px}
 html body .ty-nav-items [data-nav=profile] .ty-icon{width:26px;height:26px}
 html body :is(.tabs,.segmented,.filters,.sort-chips,.ty-pages,.ty-poses,#discovery-tabs,#library-tabs,#profile-tabs){
-  display:flex!important;align-items:center;flex-wrap:nowrap!important;justify-content:flex-start;gap:clamp(10px,1.9vw,26px);overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;min-width:0;max-width:100%;
-  padding:3px!important;scroll-padding-inline:8px;scrollbar-color:var(--line) transparent
+  display:flex!important;align-items:center;flex-wrap:nowrap!important;justify-content:flex-start;gap:clamp(10px,1.9vw,26px);overflow-x:auto;overscroll-behavior-inline:contain;min-width:0;max-width:100%;
+  padding:3px!important;scroll-padding-inline:8px
 }
 html body :is(.tabs,.segmented,.filters,.sort-chips,.ty-pages,#discovery-tabs,#library-tabs) button{width:auto!important;min-width:0;flex:0 0 auto!important;white-space:nowrap}
 html body :is(#discovery-tabs,#library-tabs,#profile-tabs){border-bottom:1px solid var(--ty-rule)!important;margin:0 0 .5rem;gap:clamp(8px,2.5vw,32px)}
@@ -849,7 +852,7 @@ html body #modal.ty-cinema-modal .modal-top{padding:clamp(15px,2.7vw,26px) clamp
 html body #modal.ty-cinema-modal .modal-top h2{font-size:clamp(1.2rem,2.9vw,1.9rem)!important;line-height:1.23!important;font-weight:630;min-width:0;overflow-wrap:anywhere}
 html body #modal.ty-cinema-modal .modal-top .icon-button{min-width:44px;min-height:44px;flex:none;font-size:1.55rem!important;margin-top:-6px}
 html body #modal.ty-cinema-modal #modal-body{padding:0 clamp(15px,3vw,30px) clamp(18px,3vw,28px)!important;display:grid;gap:14px;min-height:0}
-.ty-cinema-tabs{display:flex;align-items:center;justify-content:center;gap:clamp(6px,2vw,18px);max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}
+.ty-cinema-tabs{display:flex;align-items:center;justify-content:center;gap:clamp(6px,2vw,18px);max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-inline:contain}
 html body #modal .ty-cinema-tabs button{flex:0 0 auto;min-height:44px!important;padding:6px 7px!important;white-space:nowrap;font-size:var(--ty-control-size,.89rem)!important;font-weight:var(--ty-control-weight,560)!important;line-height:1.25!important}
 .ty-cinema-hero{position:relative;isolation:isolate;overflow:hidden;border-radius:8px;min-width:0;background:color-mix(in srgb,var(--surface) 70%,var(--bg));}
 .ty-cinema-backdrop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;opacity:.42;pointer-events:none}
@@ -915,7 +918,7 @@ html body #modal.ty-cinema-modal .detail-controls .ty-quick{font-size:var(--ty-c
 /* A stable panel size keeps the tabs in place when switching to shorter content. */
 html body #modal.ty-cinema-modal[open]{height:min(88dvh,850px)!important;display:flex!important;flex-direction:column;overflow:hidden!important}
 html body #modal.ty-cinema-modal .modal-top{position:static;flex:none}
-html body #modal.ty-cinema-modal #modal-body{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;align-content:start;scrollbar-width:thin}
+html body #modal.ty-cinema-modal #modal-body{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;align-content:start}
 html body #modal .ty-cinema-tabs{position:sticky;top:0;z-index:2;background:var(--bg);padding-bottom:3px}
 .ty-cinema-about{display:grid;gap:12px}
 @media(max-width:560px){html body #modal.ty-cinema-modal[open]{height:92dvh!important}}
@@ -1555,7 +1558,7 @@ html body #modal.ty-cinema-modal .basher-detail-scroll{
   flex:1 1 auto;min-height:0;min-width:0;
   display:flex;flex-direction:column;gap:12px;
   overflow-y:auto;overscroll-behavior:contain;
-  padding:12px clamp(12px,3vw,26px) 14px;scrollbar-width:thin;
+  padding:12px clamp(12px,3vw,26px) 14px;
 }
 html body #modal.ty-cinema-modal .basher-detail-scroll>*{flex:0 0 auto;min-width:0}
 html body #modal.ty-cinema-modal .ty-cinema-hero{flex:none}
@@ -1917,6 +1920,12 @@ html.basher-compact body #main .poster-card .basher-saved-actions:has(>button.ba
 html.basher-compact body #main .poster-card .basher-saved-actions:has(>button.basher-rate)>button{
   padding-inline:2px!important;
 }
+
+/* Freeze the document even on touch Safari. The fixed body's scrollTop
+   preserves the page and its sticky header behind the top-layer dialog. */
+html.modal-locked,html.modal-locked body{overflow:hidden;overscroll-behavior:none}
+html.modal-locked body{position:fixed;inset:0 var(--modal-gutter,0px) 0 0}
+html body #modal[open]{overscroll-behavior:none}
 
 /* Basher 1.5.6 — every dialog takes only the height its current content needs.
    Explicit intrinsic sizing prevents fixed, four-edge insets stretching the
@@ -2395,11 +2404,26 @@ html body #main .iq-filter{display:flex;align-items:center;justify-content:cente
 .iq-title .poster{width:52px;flex:none;border-radius:5px}
 .iq-title .poster-fallback :is(span,small){display:none}
 .iq-title .dl-more{min-width:44px;flex:none}
+html body #main .iq-title .iq-watch{
+ display:flex;align-items:center;justify-content:center;min-width:0;min-height:44px;
+ font-size:var(--ty-caption-size);line-height:1.2;padding:3px 0;text-align:center;text-wrap:balance
+}
+.iq-title .iq-saved{color:var(--ty-green)}
+@media(max-width:370px){
+ html body #main .iq-posters .iq-watch{font-size:min(var(--ty-caption-size),max(13px,4vw))}
+}
+@media(max-width:579px){
+ .iq-titles:not(.iq-posters) .iq-title{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:0 6px}
+ .iq-titles:not(.iq-posters) .dl-more{grid-column:2;grid-row:1/3}
+ .iq-titles:not(.iq-posters) .iq-watch{justify-self:start;margin-inline-start:20px}
+ .iq-titles.iq-list .iq-watch{margin-inline-start:66px}
+ html body #main .iq-titles:not(.iq-posters) .iq-item{padding-inline:0!important;padding-bottom:0}
+}
 .iq-dots .iq-item::before{content:'';width:6px;height:6px;flex:none;border-radius:50%;background:var(--ty-ink)}
 .iq-dots :is(.iq-extra,.iq-award){display:none}
 .iq-posters{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.iq-posters .iq-title{flex-direction:column;align-items:center;gap:0;border-bottom:0}
-html body .iq-posters button.iq-item{flex-direction:column;align-items:center;text-align:center;justify-content:flex-start;gap:10px;padding:0;flex:0 0 auto}
+.iq-posters .iq-title{display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:1fr auto;gap:0;border-bottom:0}
+html body .iq-posters button.iq-item{grid-column:1/-1;align-self:start;flex-direction:column;align-items:center;text-align:center;justify-content:flex-start;gap:10px;padding:0}
 .iq-posters .iq-copy{align-items:center}
 .iq-posters .poster{width:100%}
 .iq-posters .poster-fallback :is(span,small){display:block}
@@ -2443,9 +2467,8 @@ html[data-interface=lean] #main .iq-list .poster{width:36px}
 @media(min-width:1240px){.iq-posters{grid-template-columns:repeat(6,minmax(0,1fr))}}
 
 html body #main #search.iq-results :is(#search-filters,#basher-search-filter),
-html body #main .iq-roles,html body #main .iq-groups{flex-wrap:nowrap;overflow-x:auto;justify-content:safe center;scrollbar-width:none}
+html body #main .iq-roles,html body #main .iq-groups{flex-wrap:nowrap;overflow-x:auto;justify-content:safe center}
 html body #main :is(.iq-roles,.iq-groups) button{white-space:nowrap;flex-shrink:0}
-html body #main .iq-roles::-webkit-scrollbar,html body #main .iq-groups::-webkit-scrollbar{display:none}
 html body #main .iq-title .iq-copy,html body #main .iq-entity-body{max-width:100%}
 html body #main .iq-credit{line-height:1.4}
 html body #main .iq-summary .ty-icon{display:block}
@@ -2529,7 +2552,7 @@ html body #modal.basher-filter-sheet .basher-filter-form,
 html body #modal.basher-filter-sheet .basher-sheet-fields,
 html body #modal.basher-filter-sheet .basher-sheet-actions{box-sizing:border-box;width:100%!important;min-width:0!important;max-width:none!important;align-self:stretch!important}
 html body #modal.basher-filter-sheet .basher-filter-form{flex:1 1 auto!important}
-html body #modal.basher-filter-sheet .basher-sheet-fields{flex:1 1 auto!important;overflow-x:hidden;scrollbar-gutter:stable}
+html body #modal.basher-filter-sheet .basher-sheet-fields{flex:1 1 auto!important;overflow-x:hidden}
 html body #shell #main #search .iq-controls{gap:clamp(4px,1.6vw,24px)}
 html body #shell #main #search .iq-pager{padding-block:8px}
 @media(min-width:734px){html body #shell #main .iq-head .iq-links{justify-content:center;gap:0 clamp(12px,3vw,34px)}}
@@ -2537,15 +2560,24 @@ html body #shell #main #search .iq-pager{padding-block:8px}
 @media(max-width:380px){html body #shell #main #query{font-size:1rem!important}}
 
 
-/* Open on the dialog heading. Show keyboard focus on the × itself. */
+/* Keep the focus target on return from a sheet. Keyboard users get a line
+   below icon controls without a persistent box on touch. */
 #modal #modal-title:focus { outline: none; }
-#modal > .modal-top > button[data-action="close-modal"]:focus {
-  outline: none !important;
-  box-shadow: none !important;
+html:not([data-pointer-input]) body button:focus-visible {
+  --icon-focus-line:linear-gradient(90deg,transparent,var(--ty-ink) 16% 84%,transparent);
 }
-#modal > .modal-top > button[data-action="close-modal"]:focus-visible {
-  text-decoration: underline 2px currentColor !important;
-  text-underline-offset: 3px;
+@media(forced-colors:active){
+  html:not([data-pointer-input]) body button:focus-visible {--icon-focus-outline:2px dotted Highlight}
+}
+html body button:is(.basher-filter-toggle,.iq-filter,.basher-active-chip,
+  #clear-query,.clear-library,.modal-top [data-action="close-modal"],
+  .basher-notice-dismiss,.basher-move-dismiss,.iq-shared button,[aria-label^="Forget "]):focus,
+html.basher-compact body #main button.basher-active-chip:focus {
+  outline:var(--icon-focus-outline,none)!important;
+  background-image:var(--icon-focus-line,none)!important;
+  background-repeat:no-repeat!important;
+  background-position:50% calc(100% - 4px)!important;
+  background-size:85% 3px!important;
 }
 
 /* Profile pictures · Roman portraits */
@@ -2614,6 +2646,46 @@ html body #modal.basher-filter-sheet :is(.iq-fields,.ledger-fields){grid-templat
 html body #modal.basher-filter-sheet :is(.iq-fields,.ledger-fields) .iq-pick{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto;border-bottom:1px solid var(--ty-rule)!important}
 :is(.iq-fields,.ledger-fields) .iq-caption{min-width:0;text-align:right}
 html body #modal.basher-filter-sheet .ledger-fields .basher-sheet-genres{margin-block:8px}
+/* Archive alone keeps sorting in view. The surrounding sheet owns the scroll
+   area so Reset and Apply stay reachable, even with a filter list open. */
+html body #modal.basher-filter-sheet .archive-filters .iq-pick{
+  grid-template-columns:auto minmax(0,1fr) auto;min-height:48px!important
+}
+html body #modal .archive-filters .iq-choices{
+  grid-template-columns:minmax(0,1fr);max-height:none;overflow:visible;background:none
+}
+html body #modal .archive-filters .iq-choices .iq-choice[aria-selected=true]{background:none!important}
+#modal .archive-filters .basher-manage-folders{justify-self:end}
+html body #modal.basher-filter-sheet .archive-filters #archive-order-heading{
+  display:flex;align-items:center;gap:12px;color:var(--ty-ink);margin:8px 0 3px
+}
+#archive-order-heading::before,#archive-order-heading::after{
+  content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--ty-rule))
+}
+#archive-order-heading::after{transform:scaleX(-1)}
+#modal .archive-order{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px}
+#modal .archive-order label{
+  position:relative;display:flex;align-items:center;justify-content:center;
+  min-height:48px;cursor:pointer;touch-action:manipulation
+}
+#modal .archive-order input{
+  position:absolute;inset:0;width:100%!important;height:100%!important;opacity:0;cursor:pointer;margin:0!important
+}
+#modal .archive-order span{
+  display:block;position:relative;pointer-events:none;padding:8px 1px;text-align:center;text-wrap:balance;line-height:1.25;
+  font-size:var(--ty-control-size);color:var(--muted)
+}
+#modal .archive-order input:checked+span{color:var(--ty-ink)}
+#modal .archive-order span::after{
+  content:"";position:absolute;inset:auto 0 2px;height:1.5px;transform:scaleX(0);
+  background:linear-gradient(90deg,transparent,currentColor 22% 78%,transparent)
+}
+#modal .archive-order input:checked+span::after{transform:scaleX(1)}
+#modal .archive-order input:focus-visible+span{outline:1.5px solid var(--ty-ink);outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){
+  #modal .archive-order span{transition:color .16s ease}
+  #modal .archive-order span::after{transition:transform .18s ease-out}
+}
 html body :is(#main,#modal) button.iq-pick.iq-inline{
   width:auto;max-width:100%;min-height:44px!important;justify-content:center;
   gap:10px;padding-inline:6px!important
@@ -2633,7 +2705,7 @@ html body #modal .tv-line>.iq-choices[aria-label=Season]{
 .iq-choices{
   display:grid;position:relative;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5em),1fr));
   align-content:start;min-width:0;max-height:min(220px,35vh);max-height:min(220px,35dvh);
-  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  overflow-y:auto;overscroll-behavior:contain;
   border-bottom:1px solid var(--ty-rule);background:color-mix(in srgb,var(--ty-ink) 4%,transparent);
 }
 html body :is(#main,#modal) .iq-choices .iq-choice{padding-inline:10px!important;gap:4px}

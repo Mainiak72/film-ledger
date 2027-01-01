@@ -261,14 +261,36 @@
   function field(label,node,help) { return el('label',{class:'field'},label,node,help?el('span',{},help):null); }
   function safeError(error) { return error instanceof Error?error.message:String(error||'Something went wrong.'); }
   function showModal(title,...content) {
+    const dialog=$('modal'),root=document.documentElement;
     $('dl-keep-message')?.remove?.();
-    $('modal').classList.remove('ty-cinema-modal','basher-filter-sheet','basher-action-modal');
-    if(!$('modal').open){modalFocus=document.activeElement;modalScroll={page:state.page,media:state.media,y:window.scrollY||0};}
+    dialog.classList.remove('ty-cinema-modal','basher-filter-sheet','basher-action-modal');
     $('modal-title').textContent=title; set('modal-body',...content);
-    if(!$('modal').open) $('modal').showModal();
+    if(dialog.open)return;
+    // Keep a single lock through in-place dialog changes and fast native reopenings.
+    const focus=document.activeElement,y=Math.max(0,window.scrollY),gutter=window.innerWidth-root.clientWidth;
+    dialog.showModal();
+    if(modalScroll)return;
+    modalFocus=focus;
+    modalScroll={page:state.page,media:state.media,y};
+    if(gutter>0)root.style.setProperty('--modal-gutter',gutter+'px');
+    root.classList.add('modal-locked');
+    document.body.scrollTop=y;
   }
-  function closeModal() { state.detail=null; state.detailToken++; if($('modal').open) $('modal').close(); }
-  $('modal').addEventListener('close',()=>{if($('modal').open)return;state.detail=null;state.detailToken++;if(modalFocus?.isConnected) modalFocus.focus({preventScroll:true});if(modalScroll?.page===state.page&&modalScroll.media===state.media)window.scrollTo(0,modalScroll.y);modalScroll=null;});
+  function closeModal() {
+    state.detail=null;state.detailToken++;
+    const dialog=$('modal'),root=document.documentElement;
+    if(dialog.open)dialog.close();
+    if(!modalScroll||dialog.open)return;
+    // Unlock before the caller navigates. A delayed close event must never
+    // restore this offset over the next page or unlock a replacement dialog.
+    const location=modalScroll,focus=modalFocus;
+    modalScroll=null;modalFocus=null;
+    root.classList.remove('modal-locked');
+    root.style.removeProperty('--modal-gutter');
+    if(focus?.isConnected)focus.focus({preventScroll:true});
+    if(location.page===state.page&&location.media===state.media)window.scrollTo(0,location.y);
+  }
+  $('modal').addEventListener('close',()=>{if(modalScroll&&!$('modal').open)closeModal();});
   function confirmAction(title,description,label,callback) {
     showModal(title,el('p',{},description),el('div',{class:'dialog-actions'},btn('Cancel','close-modal'),el('button',{type:'button',class:'button danger',onclick:()=>void perform(callback)},label)));
   }
@@ -2494,7 +2516,7 @@
       const input=el('input',{type:'number',min:1,max:total,value:page,'aria-label':'Page number',inputmode:'numeric',required:true});
       openQuickModal('Jump to page',el('form',{class:'iq-jump',onsubmit:e=>{
         e.preventDefault();const n=Number(input.value);if(!Number.isInteger(n)||n<1||n>total)return;
-        modalScroll=null;closeModal();if(n!==page&&nav.isConnected)void perform(()=>go(n));
+        closeModal();if(n!==page&&nav.isConnected)void perform(()=>go(n));
       }},input,' of '+total,el('button',{type:'submit',class:'primary'},'Go')));
       input.focus();input.select();
     };
@@ -2952,18 +2974,32 @@
       ()=>{if(decadeFolder())decade.setChoice('all');},'field');
     const release=media==='movie'?iqPicker('library-release',['Release type',releaseOptions],state.releaseFilter):null;
     const rating=tab==='watched'?iqPicker('library-rating',['Rating',ratingOptions],state.ratingFilter):null;
-    const sort=iqPicker('library-sort',['Sort by',sortChoices[tab]],state.prefs.sorts[tab]);
+    // Keep both directions of each sort together and the draft local until Apply.
+    const recent={watchlist:'Recently added',watching:'Recently started',watched:'Recently watched'}[tab];
+    const options=[['recent',recent],['title','Title A–Z'],['year','Newest release'],['oldest','Oldest release'],
+      ['longest','Longest first'],['shortest','Shortest first']];
+    if(tab==='watched')options.push(['best','Highest rated'],['least','Lowest rated']);
+    const order=el('div',{class:'archive-order',role:'radiogroup','aria-labelledby':'archive-order-heading'},
+      options.map(([value,label])=>el('label',{},
+        el('input',{type:'radio',name:'archive-order',value,checked:state.prefs.sorts[tab]===value}),
+        el('span',{},label))));
     const clear=el('button',{type:'button',class:'button quiet',onclick:()=>{
       for(const input of [decade,release,rating,folder])input?.setChoice('all');
-      sort.setChoice(defaults.sorts[tab]);
+      form.elements.namedItem('archive-order').value=defaults.sorts[tab];
     }},'Reset');
-    const form=el('form',{class:'basher-filter-form'},el('div',{class:'basher-sheet-fields ledger-fields'},
+    const form=el('form',{class:'basher-filter-form archive-filters'},el('div',{class:'basher-sheet-fields ledger-fields'},
       tab==='watchlist'?decade:null,rating,release,folder,
       el('button',{type:'button',class:'button secondary compact basher-manage-folders',onclick:showFolders},'Manage folders'),
-      sort),el('div',{class:'basher-sheet-actions'},clear,el('button',{type:'submit',class:'button primary'},'Apply filters')));
+      el('h3',{id:'archive-order-heading'},'Sort by'),order),
+      el('div',{class:'basher-sheet-actions'},clear,el('button',{type:'submit',class:'button primary'},'Apply filters')));
+    // Expanded filters flow in the same scroll area as the sort options.
+    form.addEventListener('focusin',e=>{
+      if(e.target.matches('.iq-choice'))e.target.scrollIntoView({block:'nearest'});
+    });
     form.addEventListener('submit',e=>{e.preventDefault();if(state.page!=='library'||state.media!==media||state.tab!==tab||state.generation!==generation){closeModal();return;}
       if(tab==='watchlist')state.decade=decade.value;
-      state.ratingFilter=rating?.value||'all';state.releaseFilter=release?.value||'all';state.folder=folder.value;state.prefs.sorts[tab]=sort.value;
+      state.ratingFilter=rating?.value||'all';state.releaseFilter=release?.value||'all';state.folder=folder.value;
+      state.prefs.sorts[tab]=form.elements.namedItem('archive-order').value;
       savePrefs();closeModal();renderLibrary();returnFilterFocus('library');});
     openFilterSheet('Filter & sort',form);
   }
@@ -4324,6 +4360,10 @@
     if(event.target.id==='query'){state.query=event.target.value;tycheRequests.search++;state.search={status:'idle',items:[]};syncClearQuery();renderSearchResults();}
   });
   $('clear-query').addEventListener('click',clearQuery);
+  // WebKit can carry :focus-visible from the dialog into a touch-activated
+  // filter button when focus returns. Keep focus in place for assistive tech.
+  document.addEventListener('pointerdown',()=>document.documentElement.toggleAttribute('data-pointer-input',true),true);
+  document.addEventListener('keydown',()=>document.documentElement.removeAttribute('data-pointer-input'),true);
   document.addEventListener('keydown',event=>{
     if(state.page!=='search'||$('shell').hidden||$('modal').open||event.ctrlKey||event.metaKey||event.altKey||event.key!=='/')return;
     const target=event.target;
@@ -4772,7 +4812,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     recordHistory({kind:'title',key:t.key,name:t.title,media:t.type,title:{type:t.type,title:t.title,tmdbId:t.tmdbId,year:t.year,posterPath:t.posterPath}});
   }
   function journalOpen(r){
-    modalScroll=null;modalFocus=null;closeModal();
+    modalFocus=null;closeModal();
     if(r.kind==='title'){
       const t=normalizeTitle(r.title);if(!t)return;
       state.runtimeCache.set(t.key,t);return openDetails(t.key);
@@ -4876,7 +4916,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
         const entry={id:Number(r?.id),name,kind,image:r?.profile_path||r?.logo_path||r?.poster_path};
         nodes.push(dirButton(name,()=>{
           if(entry.id)return openLedgerProfile(entry,t.type,role);
-          modalScroll=null;modalFocus=null;closeModal();return iqSelectQuery(name);
+          modalFocus=null;closeModal();return iqSelectQuery(name);
         },'dl-credit'));
       }
       if(!nodes.length)return null;
@@ -5616,8 +5656,8 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   function openLedgerProfile(entity,media=state.media,role=''){
     if(!iqValid(entity))return;
     const detail=state.detail?.key,offset=$('basher-detail-scroll')?.scrollTop||0;
-    const previous={profile:iqCurrent,page:state.page,y:window.scrollY,detail,offset,media:state.media};
-    if($('modal').open){modalFocus=null;modalScroll=null;closeModal();}
+    const previous={profile:iqCurrent,page:state.page,y:modalScroll?.y??window.scrollY,detail,offset,media:state.media};
+    if($('modal').open){modalFocus=null;closeModal();}
     media=entity.kind==='collection'?'movie':media;
     if(media!==state.media)switchMedia(media);
     iqTrail.push(previous);if(iqTrail.length>16)iqTrail.shift();
@@ -6078,12 +6118,20 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const {t,saved,roleText,award}=r,win=award==='winner';
     if(!state.runtimeCache.get(t.key)?.detailsLoaded)state.runtimeCache.set(t.key,t);
     const runtime=duration(r.facets?.runtime||saved?.runtime||state.runtimeCache.get(t.key)?.runtime||t.runtime);
-    const scoreLine=[r.votes?'TMDB '+formatRating(r.rating):'',saved?.rating!=null?'You '+formatRating(saved.rating):'',saved?statuses[saved.status]:''].filter(Boolean).join(' · ');
+    const scoreLine=[r.votes?'TMDB '+formatRating(r.rating):'',saved?.rating!=null?'You '+formatRating(saved.rating):''].filter(Boolean).join(' · ');
     const body=el('span',{class:'iq-copy'},el('strong',{},t.title),el('span',{class:'iq-credit'},[t.year,roleText,runtime].filter(Boolean).join(' · ')),
       award?el('span',{class:'iq-award'+(win?' iq-wins':'')},iqTrophy(win),win?'Oscar winner':'Oscar nominee'):null,
       scoreLine?el('small',{class:'iq-extra'},scoreLine):null);
     const open=iqButton([mode==='dots'?null:poster(t),body],()=>openDetails(t.key),{class:'iq-item','data-focus-key':'film:'+t.key});
-    return el('article',{class:'iq-title'},open,quickButton(t));
+    const more=quickButton(t),focusKey='iq-add:'+t.key;
+    // After a save, restore keyboard focus to the same title's archive menu.
+    if(saved)more.dataset.focusKey=focusKey;
+    const action=saved
+      ?el('span',{class:'iq-watch iq-saved'},'✓ '+(saved.status==='watchlist'&&isNewAddition(saved)?'Added':statuses[saved.status]))
+      :iqButton('Add to watchlist',()=>{
+        if(action.isConnected&&iqActive(q)&&!findItem(t.key))addResult(t.key);
+      },{class:'iq-watch primary','aria-label':'Add '+t.title+' to watchlist','data-focus-key':focusKey});
+    return el('article',{class:'iq-title'},open,action,more);
   }
   function iqGroupBar(q){
     const keys=Object.keys(q.groups);
@@ -6204,7 +6252,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   }
   const honorUI=FilmHonores.mount({
     state,el,showModal,closeModal,commit,toast,renderProfile,isLean,openStatTitles,openDetails,titleCountries,
-    cloud,cachedTMDB,normalizeResults,normalizeTitle,transition:()=>transition,findItem,loading,now,
+    cloud,cachedTMDB,normalizeResults,normalizeTitle,transition:()=>transition,findItem,addResult,statuses,loading,now,
     canCheckCredits:()=>shareReady&&!$('shell').hidden&&!authPending&&!directoryPending.size&&Date.now()>=cooldown,
     releaseFromCredits,
     creditsFinished:()=>{flushReleases();queueReleases();},

@@ -1,19 +1,20 @@
 /* Orbis — a film counts once, under its primary country of origin. */
 (() => {
   'use strict';
-  // Fixed targets by cinema size. Each row gives the Bronze, Silver and Gold goals.
+  // Fixed targets by cinema size. Reveal the last two milestones only when earned.
   const bands = [
-    [[10,50,100], 'US IN'],
-    [[5,20,50], 'GB FR IT DE JP CN KR ES'],
-    [[3,10,25], 'CA AU RU HK TW TR MX SE DK BR IR AR ID PH EG PL NL TH NG'],
-    [[2,5,15], 'AT BE CH NO FI CZ PT IE GR NZ ZA UA IL HU RO PK BD VN MY CL CO'],
-    [[1,3,7], 'IS RS HR BA SK SI BG LT LV EE GE AM AZ KZ UZ MN NP LK MM SG KH JO SA AE QA LB SY IQ PS AF MA TN DZ KE SN GH ET PE UY CU VE DO PR CR']
+    [[10,50,100,250,500], 'US IN'],
+    [[5,20,50,100,200], 'GB FR IT DE JP CN KR ES'],
+    [[3,10,25,50,100], 'CA AU RU HK TW TR MX SE DK BR IR AR ID PH EG PL NL TH NG'],
+    [[2,5,15,25,50], 'AT BE CH NO FI CZ PT IE GR NZ ZA UA IL HU RO PK BD VN MY CL CO'],
+    [[1,3,7,12,20], 'IS RS HR BA SK SI BG LT LV EE GE AM AZ KZ UZ MN NP LK MM SG KH JO SA AE QA LB SY IQ PS AF MA TN DZ KE SN GH ET PE UY CU VE DO PR CR']
   ];
   const goals = new Map();
   for (const [targets,group] of bands) for (const code of group.split(' ')) goals.set(code,targets);
-  const thresholds = code => (goals.get(code) || [1,2,3]).slice();
-  const level = (code,count) => thresholds(code).filter(n => count >= n).length;
-  const tier = ['Locked','Bronze','Silver','Gold'];
+  const allTargets = code => goals.get(code) || [1,2,3,5,10];
+  const thresholds = (code,rank=0) => allTargets(code).slice(0,Math.max(3,rank));
+  const level = (code,count) => allTargets(code).filter(n => count >= n).length;
+  const tier = ['Locked','Bronze','Silver','Gold','Crimson','Tyrian'];
   const adjective = {
     US:'American',GB:'British',FR:'French',DE:'German',IT:'Italian',JP:'Japanese',CN:'Chinese',KR:'South Korean',KP:'North Korean',ES:'Spanish',IN:'Indian',
     CA:'Canadian',AU:'Australian',RU:'Russian',TW:'Taiwanese',TR:'Turkish',MX:'Mexican',SE:'Swedish',DK:'Danish',BR:'Brazilian',IR:'Iranian',
@@ -309,9 +310,10 @@
     let countries = 0, goldCountries = 0;
     for (const code of codes) {
       const rank = Math.max(level(code,counts[code]||0), earned[code]||0);
-      ranks.set(code,rank);
+      // Atlas stops at Gold, even as an individual country earns a glimmer.
+      ranks.set(code,Math.min(3,rank));
       if (rank>0) countries++;
-      if (rank===3) goldCountries++;
+      if (rank>=3) goldCountries++;
     }
     const regions = continents.map(({name,codes})=>({
       name,codes,rank:Math.max(...codes.map(code=>ranks.get(code)))
@@ -376,16 +378,19 @@
   }
   const sprig = '<path stroke-width="1.6" d="M34 79Q20 73 16 58Q13 48 16 38"/><path stroke="none" fill="currentColor" d="M30 77Q29 70 23 68Q23 74 30 77M28 76Q23 73 17 75Q22 80 28 76M21 69Q23 64 20 58Q16 64 21 69M20 68Q18 62 11 61Q13 67 20 68M16 58Q22 54 21 48Q15 51 16 58M15 56Q15 50 9 46Q8 53 15 56M15 46Q21 43 22 36Q15 38 15 46M16 40Q18 35 14 29Q10 35 16 40"/>';
   function icon(code,rank=1) {
-    rank = clamp(Math.trunc(rank)||0,0,3);
+    rank = clamp(Math.trunc(rank)||0,0,5);
     const key = code+'-'+rank;
     if (!badges.has(key)) {
       const coin = el('span','orbis-coin orbis-t'+rank);
       coin.setAttribute('aria-hidden','true');
       const badge = Object.hasOwn(atlas,code) && country(code).badge;
-      const mark = Array.from({length:rank || 1},(_,i)=>'M'+(48+(i-((rank||1)-1)/2)*6)+' 72v10m-1.5 0h3m-3-10h3').join('');
+      const mark = rank===5?'M43 72l5 10 5-10M41.5 72h3M51.5 72h3':
+        rank===4?'M41 72v10m-1.5 0h3m-3-10h3M45 72l4.8 10 4.8-10M43.5 72h3M53.1 72h3':
+        Array.from({length:rank || 1},(_,i)=>'M'+(48+(i-((rank||1)-1)/2)*6)+' 72v10m-1.5 0h3m-3-10h3').join('');
       coin.innerHTML = '<svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"><circle cx="48" cy="48" r="44.5" stroke-width="2"/>'+
+        (rank>3 ? '<circle class="ho-rim" cx="48" cy="48" r="44.5" stroke-width="1.85" stroke-dasharray="14 266" stroke-dashoffset="-190" opacity=".45" stroke="var(--ho-gleam, #fff)"/><g color="#e0c181" stroke="currentColor">' : '')+
         (badge ? '<path d="'+badge+'" fill="currentColor" stroke-width=".38"/>' : '<text x="48" y="49" fill="currentColor" stroke="none" text-anchor="middle" font-size="21"></text>')+
-        '<path stroke-width="1.85" d="'+mark+'"/>'+sprig+'<g transform="translate(96 0) scale(-1 1)">'+sprig+'</g></svg>';
+        '<path stroke-width="1.85" d="'+mark+'"/>'+(rank>3 ? '</g>' : '')+sprig+'<g transform="translate(96 0) scale(-1 1)">'+sprig+'</g></svg>';
       if (!badge) coin.querySelector('text').textContent = code;
       badges.set(key,coin);
     }
@@ -549,10 +554,10 @@
   function render({counts={},find,view,lean=false,feature,featureButton,dates={},selected}={}) {
     const root = el('section','orbis'+(lean?' orbis-lean':''));
     root.setAttribute('aria-label','Orbis');
-    const tallies = [0,0,0,0];
+    const tallies = tier.map(()=>0);
     const rows = codes.map(code=>{
       const count = Math.max(0,Math.floor(Number(counts[code])||0));
-      const saved = Array.isArray(dates[code]) ? dates[code].slice(0,3) : [];
+      const saved = Array.isArray(dates[code]) ? dates[code].slice(0,5) : [];
       const rank = Math.max(level(code,count), saved.reduce((n,date,i)=>dateValue(date)?i+1:n,0));
       tallies[rank]++;
       return {code,count,rank,when:dateValue(dates[code]?.[rank-1])};
@@ -588,22 +593,22 @@
     function discover(code) { return action('Discover films',()=>find(code)); }
     function details(code,from='Orbis') {
       const {count,rank,when} = rows.byCode.get(code);
-      const targets = thresholds(code);
+      const targets = thresholds(code,rank);
       const panel = el('div','orbis-detail',
         header(name(code),from),icon(code,rank),el('h3','',title(code)),
         heading('p',tier[rank],'orbis-t'+rank),
         el('p','orbis-caption',films(count)+' rated'+(when?' · Unlocked '+new Date(when).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'')));
-      const steps = el('div','orbis-steps');
+      const steps = el('div','orbis-steps'+(rank>3?' orbis-steps-'+rank:''));
       targets.forEach((goal,i)=>{
         const step = el('div','orbis-t'+(i+1)+(rank<=i?' pending':''),icon(code,i+1),tier[i+1],el('small','',films(goal)));
         step.append(el('span','sr-only',rank>i?' earned':' locked'));
         steps.append(step);
       });
       const bar = el('progress','orbis-progress orbis-t'+Math.max(rank,1));
-      bar.max = targets[rank] || targets[2];
-      bar.value = rank===3 ? bar.max : Math.min(count,bar.max);
-      bar.setAttribute('aria-label','Progress toward '+tier[Math.min(rank+1,3)]);
-      const goal = rank===3 ? 'All three medals earned.' : 'Rate '+(targets[rank]-count)+(count?' more ':' ')+(adjective[code]?adjective[code]+' ':'')+
+      bar.max = targets[Math.min(rank,targets.length-1)];
+      bar.value = rank>=3 ? bar.max : Math.min(count,bar.max);
+      bar.setAttribute('aria-label',rank>=3 ? tier[rank]+' earned' : 'Progress toward '+tier[rank+1]);
+      const goal = rank>=3 ? tier[rank]+(rank===3?' medal earned.':' glimmer unlocked.') : 'Rate '+(targets[rank]-count)+(count?' more ':' ')+(adjective[code]?adjective[code]+' ':'')+
         (targets[rank]-count===1?'film':'films')+' to earn '+tier[rank+1]+'.';
       const actions = el('div','orbis-actions');
       if (find) actions.append(discover(code));
@@ -638,7 +643,9 @@
       el('p','orbis-caption',explored+(explored===1?' country':' countries')+' explored'),
       worldMap(rows,code=>region(code),{lean}));
     const legend = el('div','orbis-legend');
-    for (let i=1;i<=3;i++) legend.append(el('span','orbis-t'+i,el('i',''),tallies[i]+' '+tier[i]));
+    for (let i=1;i<tier.length;i++) {
+      if (i<=3 || tallies[i]) legend.append(el('span','orbis-t'+i,el('i',''),tallies[i]+' '+tier[i]));
+    }
     const sort = el('select','orbis-sort');
     sort.setAttribute('aria-label','Sort country medals');
     for (const [value,label] of [['recent','Recent'],['count','Most rated'],['rank','Medal'],['abc','A–Z']]) {
