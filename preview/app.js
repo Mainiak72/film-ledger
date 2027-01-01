@@ -23,6 +23,8 @@
     explored:false };
   const accents = { Gold:'#d9b976', Silver:'#bfc7ce', 'Tyrian Purple':'#b187ce', Cobalt:'#7d9ff2', Crimson:'#a92536', Jade:'#72c5a8' };
   const statuses = { watchlist:'Watchlist', watching:'Watching', watched:'Watched' };
+  const ratingLabels={all:'All watched',unrated:'Needs a rating',rated:'Rated'};
+  const ratingOptions=Object.entries(ratingLabels);
   const modes = ['dots','list','posters'];
 
   const baseSorts=[['recent','Recent'],['oldest','Oldest'],['title','Title'],['year','Newest'],['longest','Longest'],['shortest','Shortest']];
@@ -128,7 +130,7 @@
   const state = {
     prefs:cleanPrefs(read(KEYS.prefs,defaults)), explore:cleanSnapshot(read(KEYS.explore,null)), data:emptySnapshot(),
     account:null, base:emptySnapshot(), dirty:false, cloudVersion:null, revision:0, generation:0, syncing:false, cloudStatus:'local', cloudError:'',
-    page:'library', tab:'watchlist', watchStage:'next', releaseFilter:'all', decade:'all', folder:'all', profileTab:'rankings', media:'movie', rankType:'top', rankDecade:null,
+    page:'library', tab:'watchlist', watchStage:'next', releaseFilter:'all', ratingFilter:'all', decade:'all', folder:'all', profileTab:'rankings', media:'movie', rankType:'top', rankDecade:null,
     query:'',genres:new Set(),searchDecade:'all',searchRequest:0,search:{status:'idle',items:[]},recommended:{status:'idle',items:[]},seasonal:{status:'idle',items:[]},
     discoveryStarted:false,discoveryRequest:0,runtimeCache:new Map(),chat:[],askBusy:false,askError:'',detailToken:0,detail:null
   };
@@ -140,7 +142,8 @@
   const can=feature=>cloud.entitlements.allows(state.account,feature);
   let syncTimer, toastTimer, authSubscription, transition=false, authPending=false, modalFocus, modalScroll;
   const pageScroll=new Map();
-  function toast(message) { $('toast').textContent=String(message); $('toast').hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('toast').hidden=true,4200); }
+  let dismissMove=null;
+  function toast(message) { dismissMove?.(); $('toast').textContent=String(message); $('toast').hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('toast').hidden=true,4200); }
   // Important account notices are independent of short-lived action toasts.
   let accountNoticeInline=null;
   function dismissAccountNotice(){
@@ -510,8 +513,8 @@
   async function enterAccount(user,{verified=false,offer=true}={}) {
     if(!user?.id)throw new Error('The account session does not contain a user.');
     dismissAccountNotice();resetAvatar();
-    tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
-    transition=true;clearTimeout(syncTimer);stopReleaseJob();state.generation++;state.syncing=false;state.revision=0;
+    dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
+    transition=true;clearTimeout(syncTimer);stopReleaseJob();state.ratingFilter='all';state.generation++;state.syncing=false;state.revision=0;
     state.account=cloud.entitlements.fromUser(user,verified);
     const cache=cachedAccount(user.id);
     state.data=cache?.data||emptySnapshot();state.base=cache?.base||emptySnapshot();state.dirty=cache?.dirty||false;state.cloudVersion=cache?.cloudVersion??null;
@@ -537,10 +540,10 @@
   }
   function exitAccount() {
     dismissAccountNotice();resetAvatar();
-    tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
+    dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
     clearTimeout(syncTimer);stopReleaseJob();state.generation++;state.account=null;state.base=emptySnapshot();state.cloudVersion=null;state.dirty=false;state.syncing=false;state.cloudStatus='local';state.cloudError='';
     state.data=state.explore;state.chat=[];state.askBusy=false;state.askError='';state.discoveryStarted=false;removeKey(KEYS.active);
-    state.page='library';state.tab='watchlist';state.folder='all';state.decade='all';if(location.hash!=='#library')history.replaceState(null,'','#library');closeModal();renderShell();
+    state.page='library';state.tab='watchlist';state.folder='all';state.decade='all';state.ratingFilter='all';if(location.hash!=='#library')history.replaceState(null,'','#library');closeModal();renderShell();
   }
   async function signOut(discard=false) {
     if(!state.account||transition||authPending)return;
@@ -772,13 +775,44 @@
     // An outstanding details request must never replace a quick-action dialog.
     state.detail=null;state.detailToken++;showModal(title,...contents);
   }
+  // Only the latest manual move can be reversed. A rating or a completed
+  // watch is permanent here, as in updateItem and the cloud reconciler.
   function moveTitle(key,stage){
     const item=findItem(key);
-    if(!item||item.status==='watched'||!['next','now'].includes(stage))return;
-    if(updateItem(key,{status:'watching',watching:stage})){
-      if(state.detail?.key===key)closeModal();
-      toast('Moved to '+(stage==='next'?'Up Next.':'Watching Now.'));
-    }
+    if(!item||item.status==='watched'||!['next','now','watchlist'].includes(stage))return;
+    const next=stage==='watchlist'?{status:'watchlist'}:{status:'watching',watching:stage};
+    if(item.status===next.status&&(stage==='watchlist'||item.watching===stage))return;
+    const previous={status:item.status,watching:item.watching,statusAt:item.statusAt};
+    if(!updateItem(key,next))return;
+    if(state.detail?.key===key)closeModal();
+    showMoveUndo(item,previous,stage==='watchlist'?'Watchlist':stage==='next'?'Up Next':'Watching Now');
+  }
+  function showMoveUndo(item,previous,destination){
+    const {key,title,addedAt,status,watching,statusAt}=item;
+    const generation=state.generation,owner=state.account?.id,host=$('toast');
+    dismissMove?.();clearTimeout(toastTimer);
+    const dismiss=()=>{
+      if(dismissMove!==dismiss)return;
+      dismissMove=null;clearTimeout(toastTimer);
+      host.hidden=true;host.classList.remove('basher-move-toast');host.replaceChildren();
+    };
+    const undo=()=>{
+      if(dismissMove!==dismiss)return;
+      dismiss();
+      if(transition||state.generation!==generation||state.account?.id!==owner)return;
+      const live=findItem(key);
+      if(!live||live.addedAt!==addedAt||live.status!==status||live.watching!==watching||
+        live.statusAt!==statusAt||live.rating!=null){toast('This title has changed.');return;}
+      // Read the live record and restore only the list, stage and recent-sort date.
+      if(updateItem(key,previous))toast('Move undone.');
+    };
+    dismissMove=dismiss;
+    const start=()=>{if(dismissMove===dismiss){clearTimeout(toastTimer);toastTimer=setTimeout(dismiss,12000);}};
+    const controls=el('div',{class:'basher-move-actions',onfocusin:()=>clearTimeout(toastTimer),onfocusout:start},
+      el('span',{class:'basher-move-text'},el('small',{},title),el('span',{},'Moved to '+destination)),
+      el('button',{type:'button',class:'basher-move-undo','aria-label':'Undo move of '+title+' to '+destination,onclick:undo},tycheIcon('undo'),'Undo'),
+      el('button',{type:'button',class:'basher-move-dismiss','aria-label':'Dismiss move message',onclick:dismiss},tycheIcon('close')));
+    host.replaceChildren(controls);host.classList.add('basher-move-toast');host.hidden=false;start();
   }
   function openRating(key){
     const item=findItem(key);if(!item)return;
@@ -1159,6 +1193,8 @@
 
     if(state.media==='movie')controls.push(el('label',{class:'basher-release-filter secondary-control'},'Release type',
       select('Release type','library-release',releaseOptions,state.releaseFilter)));
+    if(state.tab==='watched')controls.push(el('label',{class:'basher-release-filter secondary-control'},'Rating',
+      select('Rating','library-rating',ratingOptions,state.ratingFilter)));
     controls.push(libraryFilterChips());
     set('library-controls',controls);
     renderLibraryResults();
@@ -1196,6 +1232,13 @@
 
     const filterRelease=state.media==='movie'&&state.releaseFilter!=='all';
     if(filterRelease)shown=shown.filter(t=>releaseKind(t)===state.releaseFilter);
+    const filterRating=state.tab==='watched'&&state.ratingFilter!=='all';
+    const caughtUp=filterRating&&state.ratingFilter==='unrated'&&items.length>0&&items.every(t=>t.rating!=null);
+    if(filterRating)shown=shown.filter(t=>state.ratingFilter==='unrated'?t.rating==null:t.rating!=null);
+    if(filterRating){
+      const unit=state.media==='movie'?'movie':'TV show';
+      $('library-summary').textContent=shown.length+' '+unit+(shown.length===1?'':'s');
+    }
     const warning=state.account && state.cloudStatus==='error'
       ? notice(
           state.cloudError||'Sync failed. Your local changes are safe.',
@@ -1210,6 +1253,8 @@
         releaseProgress(releaseMovies())):null,
       shown.length
         ? cards(sortItems(shown),'library',viewMode(libraryViewScope()))
+        : caughtUp?empty('All caught up','Every watched '+(state.media==='movie'?'movie':'TV show')+' has a rating.',
+            el('button',{type:'button',class:'button primary',onclick:showWatchedLibrary},'Show all watched'))
         : empty(
             items.length
               ? 'No matching titles'
@@ -1255,7 +1300,7 @@
     for(const folder of sortedFolders()) {
       const count=state.data.items.filter(x=>x.folderIds.includes(folder.id)).length;
       list.append(el('div',{class:'stat-row'},el('div',{},el('strong',{},folder.name),el('p',{class:'fine'},count+' title(s)')),el('div',{class:'folder-controls'},
-        el('button',{class:'button secondary compact',type:'button',onclick:()=>{state.folder=folder.id;state.decade='all';state.releaseFilter='all';closeModal();navigate('library');}},'View'),
+        el('button',{class:'button secondary compact',type:'button',onclick:()=>{state.folder=folder.id;state.decade='all';state.releaseFilter='all';state.ratingFilter='all';closeModal();navigate('library');}},'View'),
         el('button',{class:'button secondary compact',type:'button',onclick:()=>folderEditor(folder)},'Rename'),
         el('button',{class:'button danger compact',type:'button',disabled:count>0,title:count?'Move titles out before deleting':'Delete empty folder',onclick:()=>{
           if(state.data.items.some(i=>i.folderIds.includes(folder.id)))return;
@@ -1582,7 +1627,7 @@
           state.detail=null;state.detailToken++;
           confirmAction('Mark as watched?','This title will stay in Watched. You can add a rating later.','Mark watched',()=>{if(updateItem(key,{status:'watched'})){closeModal();toast('Moved to Watched.');}});
         }},'Mark watched without rating'));
-        if(item.status==='watching')forward.append(el('button',{type:'button',class:'button quiet',onclick:()=>{if(updateItem(key,{status:'watchlist'})){closeModal();toast('Moved to Watchlist.');}}},'Return to Watchlist'));
+        if(item.status==='watching')forward.append(el('button',{type:'button',class:'button quiet',onclick:()=>moveTitle(key,'watchlist')},'Return to Watchlist'));
         controls.push(forward);
       }
       const actions=el('div',{class:'ty-title-actions'});
@@ -1729,7 +1774,12 @@
     if(state.media!=='movie')return;
     if(state.page==='profile'&&state.profileTab==='statistics'){
       const container=$('profile-content');
-      if(container.querySelector('.basher-release-stats'))set('profile-content',renderStatistics());
+      if(container.querySelector('.basher-release-stats')){
+        const open=container.querySelector('.basher-release-overview')?.open;
+        set('profile-content',renderStatistics());
+        const totals=container.querySelector('.basher-release-overview');
+        if(totals&&open!==undefined)totals.open=open;
+      }
     }else if(state.page==='library'&&state.releaseFilter!=='all')renderLibraryResults();
   }
   function releaseProgress(items){
@@ -1782,15 +1832,31 @@
       if(!groups.has(kind))groups.set(kind,[]);
       groups.get(kind).push(t);
     }
-    return el('section',{class:'panel section-block basher-release-stats'},
-      el('h2',{},'Release type · '+releaseMarket),
+    const rows=Object.entries(releaseLabels).filter(([kind])=>groups.has(kind)).map(([kind,label])=>{
+      const group=groups.get(kind),watched=group.filter(t=>t.status==='watched');
+      return {kind,label,group,watched};
+    });
+    const count=rows.reduce((n,row)=>n+row.watched.length,0);
+    const peak=Math.max(1,...rows.map(row=>row.watched.length));
+    const overview=items.length?el('details',{class:'basher-release-overview',open:!count},
+      el('summary',{},'Library totals & averages'),
       el('p',{class:'fine'},'First listed release in '+detailRegionName(releaseMarket)+'. Digital includes rentals and purchases.'),
-      items.length?el('table',{},el('thead',{},el('tr',{},['Release','In library','Watched','Avg.'].map(label=>el('th',{scope:'col'},label)))),
-        el('tbody',{},Object.entries(releaseLabels).filter(([kind])=>groups.has(kind)).map(([kind,label])=>{
-          const group=groups.get(kind),watched=group.filter(t=>t.status==='watched'),avg=average(watched);
-          return el('tr',{},el('th',{scope:'row'},label),el('td',{},group.length),el('td',{},watched.length),el('td',{},avg==null?'—':formatRating(avg)));
-        }))):el('p',{class:'muted'},'Save a movie to see its release type here.'),
-      releaseProgress(items));
+      el('table',{},el('thead',{},el('tr',{},['Release','In library','Watched','Avg.'].map(label=>el('th',{scope:'col'},label)))),
+        el('tbody',{},rows.map(({kind,label,group,watched})=>{
+          const avg=average(watched);
+          const cell=(value,list,fn,context)=>el('td',{},list.length?el('button',{type:'button','aria-label':label+' · '+context+' · '+value,onclick:fn},value):value);
+          const rated=watched.filter(t=>t.rating!=null);
+          return el('tr',{},el('th',{scope:'row'},label),
+            cell(group.length,group,()=>openStatTitles(label,group),'In library'),
+            cell(watched.length,watched,()=>showArchiveGroup('watched',{release:kind}),'Watched'),
+            cell(avg==null?'—':formatRating(avg),rated,()=>showArchiveGroup('watched',{release:kind,rating:'rated'}),'Average rating'));
+        })))):null;
+    return el('section',{class:'panel section-block basher-release-stats'},
+      el('div',{class:'section-heading'},el('h2',{},'Release type'),el('span',{class:'fine'},count+' watched')),
+      count?rows.filter(row=>row.watched.length).map(({kind,label,watched})=>
+        statBar(label,watched.length/peak,watched.length,()=>showArchiveGroup('watched',{release:kind}),'View watched movies · '+label+' · '+watched.length)):
+        el('p',{class:'muted'},items.length?'Mark movies as watched to see the breakdown.':'Save a movie to see its release type here.'),
+      overview,releaseProgress(items));
   }
 
   function metadataMedia(raw){
@@ -2272,6 +2338,7 @@
   }
   function libraryFilterChips(){
     const chips=[];
+    if(state.tab==='watched'&&state.ratingFilter!=='all')chips.push(activeChip(ratingLabels[state.ratingFilter],()=>{state.ratingFilter='all';renderLibrary();}));
     if(state.media==='movie'&&state.releaseFilter!=='all')chips.push(activeChip(releaseLabels[state.releaseFilter],()=>{state.releaseFilter='all';renderLibrary();}));
     if(state.tab==='watchlist'&&state.decade!=='all')chips.push(activeChip(state.decade+'s',()=>{state.decade='all';renderLibrary();}));
     const folder=state.data.folders.find(f=>f.id===state.folder);
@@ -2308,17 +2375,20 @@
     const decade=sheetChoice(libraryDecadeOptions(),state.decade,'Release decade');
     const folder=sheetChoice([['all','All folders'],...sortedFolders().map(f=>[f.id,f.name])],state.folder,'Folder');
     const release=media==='movie'?sheetChoice(releaseOptions,state.releaseFilter,'Release type'):null;
+    const rating=tab==='watched'?sheetChoice(ratingOptions,state.ratingFilter,'Rating'):null;
     const sort=sheetChoice(sortChoices[tab],state.prefs.sorts[tab],'Sort by');
     const decadeFolder=()=>folderDecade(state.data.folders.find(f=>f.id===folder.value)?.name)!==null;
     decade.addEventListener('change',()=>{if(decadeFolder())folder.value='all';});
     folder.addEventListener('change',()=>{if(decadeFolder())decade.value='all';});
-    const clear=el('button',{type:'button',class:'button quiet',onclick:()=>{decade.value='all';if(release)release.value='all';folder.value='all';sort.value=defaults.sorts[tab];}},'Reset');
+    const clear=el('button',{type:'button',class:'button quiet',onclick:()=>{decade.value='all';if(release)release.value='all';if(rating)rating.value='all';folder.value='all';sort.value=defaults.sorts[tab];}},'Reset');
     const form=el('form',{class:'basher-filter-form'},el('div',{class:'basher-sheet-fields'},tab==='watchlist'?field('Release decade',decade):null,
-      release?field('Release type',release):null,field('Folder',folder),
+      rating?field('Rating',rating):null,release?field('Release type',release):null,field('Folder',folder),
       el('button',{type:'button',class:'button secondary compact basher-manage-folders',onclick:showFolders},'Manage folders'),
       field('Sort by',sort)),el('div',{class:'basher-sheet-actions'},clear,el('button',{type:'submit',class:'button primary'},'Apply filters')));
     form.addEventListener('submit',e=>{e.preventDefault();if(state.page!=='library'||state.media!==media||state.tab!==tab||state.generation!==generation){closeModal();return;}
-      if(tab==='watchlist')state.decade=decade.value;state.releaseFilter=release?.value||'all';state.folder=folder.value;state.prefs.sorts[tab]=sort.value;savePrefs();closeModal();renderLibrary();returnFilterFocus('library');});
+      if(tab==='watchlist')state.decade=decade.value;
+      state.ratingFilter=rating?.value||'all';state.releaseFilter=release?.value||'all';state.folder=folder.value;state.prefs.sorts[tab]=sort.value;
+      savePrefs();closeModal();renderLibrary();returnFilterFocus('library');});
     openFilterSheet('Filter & sort',form);
   }
   function renderSearchFilters() {
@@ -2390,7 +2460,7 @@
   function switchMedia(media) {
     if(!['movie','tv'].includes(media) || media===state.media) return;
 
-    state.media=media;state.releaseFilter='all';
+    state.media=media;state.releaseFilter='all';state.ratingFilter='all';
     recSeed='';
     state.prefs.media=media;
     tycheAdds.clear();
@@ -2503,11 +2573,17 @@
     state.data.ranks[scope]=ids;commit();animateRankMove(positions);toast('Ranking updated.');
   }
   // Basher 1.5: edit a complete ranking in a reversible draft, not one arrow at a time.
-  function showWatchedLibrary() {
-    state.tab='watched';state.folder='all';state.decade='all';state.releaseFilter='all';
-    state.libraryQuery[state.media+':watched']='';
+  // Stats describe the entire current media library. A stale Archive search
+  // or folder should never narrow the matching titles behind a count.
+  function showArchiveGroup(tab,{stage='next',rating='all',release='all'}={}) {
+    state.tab=tab;state.folder='all';state.decade='all';
+    if(tab==='watching')state.watchStage=stage;
+    state.ratingFilter=tab==='watched'?rating:'all';
+    state.releaseFilter=state.media==='movie'?release:'all';
+    state.libraryQuery[libraryQueryKey()]='';
     closeModal();navigate('library');window.scrollTo(0,0);
   }
+  function showWatchedLibrary() {showArchiveGroup('watched');}
   function showRankingEditor() {
     if(folderScope()!=='all'||transition){toast('Select All folders and wait for your library to finish loading.');return;}
     const initial=rankingCandidates(), scope=initial.scope, generation=state.generation;
@@ -2714,28 +2790,65 @@
   }
 
   function average(items) {const rated=items.filter(x=>x.rating!==null);return rated.length?rated.reduce((sum,i)=>sum+i.rating,0)/rated.length:null;}
-  function metric(value,label) {return el('div',{class:'metric'},el('strong',{},value),el('span',{},label));}
-  function stat(label,value) {return el('div',{class:'stat-row'},el('span',{},label),el('strong',{},value));}
-  function favorite(items,key,transform=x=>x) {
-    const counts=new Map();
-    for(const i of items)for(const entry of (key==='countries'?titleCountries(i):i[key])){const name=transform(entry);counts.set(name,(counts.get(name)||0)+1);}
-    const max=[...counts.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))[0];
-    return max?max[0]+' ('+max[1]+')':'Not enough data';
+  function openStatTitles(heading,items){
+    const rows=[...items].sort((a,b)=>a.title.localeCompare(b.title)||a.year-b.year);
+    openQuickModal(heading+' · '+rows.length,el('div',{class:'basher-stat-list'},rows.map(t=>
+      el('button',{type:'button',class:'basher-stat-link',onclick:()=>void perform(()=>openDetails(t.key))},
+        el('span',{},t.title,t.year?' ('+t.year+')':''),el('small',{},t.rating!=null?score(t):t.status==='watching'?(t.watching==='next'?'Up Next':'Now'):statuses[t.status])))));
+  }
+  function metric(value,label,go) {
+    return el(go?'button':'div',{type:go?'button':null,class:go?'metric basher-watched-metric':'metric',
+      onclick:go,'aria-label':go===showWatchedLibrary?'View watched titles':null},el('strong',{},value),el('span',{},label,go?' ↗':''));
+  }
+  function stat(label,value,go) {
+    return el(go?'button':'div',{type:go?'button':null,class:go?'stat-row basher-stat-link':'stat-row',onclick:go},
+      el('span',{},label),el('strong',{},value));
+  }
+  function statBar(label,ratio,value,go,aria){
+    return el('button',{type:'button',class:'stat-row basher-stat-link basher-stat-bar',onclick:go,'aria-label':aria},
+      el('span',{},label),el('span',{class:'bar','aria-hidden':'true'},el('span',{style:{width:(100*ratio)+'%'}})),el('strong',{},value));
+  }
+  function favoriteStat(items,label,key,transform=x=>x) {
+    const groups=new Map();
+    for(const i of items){
+      const entries=key==='countries'?titleCountries(i):i[key];
+      for(const name of new Set(entries.map(transform))){
+        if(!groups.has(name))groups.set(name,[]);
+        groups.get(name).push(i);
+      }
+    }
+    const top=[...groups.entries()].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]))[0];
+    return top?stat(label,top[0]+' ('+top[1].length+')',()=>openStatTitles(top[0],top[1])):stat(label,'Not enough data');
   }
   function renderStatistics() {
-    const items=state.data.items.filter(i=>i.type===state.media&&inFolder(i)),watched=items.filter(i=>i.status==='watched'),avg=average(items);
-    const metrics=el('div',{class:'metrics'},metric(items.length,'In library'),el('button',{type:'button',class:'metric basher-watched-metric',onclick:showWatchedLibrary,'aria-label':'View watched titles'},el('strong',{},watched.length),el('span',{},'Watched ↗')),metric(items.filter(i=>i.status==='watchlist').length,'Watchlist'),metric(avg===null?'—':formatRating(avg),'Average rating'));
+    const items=state.data.items.filter(i=>i.type===state.media);
+    const watched=items.filter(i=>i.status==='watched'),rated=watched.filter(i=>i.rating!=null),avg=average(rated);
+    const watchlist=items.filter(i=>i.status==='watchlist').length;
+    const now=items.filter(i=>i.status==='watching'&&i.watching==='now').length;
+    const next=items.filter(i=>i.status==='watching'&&i.watching==='next').length;
+    const timed=watched.filter(i=>i.runtime>0);
+    const viewRated=()=>showArchiveGroup('watched',{rating:'rated'});
+    const metrics=el('div',{class:'metrics'},
+      metric(items.length,'In library',items.length?()=>openStatTitles('In library',items):null),
+      metric(watched.length,'Watched',showWatchedLibrary),
+      metric(watchlist,'Watchlist',()=>showArchiveGroup('watchlist')),
+      metric(avg===null?'—':formatRating(avg),'Average rating',avg===null?null:viewRated));
     const advanced=can('advancedStats');
-    const rated=items.filter(i=>i.rating!==null),decades=[...new Set(rated.map(decadeOf).filter(Boolean))].sort((a,b)=>a-b);
+    const decades=[...new Set(rated.map(decadeOf).filter(Boolean))].sort((a,b)=>a-b);
     const favoritePanel=advanced?el('section',{class:'panel section-block'},el('h2',{},'Your favorites'),
-      stat('Director',favorite(items,'directors')),stat('Actor',favorite(items,'actors')),stat('Studio',favorite(items,'studios')),stat('Country of origin',favorite(items,'countries',countryName)),
+      favoriteStat(items,'Director','directors'),favoriteStat(items,'Actor','actors'),favoriteStat(items,'Studio','studios'),favoriteStat(items,'Country of origin','countries',countryName),
       el('p',{class:'fine'},'Most frequent credits among titles in this collection.')):notice('Advanced statistics are unavailable for your current plan.');
     const decadePanel=advanced?el('section',{class:'panel section-block'},el('h2',{},'Average by decade'),decades.length?decades.map(d=>{
       const subset=rated.filter(i=>decadeOf(i)===d),value=average(subset);
-      return el('div',{class:'stat-row'},el('span',{},d+'s'),el('div',{class:'bar','aria-hidden':'true'},el('span',{style:{width:(value*10)+'%'}})),el('strong',{},formatRating(value)),el('span',{class:'fine'},'('+subset.length+')'));
+      return statBar(d+'s',value/10,[formatRating(value),el('span',{class:'fine'},' ('+subset.length+')')],()=>openStatTitles(d+'s',subset));
     }):el('p',{class:'muted'},'Rate titles with a release year to see decade averages.')):null;
     return el('div',{},el('div',{class:'section-heading'},el('h2',{},state.media==='movie'?'Movie statistics':'TV statistics')),metrics,
-      el('div',{class:'panel'},stat('Watching now',items.filter(i=>i.status==='watching'&&i.watching==='now').length),stat('Up next',items.filter(i=>i.status==='watching'&&i.watching==='next').length),stat('Rated titles',rated.length),stat('Known watched runtime',Math.round(watched.reduce((total,i)=>total+(i.runtime||0),0)/60)+' h'+(state.media==='tv'?' (episode duration estimates)':''))),
+      el('div',{class:'panel'},
+        stat('Watching now',now,()=>showArchiveGroup('watching',{stage:'now'})),
+        stat('Up next',next,()=>showArchiveGroup('watching',{stage:'next'})),
+        stat('Needs a rating',watched.length-rated.length,()=>showArchiveGroup('watched',{rating:'unrated'})),
+        stat('Rated titles',rated.length,viewRated),
+        stat('Known watched runtime',Math.round(timed.reduce((total,i)=>total+i.runtime,0)/60)+' h'+(state.media==='tv'?' (episode duration estimates)':''),timed.length?()=>openStatTitles('Known watched runtime',timed):null)),
       state.media==='movie'?releaseStatistics(items):null,favoritePanel,decadePanel);
   }
   let modusSection='account',profileWritePending=false;
@@ -2946,7 +3059,7 @@
     const connectionPanel=settingsGroup('About',
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
       setting('Metadata','Film Ledger uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data is supplied via TMDB / JustWatch.'),
-      setting('Version','Basher 1.5.10 · Release history'));
+      setting('Version','Basher 1.5.11 · Archive & statistics'));
     if(isLean()){
       for(const row of appearancePanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="size"],[data-action="interface"]'))row.remove();
       for(const row of dataPanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="export"],[data-action="export-local"]'))row.remove();
@@ -2996,7 +3109,7 @@
     explore:()=>{state.prefs.explored=true;savePrefs();closeModal();renderShell();navigate('library');},
     auth:button=>authModal(button.dataset.mode),
     'account-security':()=>void perform(accountSecurity),'close-modal':closeModal,'go-search':()=>navigate('search'),'go-settings':()=>navigate('settings'),'go-account':()=>{modusSection='account';navigate('settings');},'edit-profile':()=>void perform(editProfile),'edit-avatar':()=>void perform(editAvatar),
-    'library-tab':b=>{state.tab=b.dataset.value;renderLibrary();window.scrollTo(0,0);},
+    'library-tab':b=>{if(state.tab!==b.dataset.value)state.ratingFilter='all';state.tab=b.dataset.value;renderLibrary();window.scrollTo(0,0);},
     'watch-stage':b=>{state.watchStage=b.dataset.value;renderLibrary();window.scrollTo(0,0);},
     'library-decade':b=>{state.decade=b.dataset.value;if(folderDecade(state.data.folders.find(f=>f.id===state.folder)?.name)!==null)state.folder='all';renderLibrary();},
     'library-folder':b=>{state.folder=b.dataset.value;if(folderDecade(state.data.folders.find(f=>f.id===state.folder)?.name)!==null)state.decade='all';renderPage();},
@@ -3021,7 +3134,7 @@
     interface:b=>{state.prefs.mode=valid(b.dataset.value,['automatic','compact','full'],'automatic');savePrefs();renderSettings();},
     'restore-appearance':()=>confirmAction('Restore appearance?','This restores the default colors, font, layout and icon. Your titles and account are unchanged.','Restore appearance',()=>{resetAppearance();closeModal();}),
     'restore-defaults':()=>confirmAction('Restore original defaults?','This resets all interface preferences, filters and view modes, but does not remove titles.','Restore defaults',()=>{
-      state.prefs=cleanPrefs({...defaults,explored:true});state.tab='watchlist';state.decade='all';state.folder='all';state.releaseFilter='all';state.watchStage='next';state.genres.clear();state.searchDecade='all';state.query='';state.searchRequest++;state.search={status:'idle',items:[]};state.profileTab='rankings';state.media='movie';
+      state.prefs=cleanPrefs({...defaults,explored:true});state.tab='watchlist';state.decade='all';state.folder='all';state.releaseFilter='all';state.ratingFilter='all';state.watchStage='next';state.genres.clear();state.searchDecade='all';state.query='';state.searchRequest++;state.search={status:'idle',items:[]};state.profileTab='rankings';state.media='movie';
     state.libraryQuery={};state.searchTab='recommended';
     state.discoveryRequest++;clearTycheRequests();state.discoveryStarted=false;
     state.recommended={status:'idle',items:[]};
@@ -3052,6 +3165,7 @@
     if(action==='recommendation-source'){recSeed=target.value;void getRecommended(1,true);}
     if(action==='search-decade'){state.searchDecade=target.value;rerunFilteredSearch();}
     if(action==='library-release'&&state.media==='movie'&&releaseOptions.some(([id])=>id===target.value)){state.releaseFilter=target.value;renderLibrary();}
+    if(action==='library-rating'&&state.tab==='watched'&&Object.hasOwn(ratingLabels,target.value)){state.ratingFilter=target.value;renderLibrary();}
     if(action==='rank-decade'){state.rankDecade=Number(target.value);renderProfile();}
     if(action==='font'){state.prefs.font=target.value;savePrefs();renderSettings();}
     if(action==='custom-color'){state.prefs.custom=target.value;state.prefs.accent='Custom';savePrefs();renderSettings();}
@@ -3083,6 +3197,7 @@
     search:'M23.4 13.7a9.7 9.7 0 1 1-19.4 0 9.7 9.7 0 1 1 19.4 0Z M20.7 20.7 28 28',
     community:'M3 10 16 3l13 7z M5 13h22 M8 13v12m5-12v12m6-12v12m5-12v12 M5 25h22M3 29h26',
     settings:'M13 3h6l1 4 2 1 4-1 3 5-3 3v2l3 3-3 5-4-1-2 1-1 4h-6l-1-4-2-1-4 1-3-5 3-3v-2l-3-3 3-5 4 1 2-1z M20 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z',
+    undo:'M12 7 5 14l7 7 M5 14h12q11 0 11 11',
     refresh:'M27 13a11 11 0 1 0-1 9M27 5v8h-8',
     filters:'M4 7h24 M4 16h24 M4 25h24 M11 4v6 M21 13v6 M13 22v6',
     bullets:'M5 7h1 M5 16h1 M5 25h1 M11 7h16 M11 16h16 M11 25h16',

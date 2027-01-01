@@ -2194,3 +2194,55 @@ html body #main .basher-release-progress button{min-height:44px!important;color:
   .basher-release-stats th:first-child{width:32%}
   .basher-release-stats thead th{font-size:12px}
 }
+
+/* Latest Archive move. Leave the persistent account message in its own slot. */
+#notification-stack .toast.basher-move-toast{
+  width:100%;padding:4px 0 4px 13px;border-radius:0;border:0;border-top:1px solid var(--accent);
+  background:var(--surface);color:var(--text);text-align:left;box-shadow:0 3px 20px #0003
+}
+.basher-move-actions{display:flex;align-items:center;gap:4px;line-height:1.35}
+.basher-move-text{flex:1;min-width:0;overflow-wrap:anywhere}
+.basher-move-text small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+#notification-stack .basher-move-actions button{
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:none;
+  min-width:44px;min-height:44px;padding:0 4px;color:var(--ty-ink);font-size:1rem;cursor:pointer
+}
+#notification-stack .basher-move-actions .basher-move-dismiss{color:var(--muted)}
+.basher-move-actions .ty-icon{width:20px;height:20px}
+
+/* Basher 1.5.11 · Tap a statistic to see its titles. */
+html body #main button.basher-stat-link,
+html body #modal .basher-stat-list button.basher-stat-link{
+  display:flex;align-items:center;justify-content:flex-start;gap:10px;
+  min-height:46px;width:100%;min-width:0;padding:10px 4px 10px 0;
+  color:var(--muted);font:inherit;text-align:left;white-space:normal;
+  border-bottom:1px solid var(--ty-rule)!important;
+}
+.basher-stat-link>span:first-child{min-width:0;overflow-wrap:anywhere}
+.basher-stat-link>strong,.basher-stat-link>small{
+  margin-left:auto;min-width:0;color:var(--ty-ink);font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;text-align:right;
+}
+.basher-stat-list .basher-stat-link>small{flex:none;max-width:35%}
+.basher-stat-link::after{
+  content:"";flex:0 0 auto;width:.4em;height:.4em;border:solid var(--ty-ink);
+  border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin-left:2px;
+}
+.basher-stat-link:is(:hover,:focus-visible)>span:first-child{color:var(--ty-ink)}
+.basher-stat-bar>.bar{height:7px;background:var(--ty-rule)}
+.basher-stat-bar>.bar>span{background:var(--ty-ink);min-width:0}
+.basher-release-stats .basher-stat-bar>.bar>span{min-width:2px}
+.basher-release-stats .basher-stat-bar>span:first-child{flex:0 1 48%}
+.basher-release-stats .basher-stat-bar>strong{min-width:2.5ch}
+.basher-release-stats .section-heading{justify-content:space-between}
+.basher-release-overview summary{color:var(--ty-ink);padding:13px 0;cursor:pointer}
+.basher-release-overview tbody td{padding-block:0}
+html body #main .basher-release-overview td button{
+  display:block;width:100%;min-width:0;min-height:44px;color:inherit;
+  font:inherit;padding:0;text-align:right;overflow-wrap:anywhere;
+}
+.basher-release-overview td button:is(:hover,:focus-visible){text-decoration:underline}
+@media(max-width:390px){
+  html body #main button.basher-stat-link{gap:7px}
+  .basher-release-stats .basher-stat-bar>span:first-child{font-size:.94em}
+}

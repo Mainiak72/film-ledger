@@ -3,10 +3,10 @@
 const scope = new URL(self.registration.scope);
 const PREFIX = 'film-ledger-preview-static-';
 const SCOPE_PREFIX = PREFIX + encodeURIComponent(scope.pathname) + ':';
-const CACHE = SCOPE_PREFIX + '1510-name';
+const CACHE = SCOPE_PREFIX + '1511-final';
 const CORE = [
-  './index.html', './styles.css?v=1510-final', './tyche-wordmark.css?v=1510-final',
-  './cloud.js?v=1510-final', './app.js?v=1510-final', './manifest.webmanifest',
+  './index.html', './styles.css?v=1511-final', './tyche-wordmark.css?v=1511-final',
+  './cloud.js?v=1511-final', './app.js?v=1511-final', './manifest.webmanifest',
   './imperial-cinema.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'
 ];
 const coreURLs = new Set(CORE.map(path => new URL(path, scope).href));
