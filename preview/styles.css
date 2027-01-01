@@ -1634,6 +1634,11 @@ html.basher-compact body #main .list-card .basher-saved-status{text-align:left}
 
 /* Basher account lifecycle: keep primary forms and navigation legible on all widths. */
 .basher-auth-form{gap:2px}
+/* iOS gives tapped login fields :focus-visible. Keep the caret and existing divider. */
+html body #modal .auth-form input:is([type=email],[type=password]):focus{outline:none!important}
+@media(forced-colors:active){
+  html body #modal .auth-form input:is([type=email],[type=password]):focus-visible{outline:2px dotted Highlight!important}
+}
 .basher-auth-status{min-height:1.4em;line-height:1.45;margin:0 0 8px;overflow-wrap:anywhere}
 .basher-auth-switchers{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding-top:14px;border-top:1px solid var(--line)}
 .basher-auth-switchers>.button{min-height:44px}

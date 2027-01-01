@@ -3,9 +3,9 @@
 const scope = new URL(self.registration.scope);
 const PREFIX = 'film-ledger-preview-static-';
 const SCOPE_PREFIX = PREFIX + encodeURIComponent(scope.pathname) + ':';
-const CACHE = SCOPE_PREFIX + 'premium-6';
+const CACHE = SCOPE_PREFIX + 'premium-7';
 const CORE = [
-  './index.html', './styles.css?v=premium-4', './tyche-wordmark.css?v=210-final',
+  './index.html', './styles.css?v=premium-7', './tyche-wordmark.css?v=210-final',
   './cloud.js?v=210-final', './lines.css?v=basher-final-1',
   './honores.css?v=premium-6',
   './orbis.css?v=premium-2',
