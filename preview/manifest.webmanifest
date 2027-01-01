@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Film Ledger Preview",
-  "short_name": "Ledger Preview",
+  "name": "Film Ledger",
+  "short_name": "Film Ledger",
   "description": "A personal movie and television journal.",
   "start_url": "./index.html",
   "scope": "./",

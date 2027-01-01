@@ -3,7 +3,7 @@
 const scope = new URL(self.registration.scope);
 const PREFIX = 'film-ledger-preview-static-';
 const SCOPE_PREFIX = PREFIX + encodeURIComponent(scope.pathname) + ':';
-const CACHE = SCOPE_PREFIX + '1510-final';
+const CACHE = SCOPE_PREFIX + '1510-name';
 const CORE = [
   './index.html', './styles.css?v=1510-final', './tyche-wordmark.css?v=1510-final',
   './cloud.js?v=1510-final', './app.js?v=1510-final', './manifest.webmanifest',
