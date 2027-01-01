@@ -2011,3 +2011,186 @@ html body :is(.basher-hero-name,.ty-podium-name,.ty-related-name,.ty-provider){m
 @media(max-width:700px){
   html body #shell .bottom-nav{padding-top:4px!important;padding-bottom:env(safe-area-inset-bottom,0px)!important}
 }
+/* Archive and Inquire shortcuts stay accessible in every layout.
+   Only poster cards use the artwork and title in place of a Details link. */
+html body #main .poster-card .basher-archive-actions{
+  --ty-control-size:max(.8rem,12px);
+  display:flex;gap:0 2px;margin:0;padding:0;justify-content:center;
+}
+html body #main .poster-card .basher-archive-actions button.ty-quick{
+  flex:1 0 auto;min-width:44px!important;width:auto!important;padding-inline:2px!important;
+}
+html body #main .poster-card .card-action:has(.basher-archive-actions){
+  flex:0 0 auto;
+}
+html body #main .poster-card .basher-saved-status{
+  flex:1 1 100%;min-height:22px;justify-content:center;white-space:normal;text-align:center;
+}
+html body #main .poster-card .basher-saved-actions>button{
+  flex:1 1 auto!important;text-align:center;justify-content:center;
+}
+html body #main .poster-card .basher-add-actions{justify-content:center}
+html body #main .list-card .basher-add-actions{
+  width:auto;max-width:100%;gap:0 12px;align-items:center;
+}
+html body #main .list-card .basher-add-actions>.button{width:auto;min-width:0}
+html body #main .list-card .basher-archive-actions{gap:0 10px}
+@media(max-width:740px){
+  html body #main .list-card .basher-archive-actions{
+    --ty-control-size:max(.8rem,12px);gap:0 5px;
+  }
+  html body #main .list-card .basher-archive-actions button.ty-quick{padding-inline:2px!important}
+  html body #main .list-card .card-body:has(.basher-add-actions){flex-wrap:wrap;gap:2px}
+  html body #main .list-card .basher-add-actions{flex:1 1 100%;justify-content:flex-start}
+  html body #main .list-card .basher-add-actions>button{--ty-control-size:max(.8rem,12px);text-align:center}
+  html body #main .list-card .basher-saved-actions .basher-saved-status{justify-content:flex-start}
+}
+
+/* Basher 1.5.10 — keep the two engraved rules equally close to their
+   controls. Account for the label's descender space and the icon inset. */
+@media(max-width:700px),(max-width:1000px) and (max-height:500px) and (pointer:coarse){
+  html{
+    scroll-padding-block-start:calc(110px + env(safe-area-inset-top,0px));
+    scroll-padding-block-end:calc(72px + env(safe-area-inset-bottom,0px));
+  }
+  html:is([data-screen=community],[data-screen=settings]){
+    scroll-padding-block-start:calc(66px + env(safe-area-inset-top,0px));
+  }
+  #shell{--basher-edge-gap:12px}
+  html body #shell .ty-header #media-switch>button{
+    display:flex;align-items:flex-end;justify-content:center;
+    padding-block:4px calc(var(--basher-edge-gap) + 1px - .25em)!important;
+  }
+  html body #shell .bottom-nav .ty-nav-items button{
+    justify-content:flex-start;
+    padding-block:calc(var(--basher-edge-gap) - 4px) 2px!important;
+  }
+}
+
+/* A button and a text metric share the same baseline, column and spacing. */
+html body #main .metrics>.metric{
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  width:100%;text-align:center;line-height:1.25;gap:5px;padding:10px 2px;
+}
+html body #main .metrics>.metric>*{max-width:100%}
+@media(max-width:700px){
+  html body #main .metrics{gap:8px 12px;margin:10px 0}
+  html body #main #library-controls .watch-stage-row,
+  html body #main #settings-content .setting>.segmented{
+    min-width:0;width:100%;padding-inline:0!important;
+  }
+  html body #main #library-controls .watch-stage-row>.segmented,
+  html body #main #settings-content .setting>.segmented{
+    display:grid!important;grid-template-columns:none;grid-auto-flow:column;
+    grid-auto-columns:minmax(min-content,1fr);align-items:stretch;gap:0!important;
+    justify-content:start!important;width:100%;padding:0!important;
+  }
+  html body #main #library-controls .watch-stage-row>.segmented>button,
+  html body #main #settings-content .setting>.segmented>button{
+    width:100%!important;min-height:44px!important;text-align:center;
+    padding-inline:3px!important;white-space:nowrap!important;
+  }
+  html body #main #settings-content .ty-modus-nav{
+    grid-template-columns:minmax(min-content,1fr) minmax(min-content,1.55fr)
+      minmax(min-content,1.95fr) minmax(min-content,1fr);
+    align-items:stretch;
+  }
+  html body #main #settings-content .ty-modus-nav>button{
+    font-size:.81rem!important;line-height:1.2!important;
+  }
+  html body #main #settings-content .setting>.ty-poses{
+    width:100%;display:grid!important;grid-template-columns:repeat(4,minmax(min-content,1fr));
+    align-items:stretch;gap:0!important;padding-inline:0!important;
+  }
+  html body #main #settings-content .setting>.ty-poses>button{
+    width:100%!important;min-width:0;padding-inline:2px!important;
+  }
+}
+@media(max-width:360px){
+  html body #main #settings-content .ty-modus-nav,
+  html body #main #settings-content .setting>.ty-poses{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+}
+@media(max-width:700px){
+  html[data-size=large] body #main #settings-content .ty-modus-nav,
+  html[data-size=large] body #main #settings-content .setting>.ty-poses{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+}
+/* About owns the artwork, folders and controls. Keep the first actions
+   near the title and align each credit label with its own value. */
+html body #modal.ty-cinema-modal .basher-detail-scroll>.ty-title-actions{
+  display:flex;justify-content:center;gap:0 6px;margin-block:-5px;
+}
+html body #modal.ty-cinema-modal .basher-detail-scroll>.ty-title-actions>.ty-quick{
+  flex:1 1 auto;max-width:12rem;min-height:44px!important;
+  font-size:var(--ty-control-size,.89rem)!important;
+}
+html body #modal.ty-cinema-modal .ty-cinema-facts{
+  grid-template-columns:minmax(0,1fr);align-items:start;gap:8px;
+}
+html body #modal.ty-cinema-modal .ty-cinema-fact{
+  grid-template-columns:min(29%,8rem) minmax(0,1fr);
+  align-items:baseline;align-content:start;gap:2px 10px;
+}
+.ty-cinema-fact dt{line-height:1.35;overflow-wrap:anywhere}
+@media(max-width:340px){
+  html body #modal.ty-cinema-modal .ty-cinema-fact{grid-template-columns:minmax(0,1fr)}
+}
+
+/* Compact offers without reducing tap targets or the large text setting. */
+html body #modal.ty-cinema-modal .ty-watch-panel{gap:7px}
+html body #modal.ty-cinema-modal .ty-watch-panel .ty-cinema-section{gap:0}
+html body #modal.ty-cinema-modal .ty-watch-panel .ty-cinema-section h3{font-size:.89rem}
+.ty-watch-panel .ty-provider-list{column-gap:10px}
+.ty-watch-panel .ty-provider img{height:21px;width:21px}
+.ty-watch-panel a.ty-provider{min-height:44px;padding-block:3px;font-size:max(13px,.77rem)}
+.ty-watch-panel .ty-watch-links{
+  display:flex;gap:0 12px;justify-content:space-between;
+  align-items:center;flex-wrap:wrap;border:0;padding:0;
+}
+.ty-watch-panel .ty-watch-links .ty-cinema-link{
+  display:flex;align-items:center;min-height:44px;min-width:44px;padding-block:5px;
+}
+.ty-watch-panel .ty-watch-links button{min-height:44px}
+@media(min-width:700px){
+  html:not([data-size=large]) .ty-watch-panel .ty-provider-list{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+html body #modal.ty-cinema-modal .ty-extra-panel .ty-cinema-section{gap:3px}
+.ty-extra-panel .ty-cinema-videos{gap:0 14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))}
+.ty-extra-panel .ty-cinema-link,.ty-extra-panel .ty-more-videos summary{
+  min-height:44px;padding:10px 0;line-height:1.4;font-size:.87rem;
+}
+.ty-extra-panel .ty-cinema-link{border-bottom:1px solid var(--ty-rule)}
+.ty-extra-panel .ty-more-videos{min-width:0}
+.ty-extra-panel .ty-more-videos summary{cursor:pointer;color:var(--text)}
+
+/* One release classification drives About, the Archive and Persona. */
+html body #main #library-controls .basher-release-filter{
+  display:flex;align-items:center;justify-content:center;gap:8px 18px;flex-wrap:wrap;
+  border-block-start:1px solid var(--ty-rule);color:var(--ty-ink);
+}
+html body #main #library-controls .basher-release-filter select{width:auto;max-width:100%;min-height:44px}
+html.basher-compact body #main #library-controls .basher-release-filter{display:none!important}
+.basher-release-detail,.basher-release-progress,.basher-release-result{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:2px 12px;
+}
+.basher-release-result{margin:4px 0 8px}
+.basher-release-detail{font-size:.9rem;line-height:1.4;padding-block:4px}
+.basher-release-detail span,.basher-release-stats thead th{color:var(--muted)}
+.basher-release-detail strong,.basher-release-stats td{color:var(--ty-ink)}
+.basher-release-progress{flex:1 1 auto;justify-content:flex-end;min-width:0}
+html body #main .basher-release-progress button{min-height:44px!important;color:var(--ty-ink)!important;padding:4px 1px!important}
+.basher-release-stats .basher-release-progress{justify-content:space-between;margin-top:6px}
+.basher-release-stats table{border-collapse:collapse;width:100%;table-layout:fixed;margin-top:10px;font-size:clamp(13px,.87rem,18px);font-variant-numeric:tabular-nums}
+.basher-release-stats th,.basher-release-stats td{padding:10px 1px;text-align:right;line-height:1.25;vertical-align:middle;overflow-wrap:anywhere}
+.basher-release-stats th:first-child{width:37%;text-align:left}
+.basher-release-stats th{font-weight:inherit}
+.basher-release-stats thead th{font-size:.93em}
+.basher-release-stats tbody tr{border-top:1px solid var(--ty-rule)}
+@media(max-width:360px){
+  .basher-release-stats th:first-child{width:32%}
+  .basher-release-stats thead th{font-size:12px}
+}

@@ -128,7 +128,7 @@
   const state = {
     prefs:cleanPrefs(read(KEYS.prefs,defaults)), explore:cleanSnapshot(read(KEYS.explore,null)), data:emptySnapshot(),
     account:null, base:emptySnapshot(), dirty:false, cloudVersion:null, revision:0, generation:0, syncing:false, cloudStatus:'local', cloudError:'',
-    page:'library', tab:'watchlist', watchStage:'next', decade:'all', folder:'all', profileTab:'rankings', media:'movie', rankType:'top', rankDecade:null,
+    page:'library', tab:'watchlist', watchStage:'next', releaseFilter:'all', decade:'all', folder:'all', profileTab:'rankings', media:'movie', rankType:'top', rankDecade:null,
     query:'',genres:new Set(),searchDecade:'all',searchRequest:0,search:{status:'idle',items:[]},recommended:{status:'idle',items:[]},seasonal:{status:'idle',items:[]},
     discoveryStarted:false,discoveryRequest:0,runtimeCache:new Map(),chat:[],askBusy:false,askError:'',detailToken:0,detail:null
   };
@@ -318,7 +318,9 @@
     if(location.hash!=='#'+page) history.replaceState(null,'','#'+page);
     renderPage();
     if(focus)$('main').focus({preventScroll:true});
-    if(changed||focus)window.scrollTo(0,changed?(pageScroll.get(state.media+':'+page)||0):0);
+    // Restore deep reading positions, but keep the Archive tabs fully exposed on shallow returns.
+    const y=changed?(pageScroll.get(state.media+':'+page)||0):0;
+    if(changed||focus)window.scrollTo(0,page==='library'&&y<($('library-tabs')?.offsetHeight||44)+($('library-title')?.offsetHeight||32)+24?0:y);
     if(page==='search') {
       if(state.searchNeedsRefresh) void runSearch();
       if(!state.discoveryStarted) void loadDiscovery();
@@ -509,7 +511,7 @@
     if(!user?.id)throw new Error('The account session does not contain a user.');
     dismissAccountNotice();resetAvatar();
     tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
-    transition=true;clearTimeout(syncTimer);state.generation++;state.syncing=false;state.revision=0;
+    transition=true;clearTimeout(syncTimer);stopReleaseJob();state.generation++;state.syncing=false;state.revision=0;
     state.account=cloud.entitlements.fromUser(user,verified);
     const cache=cachedAccount(user.id);
     state.data=cache?.data||emptySnapshot();state.base=cache?.base||emptySnapshot();state.dirty=cache?.dirty||false;state.cloudVersion=cache?.cloudVersion??null;
@@ -536,7 +538,7 @@
   function exitAccount() {
     dismissAccountNotice();resetAvatar();
     tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
-    clearTimeout(syncTimer);state.generation++;state.account=null;state.base=emptySnapshot();state.cloudVersion=null;state.dirty=false;state.syncing=false;state.cloudStatus='local';state.cloudError='';
+    clearTimeout(syncTimer);stopReleaseJob();state.generation++;state.account=null;state.base=emptySnapshot();state.cloudVersion=null;state.dirty=false;state.syncing=false;state.cloudStatus='local';state.cloudError='';
     state.data=state.explore;state.chat=[];state.askBusy=false;state.askError='';state.discoveryStarted=false;removeKey(KEYS.active);
     state.page='library';state.tab='watchlist';state.folder='all';state.decade='all';if(location.hash!=='#library')history.replaceState(null,'','#library');closeModal();renderShell();
   }
@@ -811,16 +813,21 @@
       if(generation===state.generation&&!transition)removeItem(key);
     });
   }
-  function titleActions(item,{details=true}={}){
+  function titleActions(item,{details=true,archiveMode='',removable=!archiveMode}={}){
+    const posterCard=archiveMode==='posters',watchlist=item.status==='watchlist';
+    const canQueue=watchlist||(item.status==='watching'&&item.watching==='now');
+    const canStart=watchlist||(item.status==='watching'&&item.watching==='next');
+    const ratingLabel=item.rating==null?'Rate':'Edit rating';
     const key=item.key,action=(name,fn,cls='',label=name,secondary=true)=>el('button',{type:'button',
-      class:'ty-quick '+cls+(details&&secondary?' basher-desktop-action':'')+(details&&!secondary?' basher-primary-detail':''),
-      'data-focus-key':key+':'+name,'aria-label':label+' — '+item.title,onclick:fn},name);
-    return el('div',{class:'ty-title-actions'+(details?' basher-card-actions':''),role:'group','aria-label':'Actions for '+item.title},
-      details?action('Details',()=>void perform(()=>openDetails(key)),'','Details',false):null,
-      item.status!=='watched'&&!(item.status==='watching'&&item.watching==='next')?action('Next',()=>moveTitle(key,'next'),'','Move to Up Next'):null,
-      item.status!=='watched'&&!(item.status==='watching'&&item.watching==='now')?action('Now',()=>moveTitle(key,'now'),'','Move to Watching Now'):null,
-      action(item.rating==null?'Rate':'Edit rating',()=>openRating(key),'ty-rate','Rate'),
-      action('Delete',()=>confirmRemoveTitle(key),'danger','Delete'));
+      class:'ty-quick '+cls+(details&&secondary&&!archiveMode?' basher-desktop-action':'')+(details&&!secondary?' basher-primary-detail':''),
+      'data-focus-key':key+':'+name,'aria-label':label+' — '+item.title,title:label!==name?label:null,onclick:fn},name);
+    const compactLabels=posterCard&&watchlist;
+    return el('div',{class:'ty-title-actions'+(archiveMode?' basher-archive-actions':details?' basher-card-actions':''),role:'group','aria-label':'Actions for '+item.title},
+      details&&!posterCard?action('Details',()=>void perform(()=>openDetails(key)),'','Details',false):null,
+      canQueue?action(compactLabels?'Next':'Up Next',()=>moveTitle(key,'next'),'','Move to Up Next'):null,
+      canStart?action(compactLabels?'Now':'Start',()=>moveTitle(key,'now'),'','Start watching now'):null,
+      action(ratingLabel,()=>openRating(key),'ty-rate'),
+      removable?action('Delete',()=>confirmRemoveTitle(key),'danger','Delete'):null);
   }
   function folderScope(){
     if(state.folder!=='all'&&!state.data.folders.some(f=>f.id===state.folder))state.folder='all';
@@ -907,18 +914,20 @@
     const label=el('button',{type:'button',class:'title-button','data-focus-key':'title:'+key,onclick:details},title.title);
     let action;
     const attrs={type:'button','data-focus-key':'add:'+key};
-    if(library)action=saved?titleActions(saved):null;
+    if(library)action=saved?titleActions(saved,{archiveMode:state.page==='profile'?'':mode}):null;
     else if(!saved)action=el('button',{...attrs,class:'button primary ty-add',onclick:()=>addResult(key)},'Add to watchlist');
     else action=el('span',{class:'basher-saved-status'},saved.status==='watched'?'✓ Watched'+(saved.rating==null?'':' · '+formatRating(saved.rating)):isNewAddition(saved)?'✓ Added':'✓ In library');
-    const rate=!library&&saved&&saved.rating==null?el('button',{type:'button',class:'basher-rate ty-quick',
-      'data-focus-key':key+':Rate','aria-label':'Rate — '+title.title,onclick:()=>openRating(key)},'Rate'):null;
-    const remove=!library&&saved?el('button',{...attrs,class:'basher-remove danger','aria-label':'Remove '+title.title+' from library',onclick:()=>removeDiscoveryTitle(key)},'Remove'):null;
+    const ratingLabel=saved?.rating==null?'Rate':'Edit rating';
+    // Restore keyboard focus from Add onto Rate, never Remove.
+    const rate=!library&&saved?el('button',{...attrs,class:'basher-rate ty-quick',
+      'aria-label':ratingLabel+' — '+title.title,onclick:()=>openRating(key)},ratingLabel):null;
+    const remove=!library&&saved?el('button',{type:'button','data-focus-key':'remove:'+key,class:'basher-remove danger','aria-label':'Remove '+title.title+' from library',onclick:()=>removeDiscoveryTitle(key)},'Remove'):null;
     const cls=(mode==='posters'?'poster-card':'list-card'+(mode==='dots'?' dot-card':''))+(!library&&saved?' ty-saved':'')+(library?' ty-library-card':'');
     return el('article',{class:cls},art,el('div',{class:'card-body'},el('div',{class:'title-wrap'},label,el('p',{class:'title-meta'},meta(library?title:(saved||title))),
         library&&saved?.rating!=null?el('p',{class:'score ty-card-score'},score(saved)):null,
         library?folderLabels(saved):null,
-        library&&mode==='posters'&&!isLean()&&title.overview?el('p',{class:'ty-card-overview'},title.overview):null),el('div',{class:'card-action'+(!library&&saved?' basher-saved-actions':'')},action,
-        !library&&saved?el('button',{type:'button',class:'basher-primary-detail ty-quick',
+        library&&mode==='posters'&&!isLean()&&title.overview?el('p',{class:'ty-card-overview'},title.overview):null),el('div',{class:'card-action'+(!library?(saved?' basher-saved-actions':' basher-add-actions'):'')},action,
+        !library&&mode!=='posters'?el('button',{type:'button',class:'basher-primary-detail ty-quick',
           'data-focus-key':key+':Details','aria-label':'Details — '+title.title,onclick:details},'Details'):null,rate,remove)));
   }
 
@@ -1148,6 +1157,8 @@
       )
     ));
 
+    if(state.media==='movie')controls.push(el('label',{class:'basher-release-filter secondary-control'},'Release type',
+      select('Release type','library-release',releaseOptions,state.releaseFilter)));
     controls.push(libraryFilterChips());
     set('library-controls',controls);
     renderLibraryResults();
@@ -1183,6 +1194,8 @@
       );
     }
 
+    const filterRelease=state.media==='movie'&&state.releaseFilter!=='all';
+    if(filterRelease)shown=shown.filter(t=>releaseKind(t)===state.releaseFilter);
     const warning=state.account && state.cloudStatus==='error'
       ? notice(
           state.cloudError||'Sync failed. Your local changes are safe.',
@@ -1193,6 +1206,8 @@
 
     void supplySortDetails(shown);
     set('library-content',warning,
+      filterRelease?el('div',{class:'basher-release-result'},el('span',{class:'fine'},shown.length+' match'+(shown.length===1?'':'es')+' · '+releaseMarket),
+        releaseProgress(releaseMovies())):null,
       shown.length
         ? cards(sortItems(shown),'library',viewMode(libraryViewScope()))
         : empty(
@@ -1240,7 +1255,7 @@
     for(const folder of sortedFolders()) {
       const count=state.data.items.filter(x=>x.folderIds.includes(folder.id)).length;
       list.append(el('div',{class:'stat-row'},el('div',{},el('strong',{},folder.name),el('p',{class:'fine'},count+' title(s)')),el('div',{class:'folder-controls'},
-        el('button',{class:'button secondary compact',type:'button',onclick:()=>{state.folder=folder.id;state.decade='all';closeModal();navigate('library');}},'View'),
+        el('button',{class:'button secondary compact',type:'button',onclick:()=>{state.folder=folder.id;state.decade='all';state.releaseFilter='all';closeModal();navigate('library');}},'View'),
         el('button',{class:'button secondary compact',type:'button',onclick:()=>folderEditor(folder)},'Rename'),
         el('button',{class:'button danger compact',type:'button',disabled:count>0,title:count?'Move titles out before deleting':'Delete empty folder',onclick:()=>{
           if(state.data.items.some(i=>i.folderIds.includes(folder.id)))return;
@@ -1276,7 +1291,10 @@
     if(title.detailsLoaded&&!force)return title;
     const key=title.key;
     if(!detailsRequests.has(key))detailsRequests.set(key,(async()=>{
-      const result=await cachedTMDB('/'+title.type+'/'+title.tmdbId,{append_to_response:'credits,watch/providers'},force);
+      const epoch=metadataCacheEpoch,gen=state.generation;
+      const append=title.type==='movie'?'credits,watch/providers,release_dates':'credits,watch/providers';
+      const result=await cachedTMDB('/'+title.type+'/'+title.tmdbId,{append_to_response:append},force);
+      if(epoch===metadataCacheEpoch&&gen===state.generation&&recordRelease(title,result))refreshReleaseViews();
       if(!isTitleDetail(result,title))throw new Error('The metadata service did not return detail data for this title.');
       const region=detailRegion();
       const available=result['watch/providers']?.results?.[region]||{};
@@ -1289,7 +1307,11 @@
   }
   async function hydrateSaved(key) {
     const item=findItem(key);
-    if(!item||item.detailsLoaded||!cloud.configured())return;
+    if(!item||!cloud.configured())return;
+    if(item.detailsLoaded){
+      if(item.type==='movie'&&navigator.onLine&&needsRelease(item))void fetchRelease(item).then(refreshReleaseViews).catch(()=>{});
+      return;
+    }
     const generation=state.generation;
     try {
       const enriched=await getMetadata(item);
@@ -1303,7 +1325,7 @@
     if(!title)return;
     const token=++state.detailToken,generation=state.generation;
     state.detail={key,title,tab:'about',loading:force||!title.detailsLoaded,error:''};renderDetail();$('basher-detail-scroll').scrollTop=0;
-    if(title.detailsLoaded&&!force)return;
+    if(title.detailsLoaded&&!force){await loadDetailRelease(state.detail);return;}
     try {
       const enriched=await getMetadata(title,force);
       if(state.detailToken!==token||state.generation!==generation)return;
@@ -1386,11 +1408,11 @@
   }
   function detailAbout(t,item,detail){
     const facts=[detailFact('Director',t.directors.join(', ')),detailFact('Cast',t.actors.join(', ')),
-      detailFact('Studios',t.studios.join(', ')),detailFact('Country',t.countries.filter(code=>!/^(theatrical|streaming|television|tv|digital|physical|home video|direct[- ]to[- ]video|festival)$/i.test(code.trim())).map(countryName).join(', ')),
+      detailFact('Studios',t.studios.join(', ')),detailFact('Country',titleCountries(t).map(countryName).join(', ')),
       detailFact('Original language',t.language?languageName(t.language):'')].filter(Boolean);
     const overview=detailSection('Synopsis',el('p',{class:'ty-cinema-overview'},t.overview||'A synopsis is not available yet.'));
     const notes=item?personalNotes(item,detail):null;
-    return el('div',{class:'ty-cinema-panel'},overview,facts.length?detailSection('Credits & information',el('dl',{class:'ty-cinema-facts'},facts)):null,notes);
+    return el('div',{class:'ty-cinema-panel'},releaseDetail(t,detail),overview,facts.length?detailSection('Credits & information',el('dl',{class:'ty-cinema-facts'},facts)):null,notes);
   }
   function languageName(code){
     try{return new Intl.DisplayNames([navigator.language||'en-US'],{type:'language'}).of(code)||code;}catch{return code;}
@@ -1445,10 +1467,15 @@
     ].find(([pattern])=>pattern.test(name));
     return official?{url:official[1],direct:true}:{url:providerLink(rich.available?.link)||watchSearch(t,rich.region),direct:false};
   }
-  function detailProviderGroup(label,providers,t,rich){
-    if(!Array.isArray(providers))return null;
+  function providerMap(providers){
     const byName=new Map();
-    for(const provider of providers){const name=str(provider?.provider_name).trim();if(name&&!byName.has(name.toLowerCase()))byName.set(name.toLowerCase(),provider);}
+    if(Array.isArray(providers))for(const provider of providers){
+      const name=str(provider?.provider_name).trim().toLowerCase();
+      if(name&&!byName.has(name))byName.set(name,provider);
+    }
+    return byName;
+  }
+  function detailProviderGroup(label,byName,t,rich){
     if(!byName.size)return null;
     return detailSection(label,el('div',{class:'ty-provider-list'},[...byName.values()].map(provider=>{
       const path=validArtPath(provider.logo_path),{url,direct}=providerDestination(provider,t,rich);
@@ -1469,23 +1496,34 @@
     const names=t.providers.length?detailSection('Previously saved providers',el('p',{},t.providers.join(' · ')),el('p',{class:'fine'},'Availability has not been verified.')):null;
     if(!rich||rich.status==='loading')return el('div',{class:'ty-cinema-panel'},loading('Checking availability…'),names);
     if(rich.status==='error')return el('div',{class:'ty-cinema-panel'},notice('Live availability unavailable. '+rich.error,'error',detailRefresh('Retry')),names);
-    const available=rich.available;
-    const groups=available?[
-      detailProviderGroup('Free',available.free,t,rich),
-      detailProviderGroup('Free with ads',available.ads,t,rich),
-      detailProviderGroup('Subscription',available.flatrate,t,rich),
-      detailProviderGroup('Rent',available.rent,t,rich),
-      detailProviderGroup('Buy',available.buy,t,rich)
-    ].filter(Boolean):[];
+    const available=rich.available||{};
+    const free=providerMap(available.free),ads=providerMap(available.ads);
+    const rent=providerMap(available.rent),buy=providerMap(available.buy),both=new Map();
+    // Never infer a shared offer from a shared storefront, e.g. Amazon channels.
+    for(const [name,rental] of rent){
+      const purchase=buy.get(name);
+      if(!purchase)continue;
+      if(rental.provider_id!=null&&purchase.provider_id!=null&&String(rental.provider_id)!==String(purchase.provider_id))continue;
+      both.set(name,{...rental,logo_path:validArtPath(rental.logo_path)||purchase.logo_path});
+      rent.delete(name);buy.delete(name);
+    }
+    const groups=[
+      detailProviderGroup('Free',free,t,rich),
+      detailProviderGroup('Free with ads',ads,t,rich),
+      detailProviderGroup('Subscription',providerMap(available.flatrate),t,rich),
+      detailProviderGroup('Rent or buy',both,t,rich),
+      detailProviderGroup('Rent',rent,t,rich),
+      detailProviderGroup('Buy',buy,t,rich)
+    ].filter(Boolean);
     const link=providerLink(available?.link);
-    const hasFree=['free','ads'].some(kind=>Array.isArray(available?.[kind])&&available[kind].some(p=>str(p?.provider_name).trim()));
+    const hasFree=free.size||ads.size;
     return el('div',{class:'ty-cinema-panel ty-watch-panel'},el('div',{class:'ty-cinema-section-head'},el('h3',{},'Availability'),el('span',{class:'fine'},detailRegionName(rich.region))),
       rich.stale?notice('Showing saved availability while offline.'):null,
       !hasFree&&rich.providerData?el('p',{class:'fine ty-free-status'},'No free offers listed for this region.'):null,
       groups.length?groups:el('p',{class:'muted'},rich.providerData?'No provider listings returned for this region.':'Provider information was not included in the response.'),
       !groups.length?names:null,
-      el('div',{class:'ty-watch-links'},detailExternalLink(watchSearch(t,rich.region),'Check more offers, including free options, on JustWatch'),link?detailExternalLink(link,'See title availability on TMDB'):null),
-      el('p',{class:'fine'},'Service links open official catalogs or the title’s availability page. Watch-provider data via TMDB / JustWatch; availability may change.'),detailRefresh());
+      el('div',{class:'ty-watch-links'},detailExternalLink(watchSearch(t,rich.region),'JustWatch'),link?detailExternalLink(link,'TMDB'):null,detailRefresh('Refresh')),
+      el('p',{class:'fine'},'Availability via TMDB / JustWatch. Links open service catalogs or title listings. Offers may change.'));
 
   }
   function cinemaRelated(items){
@@ -1501,9 +1539,13 @@
     const videos=(rich.videos||[]).filter(v=>v?.site==='YouTube'&&/^[A-Za-z0-9_-]{11}$/.test(str(v.key))&&['Trailer','Teaser','Featurette','Behind the Scenes','Clip'].includes(v.type))
       .sort((a,b)=>Number(!!b.official)-Number(!!a.official)||Number(b.type==='Trailer')-Number(a.type==='Trailer')).slice(0,8);
     const related=rich.related.filter(t=>!rich.collection?.items.some(c=>c.key===t.key));
-    return el('div',{class:'ty-cinema-panel'},
+    const clip=v=>detailExternalLink('https://www.youtube.com/watch?v='+v.key,str(v.name)||v.type);
+    const more=videos.length-2;
+    return el('div',{class:'ty-cinema-panel ty-extra-panel'},
       rich.stale?notice('Showing saved media information while offline.'):null,
-      videos.length?detailSection('Trailers & extras',el('div',{class:'ty-cinema-videos'},videos.map(v=>detailExternalLink('https://www.youtube.com/watch?v='+v.key,str(v.name)||v.type)))):null,
+      videos.length?detailSection('Trailers & extras',el('div',{class:'ty-cinema-videos'},videos.slice(0,2).map(clip)),
+        more>0?el('details',{class:'ty-more-videos',open:!!rich.videosOpen,ontoggle:e=>{rich.videosOpen=e.target.open;}},
+          el('summary',{},more+' more video'+(more===1?'':'s')),el('div',{class:'ty-cinema-videos'},videos.slice(2).map(clip))):null):null,
       rich.collectionLoading?loading('Finding films in the collection…'):rich.collection?.items.length?detailSection(rich.collection.name,cinemaRelated(rich.collection.items)):null,
       rich.collectionError?el('p',{class:'fine'},'Film collection information is unavailable.'):null,
       related.length?detailSection('Related titles',cinemaRelated(related)):null,
@@ -1523,22 +1565,17 @@
     }catch(error){if(state.detail===detail&&state.detailToken===token&&state.generation===generation){detail.loading=false;detail.error=safeError(error);}}
     if(state.detail===detail&&state.detailToken===token&&state.generation===generation)renderDetail();
   }
-  function renderDetail(){
-    if(!state.detail)return;
-    const detail=state.detail,{key,title,loading:busy,error}=detail,item=findItem(key),t=item||title;
-    const tab=detail.tab||'about';
-    const tabs=el('nav',{class:'ty-cinema-tabs','aria-label':'Title detail sections'},
-      [['about','About'],['watch','Where to watch'],['extra','Extra media']].map(([id,name])=>
-        el('button',{type:'button','aria-pressed':String(tab===id),'data-focus-key':'cinema-tab:'+id,onclick:()=>cinemaTab(id)},name)));
+  function detailOverviewContent(t,item,detail){
+    const {key,loading:busy,error}=detail;
     const folderNames=item?sortedFolders().filter(f=>item.folderIds.includes(f.id)).map(f=>f.name):[];
     const folderRow=item?el('div',{class:'ty-detail-folder'},el('div',{},el('strong',{},'Folders'),folderNames.length?el('p',{class:'fine'},folderNames.join(' · ')):null),
       el('button',{type:'button',class:'button primary','data-focus-key':'detail-folders',onclick:()=>assignFolders(key)},folderNames.length?'Edit folders':'Add to folder')):null;
-    const contents=[detailHero(t,item),folderRow,
-      tab==='about'?el('div',{class:'ty-cinema-about'},busy?loading('Loading title details…'):error?notice('Additional details unavailable: '+error,'',btn('Retry details','retry-detail',{compact:true})):!t.overview?btn('Refresh details','retry-detail',{compact:true}):null,detailAbout(t,item,detail)):
-      tab==='watch'?detailWatch(t,detail.rich):detailExtra(detail.rich)];
+    const shortcuts=item?titleActions(item,{details:false,removable:false}):
+      el('button',{type:'button',class:'button primary',onclick:()=>addResult(key)},'Add to watchlist');
+    const contents=[detailHero(t,item),shortcuts,folderRow,
+      el('div',{class:'ty-cinema-about'},busy?loading('Loading title details…'):error?notice('Additional details unavailable: '+error,'',btn('Retry details','retry-detail',{compact:true})):!t.overview?btn('Refresh details','retry-detail',{compact:true}):null,detailAbout(t,item,detail))];
     if(item) {
-      const actions=titleActions(item,{details:false});
-      const controls=[actions];
+      const controls=[];
       // Retain the existing ability to mark a title watched without assigning a rating.
       if(item.status!=='watched'){
         const forward=el('div',{class:'ty-detail-extra'},el('button',{type:'button',class:'button quiet',onclick:()=>{
@@ -1548,9 +1585,23 @@
         if(item.status==='watching')forward.append(el('button',{type:'button',class:'button quiet',onclick:()=>{if(updateItem(key,{status:'watchlist'})){closeModal();toast('Moved to Watchlist.');}}},'Return to Watchlist'));
         controls.push(forward);
       }
+      const actions=el('div',{class:'ty-title-actions'});
       if(item.rating!==null)actions.append(el('button',{type:'button',class:'ty-quick basher-clear-rating',onclick:()=>{if(updateItem(key,{rating:null})){renderDetail();toast('Rating cleared. Title remains Watched.');}}},'Clear rating'));
+      actions.append(el('button',{type:'button',class:'ty-quick danger','aria-label':'Delete — '+t.title,onclick:()=>confirmRemoveTitle(key)},'Delete'));
+      controls.push(actions);
       contents.push(el('div',{class:'detail-controls'},controls));
-    } else contents.push(el('button',{type:'button',class:'button primary',onclick:()=>addResult(key)},'Add to watchlist'));
+    }
+    return contents;
+  }
+  function renderDetail(){
+    if(!state.detail)return;
+    const detail=state.detail,item=findItem(detail.key),t=item||detail.title;
+    const tab=detail.tab||'about';
+    const tabs=el('nav',{class:'ty-cinema-tabs','aria-label':'Title detail sections'},
+      [['about','About'],['watch','Where to watch'],['extra','Extra media']].map(([id,name])=>
+        el('button',{type:'button','aria-pressed':String(tab===id),'data-focus-key':'cinema-tab:'+id,onclick:()=>cinemaTab(id)},name)));
+    const contents=tab==='about'?detailOverviewContent(t,item,detail):
+      tab==='watch'?detailWatch(t,detail.rich):detailExtra(detail.rich);
     const modal=$('modal'),same=modal.open&&modal.classList.contains('ty-cinema-modal'),scroll=same?($('basher-detail-scroll')?.scrollTop||0):0;
     const pane=el('div',{class:'basher-detail-scroll',id:'basher-detail-scroll'},contents);
     showModal(t.title,tabs,pane);
@@ -1566,6 +1617,182 @@
   let discoveryCache=rawDiscoveryCache?.version===metadataCacheVersion&&isObject(rawDiscoveryCache.entries)?rawDiscoveryCache.entries:{};
   const metadataRequests=new Map();
   let metadataCacheEpoch=0;
+
+  // First documented distribution in the same market as Where to watch.
+  // Festival premieres (1) and today's providers do not tell how a movie opened.
+  const releaseLabels={
+    theatrical:'Theatrical',limited:'Limited theatrical',streaming:'Streaming first',
+    digital:'Digital first',sameDay:'Theaters + digital',television:'TV first',physical:'Physical first',
+    unknown:'Unknown',unchecked:'Not checked'
+  };
+  const releaseOptions=[['all','All release types'],...Object.entries(releaseLabels)];
+  const releaseMarket=detailRegion();
+  const releaseCacheKey=KEYS.cache+'-releases-v1';
+  const releases=new Map(),releaseRequests=new Map();
+  let releaseJob=null, releaseMessage='';
+  function releaseKind(t){return t.type==='movie'?releases.get(t.tmdbId)?.kind||'unchecked':'unchecked';}
+  function classifyRelease(results,region){
+    const events=results.filter(m=>m?.iso_3166_1===region&&Array.isArray(m.release_dates))
+      .flatMap(m=>m.release_dates).filter(e=>[2,3,4,5,6].includes(e?.type))
+      .map(e=>({type:e.type,date:titleDate(str(e.release_date).slice(0,10)),note:str(e.note)}))
+      .filter(e=>e.date).sort((a,b)=>a.date.localeCompare(b.date));
+    if(!events.length)return {kind:'unknown',date:''};
+    const date=events[0].date,opening=events.filter(e=>e.date===date);
+    const has=type=>opening.some(e=>e.type===type);
+    const theater=has(3)||has(2);
+    // Digital also covers purchases and rentals. Require a streaming cue on that date.
+    const streaming=opening.some(e=>e.type===4&&
+      !/\b(?:rentals?|rent|purchases?|buy|pvod|tvod|vod|itunes|premium vod|early access)\b/i.test(e.note)&&
+      /\b(?:netflix|hulu|hbo max|peacock|paramount plus|disney plus|apple tv plus|svod|streaming|direct to streaming|prime video|amazon prime|mubi|crunchyroll|shudder)\b|^(?:max|disney\+|paramount\+|apple tv\+|discovery\+|amc\+)(?:\s|$)/i.test(e.note.trim()));
+    const kind=theater&&has(4)?'sameDay':has(3)?'theatrical':has(2)?'limited':
+      has(6)?'television':has(4)?(streaming?'streaming':'digital'):'physical';
+    const expanded=kind==='limited'?events.find(e=>e.type===3)?.date:'';
+    return {kind,date,expanded:expanded||''};
+  }
+  function releaseCountries(codes){
+    return Array.isArray(codes)?[...new Set(codes.filter(c=>typeof c==='string'&&/^[A-Z]{2}$/.test(c)))].slice(0,24):[];
+  }
+  function titleCountries(t){
+    const origin=t.type==='movie'&&releases.get(t.tmdbId)?.countries;
+    if(origin?.length)return origin;
+    return t.countries.filter(code=>!/^(?:theatrical(?: \(limited\))?|limited(?: theatrical)?|streaming|television|tv|digital|physical|home video|direct[- ]to[- ](?:video|streaming)|festival|vod|dvd|unknown|cinema)$/i.test(code.trim()));
+  }
+  function readReleases(){
+    const saved=read(releaseCacheKey,null);
+    if(saved?.region!==releaseMarket||!Array.isArray(saved.entries))return;
+    for(const r of saved.entries.slice(-5000)){
+      if(!Number.isSafeInteger(r?.id)||r.id<1||!Object.hasOwn(releaseLabels,r.kind)||r.kind==='unchecked'||!Number.isFinite(r.checked))continue;
+      const date=titleDate(r.date);
+      if(!date&&r.kind!=='unknown')continue;
+      releases.set(r.id,{id:r.id,kind:r.kind,date,checked:r.checked,countries:releaseCountries(r.countries),expanded:titleDate(r.expanded)});
+    }
+  }
+  readReleases();
+  function saveReleases(){
+    // No notes, ratings, account identifiers, or library records go into this cache.
+    const entries=Array.from(releases.values()).slice(-5000);
+    try{localStorage.setItem(releaseCacheKey,JSON.stringify({region:releaseMarket,entries}));}
+    catch{releaseMessage='Storage is full. New results are available for this session.';}
+  }
+  function recordRelease(t,raw,save=true){
+    if(t.type!=='movie'||!isTitleDetail(raw,t)||!Array.isArray(raw.release_dates?.results))return false;
+    const entry={id:t.tmdbId,...classifyRelease(raw.release_dates.results,releaseMarket),countries:releaseCountries(raw.origin_country),checked:Date.now()};
+    releases.delete(t.tmdbId);releases.set(t.tmdbId,entry);
+    if(save)saveReleases();
+    return true;
+  }
+  function needsRelease(t){
+    const r=releases.get(t.tmdbId);
+    return !r||Date.now()-r.checked>(r.kind==='unknown'||r.date>=now().slice(0,10)?7:180)*86400000;
+  }
+  function fetchRelease(t,save=true){
+    if(t.type!=='movie'||!needsRelease(t))return Promise.resolve();
+    const id=t.tmdbId,epoch=metadataCacheEpoch,gen=state.generation;
+    if(releaseRequests.has(id))return releaseRequests.get(id);
+    const request=(async()=>{
+      const path='/movie/'+id,params={append_to_response:'release_dates'};
+      const raw=validateMetadataResponse(await cloud.tmdb(path,params),path,params);
+      if(gen!==state.generation||epoch!==metadataCacheEpoch)return;
+      if(!recordRelease(t,raw,save))throw new Error('Release history unavailable.');
+    })().finally(()=>{if(releaseRequests.get(id)===request)releaseRequests.delete(id);});
+    releaseRequests.set(id,request);
+    return request;
+  }
+  function stopReleaseJob(){
+    if(releaseJob)saveReleases();
+    releaseJob=null;releaseMessage='';releaseRequests.clear();state.releaseFilter='all';
+  }
+  function releaseDetail(t,detail){
+    if(t.type!=='movie')return null;
+    const r=releases.get(t.tmdbId);
+    const dateText=date=>new Date(date+'T00:00:00Z').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+    const text=r?(r.date>now().slice(0,10)?'Scheduled · ':'')+releaseLabels[r.kind]+(r.date?' · '+dateText(r.date):'')+(r.expanded?' · Theatrical '+dateText(r.expanded):''):
+      detail.releaseLoading||detail.loading?'Checking…':navigator.onLine?'Unavailable':'Offline';
+    return el('div',{class:'basher-release-detail'},el('span',{},'First release · '+releaseMarket),
+      el('strong',{},text),!r&&!detail.releaseLoading&&!detail.loading&&!detail.error&&navigator.onLine&&cloud.configured()?
+        el('button',{type:'button',class:'button quiet',onclick:()=>void loadDetailRelease(detail)},'Retry'):null);
+  }
+  async function loadDetailRelease(detail){
+    const t=detail.title,gen=state.generation;
+    if(t.type!=='movie'||!cloud.configured()||!navigator.onLine||!needsRelease(t)||detail.releaseLoading)return;
+    detail.releaseLoading=true;renderDetail();
+    try{await fetchRelease(t);}catch{/* Other information remains usable offline. */}
+    finally{
+      detail.releaseLoading=false;
+      if(state.detail===detail&&state.generation===gen&&detail.tab==='about')renderDetail();
+      if(gen===state.generation)refreshReleaseViews();
+    }
+  }
+
+  function releaseMovies(){return state.data.items.filter(t=>t.type==='movie');}
+  function refreshReleaseViews(){
+    if(state.media!=='movie')return;
+    if(state.page==='profile'&&state.profileTab==='statistics'){
+      const container=$('profile-content');
+      if(container.querySelector('.basher-release-stats'))set('profile-content',renderStatistics());
+    }else if(state.page==='library'&&state.releaseFilter!=='all')renderLibraryResults();
+  }
+  function releaseProgress(items){
+    const checked=items.filter(t=>releaseKind(t)!=='unchecked').length;
+    const pending=items.some(needsRelease);
+    const run=releaseJob;
+    if(!items.length||(!run&&!pending&&!releaseMessage))return null;
+    const action=run?'Pause':checked===items.length?'Refresh releases':'Check missing releases';
+    return el('div',{class:'basher-release-progress'},
+      el('span',{class:'fine',role:'status'},(run?'Checking · ':'')+checked+' of '+items.length+' checked'+(releaseMessage?' · '+releaseMessage:'')),
+      (run||pending)&&cloud.configured()?el('button',{class:'button quiet',type:'button','data-focus-key':'release-check',
+        onclick:()=>{if(run){if(releaseJob===run){run.paused=true;releaseMessage='Pausing…';refreshReleaseViews();}}else void checkReleases();},disabled:run?.paused,'aria-label':run?'Pause release check':action+' for all movies'},action):null);
+  }
+  async function checkReleases(){
+    if(releaseJob||transition||!cloud.configured()||state.media!=='movie')return;
+    const job={paused:false,generation:state.generation};
+    releaseJob=job;releaseMessage='';
+    const current=()=>releaseJob===job&&state.generation===job.generation;
+    const queue=releaseMovies().filter(needsRelease);
+    refreshReleaseViews();
+    let failures=0,processed=0;
+    try{
+      for(const t of queue){
+        if(!current()||job.paused)break;
+        if(!navigator.onLine){releaseMessage='Offline. Reconnect to continue.';break;}
+        if(!findItem(t.key)||!needsRelease(t))continue;
+        try{await fetchRelease(t,false);}
+        catch(error){
+          if(!current())return;
+          if(error.code==='TMDB_RATE_LIMIT'){releaseMessage='Rate limit reached. Try again later.';break;}
+          if(++failures>=3){releaseMessage='Some lookups failed. Try again later.';break;}
+        }
+        if(!current())return;
+        if(++processed%8===0){saveReleases();refreshReleaseViews();}
+        if(!job.paused&&processed<queue.length)await new Promise(resolve=>setTimeout(resolve,220));
+      }
+    }finally{
+      if(current()){
+        releaseJob=null;
+        if(job.paused)releaseMessage='Paused';
+        else if(failures&&!releaseMessage)releaseMessage='Some titles could not be checked.';
+        saveReleases();refreshReleaseViews();
+      }
+    }
+  }
+  function releaseStatistics(items){
+    const groups=new Map();
+    for(const t of items){
+      const kind=releaseKind(t);
+      if(!groups.has(kind))groups.set(kind,[]);
+      groups.get(kind).push(t);
+    }
+    return el('section',{class:'panel section-block basher-release-stats'},
+      el('h2',{},'Release type · '+releaseMarket),
+      el('p',{class:'fine'},'First listed release in '+detailRegionName(releaseMarket)+'. Digital includes rentals and purchases.'),
+      items.length?el('table',{},el('thead',{},el('tr',{},['Release','In library','Watched','Avg.'].map(label=>el('th',{scope:'col'},label)))),
+        el('tbody',{},Object.entries(releaseLabels).filter(([kind])=>groups.has(kind)).map(([kind,label])=>{
+          const group=groups.get(kind),watched=group.filter(t=>t.status==='watched'),avg=average(watched);
+          return el('tr',{},el('th',{scope:'row'},label),el('td',{},group.length),el('td',{},watched.length),el('td',{},avg==null?'—':formatRating(avg)));
+        }))):el('p',{class:'muted'},'Save a movie to see its release type here.'),
+      releaseProgress(items));
+  }
+
   function metadataMedia(raw){
     if(!isObject(raw))return null;
     if(raw.media_type)return valid(raw.media_type,['movie','tv'],null);
@@ -2045,6 +2272,7 @@
   }
   function libraryFilterChips(){
     const chips=[];
+    if(state.media==='movie'&&state.releaseFilter!=='all')chips.push(activeChip(releaseLabels[state.releaseFilter],()=>{state.releaseFilter='all';renderLibrary();}));
     if(state.tab==='watchlist'&&state.decade!=='all')chips.push(activeChip(state.decade+'s',()=>{state.decade='all';renderLibrary();}));
     const folder=state.data.folders.find(f=>f.id===state.folder);
     if(folder)chips.push(activeChip(folder.name,()=>{state.folder='all';renderLibrary();}));
@@ -2079,17 +2307,18 @@
     const media=state.media,tab=state.tab,generation=state.generation;
     const decade=sheetChoice(libraryDecadeOptions(),state.decade,'Release decade');
     const folder=sheetChoice([['all','All folders'],...sortedFolders().map(f=>[f.id,f.name])],state.folder,'Folder');
+    const release=media==='movie'?sheetChoice(releaseOptions,state.releaseFilter,'Release type'):null;
     const sort=sheetChoice(sortChoices[tab],state.prefs.sorts[tab],'Sort by');
     const decadeFolder=()=>folderDecade(state.data.folders.find(f=>f.id===folder.value)?.name)!==null;
     decade.addEventListener('change',()=>{if(decadeFolder())folder.value='all';});
     folder.addEventListener('change',()=>{if(decadeFolder())decade.value='all';});
-    const clear=el('button',{type:'button',class:'button quiet',onclick:()=>{decade.value='all';folder.value='all';sort.value=defaults.sorts[tab];}},'Reset');
+    const clear=el('button',{type:'button',class:'button quiet',onclick:()=>{decade.value='all';if(release)release.value='all';folder.value='all';sort.value=defaults.sorts[tab];}},'Reset');
     const form=el('form',{class:'basher-filter-form'},el('div',{class:'basher-sheet-fields'},tab==='watchlist'?field('Release decade',decade):null,
-      field('Folder',folder),
+      release?field('Release type',release):null,field('Folder',folder),
       el('button',{type:'button',class:'button secondary compact basher-manage-folders',onclick:showFolders},'Manage folders'),
       field('Sort by',sort)),el('div',{class:'basher-sheet-actions'},clear,el('button',{type:'submit',class:'button primary'},'Apply filters')));
     form.addEventListener('submit',e=>{e.preventDefault();if(state.page!=='library'||state.media!==media||state.tab!==tab||state.generation!==generation){closeModal();return;}
-      if(tab==='watchlist')state.decade=decade.value;state.folder=folder.value;state.prefs.sorts[tab]=sort.value;savePrefs();closeModal();renderLibrary();returnFilterFocus('library');});
+      if(tab==='watchlist')state.decade=decade.value;state.releaseFilter=release?.value||'all';state.folder=folder.value;state.prefs.sorts[tab]=sort.value;savePrefs();closeModal();renderLibrary();returnFilterFocus('library');});
     openFilterSheet('Filter & sort',form);
   }
   function renderSearchFilters() {
@@ -2161,7 +2390,7 @@
   function switchMedia(media) {
     if(!['movie','tv'].includes(media) || media===state.media) return;
 
-    state.media=media;
+    state.media=media;state.releaseFilter='all';
     recSeed='';
     state.prefs.media=media;
     tycheAdds.clear();
@@ -2190,7 +2419,7 @@
     state.discoveryStarted=false;
 
     savePrefs();
-    renderPage();
+    renderPage();window.scrollTo(0,0);
 
     if(state.page==='search') {
       if(state.searchNeedsRefresh) void runSearch();
@@ -2275,7 +2504,7 @@
   }
   // Basher 1.5: edit a complete ranking in a reversible draft, not one arrow at a time.
   function showWatchedLibrary() {
-    state.tab='watched';state.folder='all';state.decade='all';
+    state.tab='watched';state.folder='all';state.decade='all';state.releaseFilter='all';
     state.libraryQuery[state.media+':watched']='';
     closeModal();navigate('library');window.scrollTo(0,0);
   }
@@ -2489,7 +2718,7 @@
   function stat(label,value) {return el('div',{class:'stat-row'},el('span',{},label),el('strong',{},value));}
   function favorite(items,key,transform=x=>x) {
     const counts=new Map();
-    for(const i of items)for(const entry of i[key]){const name=transform(entry);counts.set(name,(counts.get(name)||0)+1);}
+    for(const i of items)for(const entry of (key==='countries'?titleCountries(i):i[key])){const name=transform(entry);counts.set(name,(counts.get(name)||0)+1);}
     const max=[...counts.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))[0];
     return max?max[0]+' ('+max[1]+')':'Not enough data';
   }
@@ -2507,7 +2736,7 @@
     }):el('p',{class:'muted'},'Rate titles with a release year to see decade averages.')):null;
     return el('div',{},el('div',{class:'section-heading'},el('h2',{},state.media==='movie'?'Movie statistics':'TV statistics')),metrics,
       el('div',{class:'panel'},stat('Watching now',items.filter(i=>i.status==='watching'&&i.watching==='now').length),stat('Up next',items.filter(i=>i.status==='watching'&&i.watching==='next').length),stat('Rated titles',rated.length),stat('Known watched runtime',Math.round(watched.reduce((total,i)=>total+(i.runtime||0),0)/60)+' h'+(state.media==='tv'?' (episode duration estimates)':''))),
-      favoritePanel,decadePanel);
+      state.media==='movie'?releaseStatistics(items):null,favoritePanel,decadePanel);
   }
   let modusSection='account',profileWritePending=false;
   let avatarCache={id:null,generation:-1,status:'idle',url:'',pending:null,error:''},avatarWriting=false;
@@ -2717,7 +2946,7 @@
     const connectionPanel=settingsGroup('About',
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
       setting('Metadata','Film Ledger uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data is supplied via TMDB / JustWatch.'),
-      setting('Version','Basher 1.5.9 · Final polish'));
+      setting('Version','Basher 1.5.10 · Release history'));
     if(isLean()){
       for(const row of appearancePanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="size"],[data-action="interface"]'))row.remove();
       for(const row of dataPanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="export"],[data-action="export-local"]'))row.remove();
@@ -2767,8 +2996,8 @@
     explore:()=>{state.prefs.explored=true;savePrefs();closeModal();renderShell();navigate('library');},
     auth:button=>authModal(button.dataset.mode),
     'account-security':()=>void perform(accountSecurity),'close-modal':closeModal,'go-search':()=>navigate('search'),'go-settings':()=>navigate('settings'),'go-account':()=>{modusSection='account';navigate('settings');},'edit-profile':()=>void perform(editProfile),'edit-avatar':()=>void perform(editAvatar),
-    'library-tab':b=>{state.tab=b.dataset.value;renderLibrary();},
-    'watch-stage':b=>{state.watchStage=b.dataset.value;renderLibrary();},
+    'library-tab':b=>{state.tab=b.dataset.value;renderLibrary();window.scrollTo(0,0);},
+    'watch-stage':b=>{state.watchStage=b.dataset.value;renderLibrary();window.scrollTo(0,0);},
     'library-decade':b=>{state.decade=b.dataset.value;if(folderDecade(state.data.folders.find(f=>f.id===state.folder)?.name)!==null)state.folder='all';renderLibrary();},
     'library-folder':b=>{state.folder=b.dataset.value;if(folderDecade(state.data.folders.find(f=>f.id===state.folder)?.name)!==null)state.decade='all';renderPage();},
     folders:showFolders,
@@ -2792,7 +3021,7 @@
     interface:b=>{state.prefs.mode=valid(b.dataset.value,['automatic','compact','full'],'automatic');savePrefs();renderSettings();},
     'restore-appearance':()=>confirmAction('Restore appearance?','This restores the default colors, font, layout and icon. Your titles and account are unchanged.','Restore appearance',()=>{resetAppearance();closeModal();}),
     'restore-defaults':()=>confirmAction('Restore original defaults?','This resets all interface preferences, filters and view modes, but does not remove titles.','Restore defaults',()=>{
-      state.prefs=cleanPrefs({...defaults,explored:true});state.tab='watchlist';state.decade='all';state.folder='all';state.watchStage='next';state.genres.clear();state.searchDecade='all';state.query='';state.searchRequest++;state.search={status:'idle',items:[]};state.profileTab='rankings';state.media='movie';
+      state.prefs=cleanPrefs({...defaults,explored:true});state.tab='watchlist';state.decade='all';state.folder='all';state.releaseFilter='all';state.watchStage='next';state.genres.clear();state.searchDecade='all';state.query='';state.searchRequest++;state.search={status:'idle',items:[]};state.profileTab='rankings';state.media='movie';
     state.libraryQuery={};state.searchTab='recommended';
     state.discoveryRequest++;clearTycheRequests();state.discoveryStarted=false;
     state.recommended={status:'idle',items:[]};
@@ -2804,7 +3033,7 @@
     sync:()=>void perform(async()=>{await sync({force:true,allowInitialize:true});toast(state.cloudStatus==='synced'?'Library synced. Original legacy data unchanged.':state.cloudStatus==='pending'?'Local changes are queued for synchronization.':state.cloudError||'Sync is unavailable right now.');renderPage();}),
     merge:offerMerge,'sign-out':()=>void perform(signOut),
     export:()=>exportData(state.data,state.account?'account':'local'),'export-local':()=>exportData(state.explore,'local'),
-    'clear-cache':()=>{metadataCacheEpoch++;metadataRequests.clear();heroLookups.clear();discoveryCache={};sortExtras.clear();sortWork.clear();removeKey(KEYS.cache);state.runtimeCache.clear();state.searchRequest++;state.discoveryRequest++;clearTycheRequests();state.search={status:'idle',items:[]};state.recommended={status:'idle',items:[]};state.seasonal={status:'idle',items:[]};state.discoveryStarted=false;state.searchNeedsRefresh=!!queryConfig('search');toast('Discovery cache cleared.');},
+    'clear-cache':()=>{metadataCacheEpoch++;stopReleaseJob();releases.clear();removeKey(releaseCacheKey);metadataRequests.clear();heroLookups.clear();discoveryCache={};sortExtras.clear();sortWork.clear();removeKey(KEYS.cache);state.runtimeCache.clear();state.searchRequest++;state.discoveryRequest++;clearTycheRequests();state.search={status:'idle',items:[]};state.recommended={status:'idle',items:[]};state.seasonal={status:'idle',items:[]};state.discoveryStarted=false;state.searchNeedsRefresh=!!queryConfig('search');toast('Discovery cache cleared.');},
     'delete-library':deleteLibrary
   };
   document.addEventListener('click',event=>{
@@ -2822,6 +3051,7 @@
     if(action==='sort'){state.prefs.sort=target.value;savePrefs();renderLibrary();}
     if(action==='recommendation-source'){recSeed=target.value;void getRecommended(1,true);}
     if(action==='search-decade'){state.searchDecade=target.value;rerunFilteredSearch();}
+    if(action==='library-release'&&state.media==='movie'&&releaseOptions.some(([id])=>id===target.value)){state.releaseFilter=target.value;renderLibrary();}
     if(action==='rank-decade'){state.rankDecade=Number(target.value);renderProfile();}
     if(action==='font'){state.prefs.font=target.value;savePrefs();renderSettings();}
     if(action==='custom-color'){state.prefs.custom=target.value;state.prefs.accent='Custom';savePrefs();renderSettings();}
