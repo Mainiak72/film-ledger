@@ -132,7 +132,7 @@
   const state = {
     prefs:cleanPrefs(read(KEYS.prefs,defaults)), explore:cleanSnapshot(read(KEYS.explore,null)), data:emptySnapshot(),
     account:null, base:emptySnapshot(), dirty:false, cloudVersion:null, revision:0, generation:0, syncing:false, cloudStatus:'local', cloudError:'',
-    page:'library', tab:'watchlist', watchStage:'next', releaseFilter:'all', ratingFilter:'all', decade:'all', folder:'all', profileTab:'rankings', media:'movie', rankType:'top', rankDecade:null,
+    page:'search', tab:'watchlist', watchStage:'next', releaseFilter:'all', ratingFilter:'all', decade:'all', folder:'all', profileTab:'rankings', media:'movie', rankType:'top', rankDecade:null,
     query:'',genres:new Set(),searchDecade:'all',searchRequest:0,search:{status:'idle',items:[]},recommended:{status:'idle',items:[]},seasonal:{status:'idle',items:[]},
     discoveryStarted:false,discoveryRequest:0,runtimeCache:new Map(),chat:[],askBusy:false,askError:'',detailToken:0,detail:null
   };
@@ -338,8 +338,17 @@
     $('landing').hidden=!landing;$('shell').hidden=landing;renderHeader();
     if(!landing){renderPage();queueReleases();if(receivedShare)queueMicrotask(deliverQuickShare);}
   }
+  const pages=['library','search','profile','community','settings'];
+  function entryPage(){
+    const route=location.hash.slice(1);
+    return pages.includes(route)?route:'search';
+  }
+  function signInDestination(){
+    state.page=$('shell').hidden?entryPage():'search';
+    if(location.hash!=='#'+state.page)history.replaceState(null,'','#'+state.page);
+  }
   function navigate(page,{focus=true}={}) {
-    if(!['library','search','profile','community','settings'].includes(page))return;
+    if(!pages.includes(page))return;
     const changed=state.page!==page;
     if(changed)pageScroll.set(state.media+':'+state.page,window.scrollY||0);
     state.page=page;
@@ -593,7 +602,7 @@
   async function enterAccount(user,{verified=false,offer=true}={}) {
     if(!user?.id)throw new Error('The account session does not contain a user.');
     dismissAccountNotice();resetAvatar();
-    dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
+    dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged(true);
     transition=true;clearTimeout(syncTimer);stopReleaseJob();state.ratingFilter='all';state.generation++;iqReset();state.syncing=false;state.revision=0;
     const generation=state.generation;
     const current=()=>state.generation===generation&&state.account?.id===user.id;
@@ -632,10 +641,13 @@
   }
   function exitAccount() {
     transition=false;dismissAccountNotice();resetAvatar();
-    dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
+    dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged(true);
     clearTimeout(syncTimer);stopReleaseJob();state.generation++;iqReset();resetOwner();state.account=null;state.base=emptySnapshot();state.cloudVersion=null;state.dirty=false;state.syncing=false;state.cloudStatus='local';state.cloudError='';
     state.data=state.explore;state.chat=[];state.askBusy=false;state.askError='';state.discoveryStarted=false;removeKey(KEYS.active);
-    state.page='library';state.tab='watchlist';state.folder='all';state.decade='all';state.ratingFilter='all';if(location.hash!=='#library')history.replaceState(null,'','#library');closeModal();renderShell();honorUI.schedule();
+    state.page='search';state.tab='watchlist';state.folder='all';state.decade='all';state.ratingFilter='all';
+    if(location.hash!=='#search')history.replaceState(null,'','#search');
+    closeModal();renderShell();honorUI.schedule();
+    if(!$('shell').hidden)void loadDiscovery();
   }
   async function signOut(discard=false) {
     if(!state.account||transition||authPending)return;
@@ -701,7 +713,7 @@
         }
         try{user=await cloud.verifiedUser();verified=true;}catch{/* Owner controls remain off unless verified. */}
         if(!user?.id||user.id!==signedInId)throw new Error('The account changed during sign-in. Please sign in again.');
-        await enterAccount(user,{verified});
+        signInDestination();await enterAccount(user,{verified});
       }catch(error){if(current())status.textContent=safeError(error);else toast(safeError(error));}
       finally{
         authPending=false;for(const n of [...inputs,...buttons])n.disabled=false;
@@ -923,7 +935,7 @@
     set('modal-body',emailForm,passwordForm,phoneSection,deletionSection,el('div',{class:'dialog-actions'},el('button',{type:'button',class:'button quiet',onclick:back},'Done')));
   }
   async function bootstrap() {
-    appearance();renderShell();
+    state.page=entryPage();appearance();renderShell();
     const active=read(KEYS.active,null), cached=active?.id?cachedAccount(active.id):null;
     if(active?.id&&cached) {
       const account=read(accountKey(active.id),null)?.account;
@@ -946,16 +958,15 @@
           if(authPending||transition)return;
           if(event==='SIGNED_OUT'&&state.account){
             if(!state.dirty){removeKey(accountKey(state.account.id));exitAccount();}
-            else{resetOwner();refreshOwnerViews();state.cloudStatus='error';state.cloudError='Session ended. Sign in again or export your unsynced library.';rememberAccount();renderHeader();if(state.page==='settings')renderSettings();}
+            else{honorUI.clearGrant();resetOwner();refreshOwnerViews();state.cloudStatus='error';state.cloudError='Session ended. Sign in again or export your unsynced library.';rememberAccount();renderHeader();if(state.page==='settings')renderSettings();}
           }
           if(event==='TOKEN_REFRESHED'&&state.account?.id===session?.user?.id&&navigator.onLine)void perform(async()=>{const user=await cloud.verifiedUser();if(state.account?.id===user.id){state.account={...cloud.entitlements.fromUser(user,true),isOwner:can('ask')};rememberAccount();renderHeader();void checkOwner();}});
-          if(event==='SIGNED_IN'&&session?.user&&state.account?.id!==session.user.id&&!state.dirty)void perform(async()=>{let u=session.user,v=false;try{u=await cloud.verifiedUser();v=true;}catch{}await enterAccount(u,{verified:v});});
+          if(event==='SIGNED_IN'&&session?.user&&state.account?.id!==session.user.id&&!state.dirty)void perform(async()=>{let u=session.user,v=false;try{u=await cloud.verifiedUser();v=true;}catch{}signInDestination();await enterAccount(u,{verified:v});});
         });
       }catch(error){if(state.account){state.cloudStatus=navigator.onLine?'error':'offline';state.cloudError=safeError(error);renderHeader();}}
     }
     if(!state.account){void tvCheckReleases();void checkFollowing();}
-    const route=location.hash.slice(1);
-    if(!$('shell').hidden)navigate(['library','search','profile','community','settings'].includes(route)?route:'library',{focus:false});
+    if(!$('shell').hidden)navigate(entryPage(),{focus:false});
     if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol)) navigator.serviceWorker.register('./service-worker.js').catch(error=>console.warn('Offline installation unavailable',error));
   }
   const findItem=key=>state.data.items.find(item=>item.key===key);
@@ -4345,7 +4356,7 @@
       savePrefs();
       renderLibrary();
     },
-    explore:()=>{state.prefs.explored=true;savePrefs();closeModal();renderShell();navigate('library');honorUI.schedule();},
+    explore:()=>{state.prefs.explored=true;savePrefs();closeModal();renderShell();navigate(entryPage());honorUI.schedule();},
     auth:button=>authModal(button.dataset.mode),
     'account-security':()=>void perform(accountSecurity),'close-modal':closeModal,'go-search':()=>navigate('search'),'go-settings':()=>navigate('settings'),'go-account':()=>{modusSection='account';navigate('settings');},'edit-profile':()=>void perform(editProfile),'edit-avatar':()=>void perform(editAvatar),
     'library-tab':b=>{if(state.tab!==b.dataset.value)state.ratingFilter='all';state.tab=b.dataset.value;renderLibrary();window.scrollTo(0,0);},
@@ -4597,7 +4608,13 @@
     }).observe($('main'),{subtree:true,childList:true});
   }
 
-  function tycheModeChanged(){
+  function tycheModeChanged(accountChanged=false){
+    if(accountChanged){
+      if(modalScroll)modalScroll.y=0;
+      window.scrollTo(0,0);
+      pageScroll.clear();state.query='';$('query').value='';syncClearQuery();
+      state.searchTab='recommended';state.genres.clear();state.searchDecade='all';
+    }
     clearTycheRequests();state.discoveryStarted=false;
     for(const key of ['search','recommended','seasonal'])state[key]={status:'idle',items:[]};
     state.searchNeedsRefresh=!!queryConfig('search');
@@ -6304,6 +6321,10 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   const honorUI=FilmHonores.mount({
     state,el,showModal,closeModal,commit,toast,renderProfile,isLean,openStatTitles,openDetails,titleCountries,
     cloud,cachedTMDB,normalizeResults,normalizeTitle,transition:()=>transition,findItem,addResult,statuses,loading,now,
+    hasMaxHonores:async id=>{
+      const user=await authCall('/auth/v1/user','GET',undefined,await accountToken(id));
+      return user?.id===id&&user.app_metadata?.film_ledger_max_honores===true;
+    },
     canCheckCredits:()=>shareReady&&!$('shell').hidden&&!authPending&&!directoryPending.size&&Date.now()>=cooldown,
     releaseFromCredits,
     creditsFinished:()=>{flushReleases();queueReleases();},

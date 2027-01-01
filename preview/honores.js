@@ -134,6 +134,21 @@
     let evaluated;
     const book=()=>state.data.honores||(state.data.honores=clean());
     const slots=()=>state.account?.plan==='premium'?5:3;
+    // Only a verified server grant can unlock the two live-only rewards.
+    // Keep it separate from editable profiles, library exports and subscription access.
+    let grant;
+    const maxHonores=()=>!!grant?.active&&grant.generation===state.generation&&grant.id===state.account?.id;
+    function clearGrant(){grant=null;evaluated=null;}
+    function checkGrant(b){
+      const id=state.account?.id,generation=state.generation;
+      if(!id||transition()||!navigator.onLine||!api.hasMaxHonores||
+         grant?.generation===generation||![33,59,60].every(k=>b.dates[k]?.length))return;
+      const check=grant={id,generation,active:false};
+      api.hasMaxHonores(id).then(active=>{
+        if(check!==grant||generation!==state.generation||id!==state.account?.id)return;
+        if(active){check.active=true;schedule();}
+      }).catch(()=>{if(check===grant)clearGrant();});
+    }
     function hydrateJoin(){
       const generation=state.generation;
       if(transition()||!state.account||joining===generation||!navigator.onLine||typeof cloud.session!=='function')return;
@@ -161,6 +176,7 @@
         lastGeneration=state.generation;dirty=false;genreScope='All';group='Imperial';report=null;sequence++;
       }
       const b=book(),date=now(),day=new Date().toDateString();
+      checkGrant(b);
       if(report&&evaluated?.data===state.data&&evaluated.account===state.account&&evaluated.day===day&&evaluated.facts===factsRevision&&
           evaluated.dates===b.dates&&evaluated.since===b.since&&!dirty&&!transition())return report;
       const accountReady=!state.account||state.cloudStatus!=='error'||state.cloudVersion!==null;
@@ -173,7 +189,7 @@
       report=awards.evaluate(state.data,{meta,earned,forSuggestions:true,events:b.events,joinedAt:b.since||date,now:new Date()});
       // Keep Orbis and Genera out of the core achievement total.
       report.byId[60]=orbis.atlasProgress(report.countries,earned);
-      report.rarities=awards.rarities(state.data,{meta,account:state.account});
+      report.rarities=awards.rarities(state.data,{meta,account:state.account,maxHonores:maxHonores()});
       for(const a of report.rarities)report.byId[a.id]=a;
       if(!transition()){
         const log=(id,n)=>{
@@ -254,7 +270,7 @@
       const {goldCountries,tier:atlasTier,target}=report.byId[60];
       return [
         ['imperator','Imperator',!!report.byId[33].tier,'Earn all '+report.byId[33].target+' required achievements.'],
-        ['archive','The Living Archive',gold(report.byId[4])&&report.films>=5000,'Reach Consul Gold and rate 5,000 different films.'],
+        ['archive','The Living Archive',gold(report.byId[4])&&(report.films>=5000||maxHonores()),'Reach Consul Gold and rate 5,000 different films.'],
         ['exile','The Exiled',gold(report.byId[37]),'Reach Gold on The Exile in Arcana.'],
         ['secrets','Keeper of Secrets',arcana.every(gold),'Reach Gold on all seven Arcana medals.'],
         ['atlas','Atlas',!!atlasTier,'Earn country medals in '+target+' countries, including a Gold in each of the six continents.'],
@@ -989,7 +1005,7 @@
     // Let an active credits pass supply release dates before the release worker
     // requests the same movie separately. Failed credits do not block releases.
     const checkingMovie=t=>job?.gen===state.generation&&eligible(t)&&due(t)<=Date.now()&&needsEntry(t,getMeta(t));
-    return {book,profile,render,schedule,collection,titles,checkingMovie,clearCache(){if(job)job.cleared=true;pausedAt=state.generation;clearTimeout(wake);wake=null;factsRevision++;index.clear();try{db?.transaction('facts','readwrite').objectStore('facts').clear();}catch{}}};
+    return {book,profile,render,schedule,collection,titles,checkingMovie,clearGrant,clearCache(){if(job)job.cleared=true;pausedAt=state.generation;clearTimeout(wake);wake=null;factsRevision++;index.clear();try{db?.transaction('facts','readwrite').objectStore('facts').clear();}catch{}}};
   }
   globalThis.FilmHonores={clean,merge,mount,remember};
 })();

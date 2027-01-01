@@ -432,10 +432,11 @@
     ['Nymphomaniac: Vol. I',2013],['Nymphomaniac: Vol. II',2013],
     ['Nymphomaniac: Volume I',2013],['Nymphomaniac: Volume II',2013]
   ].map(([name,year])=>subjectKey(name,year)));
-  function rarities(snapshot={}, {meta={},account=null}={}){
+  function rarities(snapshot={}, {meta={},account=null,maxHonores=false}={}){
     const signedIn=account?.id && !account.isChild && !account.isKid &&
       ![account.profileType,account.type,account.plan].some(value=>['child','kid','kids','guest'].includes(word(value)));
     const years=new Set(),timed=new Set(),earned=new Set();
+    if(signedIn&&maxHonores===true)earned.add(69);
     const dates=snapshot.honores?.dates;
     for(const id of [65,66,67])if(dates?.[id]?.length)earned.add(id);
     for(const t of list(snapshot.items)){
