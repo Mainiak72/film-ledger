@@ -44,7 +44,24 @@
     catch { return fallback; }
   }
   function write(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+    try {
+      const raw=JSON.stringify(value);
+      try { localStorage.setItem(key,raw); }
+      catch(error){
+        if(error.name!=='QuotaExceededError')throw error;
+        // Public results are expendable. Never evict an account, its edits or a guest archive.
+        if(key===KEYS.cache)return false;
+        if(!key.startsWith(accountKey('')))throw error;
+        localStorage.removeItem(KEYS.cache);
+        try { localStorage.setItem(key,raw); }
+        catch(retry){
+          if(retry.name!=='QuotaExceededError')throw retry;
+          localStorage.removeItem(KEYS.cache+'-releases-v1');
+          localStorage.setItem(key,raw);
+        }
+      }
+      return true;
+    }
     catch { if (!storageWarned) { storageWarned = true; toast('Device storage is unavailable or full. Export your library before closing.'); } return false; }
   }
   function removeKey(key) { try { localStorage.removeItem(key); return true; } catch { toast('Could not remove data from device storage.'); return false; } }
@@ -114,6 +131,10 @@
       const status=rating!==null&&!television?.tracking?'watched':valid(item.status,Object.keys(statuses),'watchlist');
       items.set(title.key,{...title,status,watching:valid(item.watching,['next','now'],'next'),
         rating,...(television?{television}:{}),
+        ...(Number.isSafeInteger(item.voteCount)&&item.voteCount>=0?{voteCount:item.voteCount}:{}),
+        ...(Number.isSafeInteger(item.collectionId)&&item.collectionId>0?{collectionId:item.collectionId}:{}),
+        ...(Array.isArray(item.collectionParts)?{collectionParts:[...new Set(item.collectionParts.filter(id=>Number.isSafeInteger(id)&&id>0))]}:{}),
+        ...(Array.isArray(item.keywords)?{keywords:stringList(item.keywords)}:{}),
         ...(typeof item.note==='string'?{note:item.note.slice(0,4000)}:{}),
         ...(typeof item.favorite==='boolean'?{favorite:item.favorite}:{}),
         ...(typeof item.legacySeason==='string'?{legacySeason:item.legacySeason}:{}),
@@ -382,9 +403,73 @@
   }
   function rememberAccount() {
     if(!state.account)return false;
-    const persisted=write(accountKey(state.account.id),{snapshot:state.data,base:state.base,dirty:state.dirty,cloudVersion:state.cloudVersion,account:{...state.account,email:undefined,isOwner:false}});
+    const cache={snapshot:state.data,base:state.base,dirty:state.dirty,cloudVersion:state.cloudVersion,account:{...state.account,email:undefined,isOwner:false}};
+    if(Math.max(cache.snapshot.items.length,cache.base.items.length)>=1200)packAccount(cache);
+    const persisted=write(accountKey(state.account.id),cache);
     if(persisted)write(KEYS.active,{id:state.account.id});
     return persisted;
+  }
+  // Store a large archive once on the device. The cloud and exports keep
+  // their normal v2 shape. Local edits keep both versions of changed rows.
+  function packAccount(cache){
+    const layouts=[],rows=[],values=[];
+    const formats=new Map(),seen=new Map(),pool=new Map();
+    function intern(value){
+      const key=JSON.stringify(value);
+      if(!pool.has(key)){pool.set(key,values.length);values.push(value);}
+      return pool.get(key);
+    }
+    function pack(item){
+      const {key}=item,prior=seen.get(key);
+      if(prior&&equal(prior.item,item))return prior.index;
+      const fields={...item};
+      delete fields.key;
+      if(fields.statusAt===fields.addedAt)delete fields.statusAt;
+      if(fields.updatedAt===fields.addedAt)delete fields.updatedAt;
+      // Omit only values restored by normalizeTitle / cleanSnapshot.
+      if(fields.watching==='next')delete fields.watching;
+      if(fields.type==='movie'){
+        if(fields.status==='watched'&&fields.rating!=null)delete fields.status;
+        delete fields.type;
+      }
+      if(fields.year===Number(fields.releaseDate?.slice(0,4)))delete fields.year;
+      if(!fields.detailsLoaded)delete fields.detailsLoaded;
+      for(const field of ['overview','backdropPath','posterPath','language','providers','studios','directors','actors','composers','folderIds']){
+        if(!fields[field]?.length)delete fields[field];
+      }
+      for(const field of ['addedAt','genreIds','genres','countries','language','directors']){
+        if(fields[field]!=null)fields[field]=intern(fields[field]);
+      }
+      if(fields.television?.episodes){
+        fields.television={...fields.television,episodes:Object.entries(fields.television.episodes).map(([ep,entry])=>[ep,intern(entry)])};
+      }
+      const names=Object.keys(fields),layout=names.join(',');
+      if(!formats.has(layout)){formats.set(layout,layouts.length);layouts.push(names);}
+      const row=[formats.get(layout),...Object.values(fields)];
+      seen.set(key,{index:rows.length,item});
+      rows.push(row);
+      return rows.length-1;
+    }
+    for(const k of ['base','snapshot'])cache[k]={...cache[k],items:cache[k].items.map(pack)};
+    cache.packed={version:1,layouts,rows,values};
+  }
+  function unpackAccount(cache){
+    const {version,layouts,rows,values}=cache.packed;
+    if(version!==1)throw Error('Update Film Ledger to open this device library.');
+    function unpack(index){
+      const [layout,...data]=rows[index];
+      const item=Object.fromEntries(layouts[layout].map((name,i)=>[name,data[i]]));
+      item.type??='movie';
+      if(item.type==='movie'&&item.rating!=null)item.status??='watched';
+      for(const field of ['addedAt','genreIds','genres','countries','language','directors']){
+        if(item[field]!=null)item[field]=values[item[field]];
+      }
+      if(Array.isArray(item.television?.episodes)){
+        item.television={...item.television,episodes:Object.fromEntries(item.television.episodes.map(([ep,ref])=>[ep,values[ref]]))};
+      }
+      return item;
+    }
+    for(const k of ['base','snapshot'])cache[k].items=cache[k].items.map(unpack);
   }
   function commit({render=true,honorOnly=false}={}) {
     if(!honorOnly){honorUI.schedule();queueReleases();}
@@ -538,6 +623,7 @@
   function cachedAccount(id) {
     const cache=read(accountKey(id),null);
     if(!isObject(cache)||cache.account?.id!==id)return null;
+    if(cache.packed)unpackAccount(cache);
     return {data:cleanSnapshot(cache.snapshot),base:cleanSnapshot(cache.base),dirty:cache.dirty===true,cloudVersion:syncRevision(cache.cloudVersion)};
   }
   function mergeExplore(remote,local) {
@@ -958,7 +1044,7 @@
           if(authPending||transition)return;
           if(event==='SIGNED_OUT'&&state.account){
             if(!state.dirty){removeKey(accountKey(state.account.id));exitAccount();}
-            else{honorUI.clearGrant();resetOwner();refreshOwnerViews();state.cloudStatus='error';state.cloudError='Session ended. Sign in again or export your unsynced library.';rememberAccount();renderHeader();if(state.page==='settings')renderSettings();}
+            else{resetOwner();refreshOwnerViews();state.cloudStatus='error';state.cloudError='Session ended. Sign in again or export your unsynced library.';rememberAccount();renderHeader();if(state.page==='settings')renderSettings();}
           }
           if(event==='TOKEN_REFRESHED'&&state.account?.id===session?.user?.id&&navigator.onLine)void perform(async()=>{const user=await cloud.verifiedUser();if(state.account?.id===user.id){state.account={...cloud.entitlements.fromUser(user,true),isOwner:can('ask')};rememberAccount();renderHeader();void checkOwner();}});
           if(event==='SIGNED_IN'&&session?.user&&state.account?.id!==session.user.id&&!state.dirty)void perform(async()=>{let u=session.user,v=false;try{u=await cloud.verifiedUser();v=true;}catch{}signInDestination();await enterAccount(u,{verified:v});});
@@ -6321,10 +6407,6 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   const honorUI=FilmHonores.mount({
     state,el,showModal,closeModal,commit,toast,renderProfile,isLean,openStatTitles,openDetails,titleCountries,
     cloud,cachedTMDB,normalizeResults,normalizeTitle,transition:()=>transition,findItem,addResult,statuses,loading,now,
-    hasMaxHonores:async id=>{
-      const user=await authCall('/auth/v1/user','GET',undefined,await accountToken(id));
-      return user?.id===id&&user.app_metadata?.film_ledger_max_honores===true;
-    },
     canCheckCredits:()=>shareReady&&!$('shell').hidden&&!authPending&&!directoryPending.size&&Date.now()>=cooldown,
     releaseFromCredits,
     creditsFinished:()=>{flushReleases();queueReleases();},

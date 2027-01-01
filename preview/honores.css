@@ -112,7 +112,7 @@ html body .ho-dialog .ho-tiers button.ho-tab[aria-pressed]{font-size:.98rem;colo
 html body button.ho-history,html body .ho-dialog button.ho-pick{width:100%;align-items:center;gap:clamp(.5rem,2.5vw,1rem);text-align:left;padding:.5rem .15rem}
 html body button.ho-history{display:grid;grid-template-columns:clamp(2.5rem,11vw,3.25rem) minmax(0,1fr) auto}
 html body .ho-dialog .ho-history+.ho-history,html body .ho-dialog .ho-choice+.ho-choice{border-top:1px solid var(--ho-rule)!important}
-.ho-dialog:has(>.ho-history),.ho-dialog:has(>.ho-choice){gap:0}
+.ho-dialog:has(>.ho-history),.ho-dialog.ho-titles{gap:0}
 html body .ho-dialog button.ho-choice[aria-pressed=true]{background-size:0!important}
 .ho-history time{text-align:right;max-width:8rem}
 /* The poster and title share one details target. Save stays a separate tap. */
@@ -141,7 +141,7 @@ html body #modal .ho-dialog button.ho-pick-save,.ho-pick-status{
 }
 .ho-pick-status{color:var(--ty-green,var(--muted));justify-self:stretch}
 html body .ho-dialog button.ho-choice{width:100%;display:grid;justify-items:center;gap:.52rem;padding:1.25rem .2rem;font-size:clamp(1.13rem,5vw,1.4rem)}
-html body button.ho-choice:disabled{opacity:.86}
+html body button.ho-choice:disabled{opacity:1;filter:grayscale(1)}
 .ho-choice .ho-small{font-size:.9rem}
 
 /* Distinguished titles */
@@ -210,7 +210,18 @@ html body .ho-root button.ho-apex.ho-compact{width:fit-content;max-width:100%;ma
 .ho-genre-grid .ho-genre>.ho-small:last-of-type{margin-top:auto;padding-top:.09rem}
 .ho-genre-grid .ho-genre.ho-earned>.ho-small:last-of-type{color:var(--ho-gold)}
 .ho-genre-detail .ho-title{margin-inline:.12em;font-size:1.08em}
-.ho-titles .ho-scopes{margin-bottom:.36rem}
+.ho-titles .ho-scopes{margin-bottom:.75rem}
+.ho-title-group{width:100%;min-width:0}
+.ho-title-group+.ho-title-group{margin-top:1rem}
+.ho-title-group .ho-heading{display:flex;align-items:center;gap:.85rem;margin:0 0 .36rem;font-size:1rem}
+.ho-title-group .ho-heading::before,.ho-title-group .ho-heading::after{content:'';height:1px;flex:1;background:var(--ledger-line)}
+.ho-title-group:has(.ho-padlock) .ho-heading{color:var(--muted)}
+.ho-choice-label{grid-column:2;min-width:0}
+.ho-current{display:block;color:var(--ho-gold);font-size:.82rem;margin-top:.12rem}
+.ho-padlock{position:relative;width:14px;height:11px;margin-top:5px;border:1.5px solid var(--muted);border-radius:2px}
+.ho-padlock::before{content:'';position:absolute;bottom:100%;left:50%;transform:translateX(-50%);width:9px;height:8px;border:1.5px solid var(--muted);border-bottom:0;border-radius:5px 5px 0 0}
+.ho-titles .ho-choice:disabled .ho-title>span{color:var(--muted);background:none}
+:root .ho-titles .ho-choice:disabled .ho-title{filter:none}
 html body .ho-titles.ho-dialog button.ho-choice{grid-template-columns:clamp(2.25rem,12vw,3.4rem) minmax(0,1fr) clamp(2.25rem,12vw,3.4rem);align-items:center;padding:.8rem .22rem;gap:.35rem;font-size:clamp(1rem,4.55vw,1.27rem)}
 .ho-titles .ho-choice .ho-small{font-size:.82rem;margin-top:.15rem}
 .ho-titles .ho-choice .ho-indicator{color:var(--muted);font-size:1.1rem}
@@ -221,7 +232,6 @@ html body .ho-titles.ho-dialog button.ho-choice{grid-template-columns:clamp(2.25
 @media(max-width:369px){
  .ho-scopes{gap:0 .56rem}
 }
-html body .ho-titles.ho-dialog button.ho-choice.ho-classic{grid-template-columns:minmax(0,1fr);gap:.1rem}
 
 /* Crimson and Tyrian highlights */
 :root{--ho-crimson:#f16a82;--ho-tyrian:#d988cf}
@@ -236,14 +246,19 @@ html body .ho-titles.ho-dialog button.ho-choice.ho-classic{grid-template-columns
 }
 .ho-title.ho-still:is(.ho-glimmer-4,.ho-glimmer-5){text-shadow:none}
 .ho-title:is(.ho-glimmer-4,.ho-glimmer-5).ho-still>span{background-image:none;color:var(--ho-tone)}
+/* The highlight rotates about the medal center, including at thumbnail size. */
+.ho-rim{pointer-events:none;stroke-width:2;transform-box:view-box;transform-origin:50% 50%;transform:rotate(21deg);opacity:.62}
+:is(.ho-onyx,.ho-marble) .ho-rim{stroke-width:3.15}
+@media(forced-colors:active){.ho-rim{display:none}}
 @media(prefers-reduced-motion:no-preference) and (forced-colors:none){
  :is(.ho-root,.ho-show,.ho-focus,.ho-dialog) .ho-art:not(.ho-still) .ho-rim{animation:ho-rim-light 8.8s ease-in-out infinite}
 }
 @keyframes ho-rim-light{
- 0%,55%,100%{opacity:0}
- 0%{stroke-dashoffset:-141}
- 26%{opacity:.78}
- 55%,100%{stroke-dashoffset:-257}
+ 0%{transform:rotate(-73deg);opacity:0}
+ 15%{opacity:.54}
+ 28%{opacity:1}
+ 45%{opacity:.43}
+ 56%,100%{transform:rotate(75deg);opacity:0}
 }
 @media(prefers-reduced-motion:reduce),(forced-colors:active){
  .ho-title:is(.ho-glimmer-4,.ho-glimmer-5)>span{background:none;color:var(--ho-tone)}

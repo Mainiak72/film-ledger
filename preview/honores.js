@@ -134,21 +134,6 @@
     let evaluated;
     const book=()=>state.data.honores||(state.data.honores=clean());
     const slots=()=>state.account?.plan==='premium'?5:3;
-    // Only a verified server grant can unlock the two live-only rewards.
-    // Keep it separate from editable profiles, library exports and subscription access.
-    let grant;
-    const maxHonores=()=>!!grant?.active&&grant.generation===state.generation&&grant.id===state.account?.id;
-    function clearGrant(){grant=null;evaluated=null;}
-    function checkGrant(b){
-      const id=state.account?.id,generation=state.generation;
-      if(!id||transition()||!navigator.onLine||!api.hasMaxHonores||
-         grant?.generation===generation||![33,59,60].every(k=>b.dates[k]?.length))return;
-      const check=grant={id,generation,active:false};
-      api.hasMaxHonores(id).then(active=>{
-        if(check!==grant||generation!==state.generation||id!==state.account?.id)return;
-        if(active){check.active=true;schedule();}
-      }).catch(()=>{if(check===grant)clearGrant();});
-    }
     function hydrateJoin(){
       const generation=state.generation;
       if(transition()||!state.account||joining===generation||!navigator.onLine||typeof cloud.session!=='function')return;
@@ -176,7 +161,6 @@
         lastGeneration=state.generation;dirty=false;genreScope='All';group='Imperial';report=null;sequence++;
       }
       const b=book(),date=now(),day=new Date().toDateString();
-      checkGrant(b);
       if(report&&evaluated?.data===state.data&&evaluated.account===state.account&&evaluated.day===day&&evaluated.facts===factsRevision&&
           evaluated.dates===b.dates&&evaluated.since===b.since&&!dirty&&!transition())return report;
       const accountReady=!state.account||state.cloudStatus!=='error'||state.cloudVersion!==null;
@@ -189,7 +173,7 @@
       report=awards.evaluate(state.data,{meta,earned,forSuggestions:true,events:b.events,joinedAt:b.since||date,now:new Date()});
       // Keep Orbis and Genera out of the core achievement total.
       report.byId[60]=orbis.atlasProgress(report.countries,earned);
-      report.rarities=awards.rarities(state.data,{meta,account:state.account,maxHonores:maxHonores()});
+      report.rarities=awards.rarities(state.data,{meta,account:state.account});
       for(const a of report.rarities)report.byId[a.id]=a;
       if(!transition()){
         const log=(id,n)=>{
@@ -252,12 +236,11 @@
         shape.append(el('span',{class:'ho-secret'+(locked?'':' ho-tier-'+n),style:{'background-position':col/326*100+'% '+y/113*100+'%'}}));
         if(!locked&&n>3){
           const ns='http://www.w3.org/2000/svg';
-          const svg=document.createElementNS(ns,'svg'),rim=document.createElementNS(ns,'circle');
+          const svg=document.createElementNS(ns,'svg'),rim=document.createElementNS(ns,'use');
           svg.setAttribute('viewBox','0 0 96 96');
           svg.setAttribute('class','ho-glint');
-          for(const [k,v] of Object.entries({class:'ho-rim',cx:48,cy:48,r:44.5,fill:'none',
-              stroke:'var(--ho-gleam, #fff)','stroke-width':1.85,'stroke-dasharray':'14 266',
-              'stroke-linecap':'round','stroke-dashoffset':-190,opacity:.45}))rim.setAttribute(k,v);
+          rim.setAttribute('class','ho-rim');
+          rim.setAttribute('href','#ho-rim-shine');
           svg.append(rim);
           shape.append(svg);
         }
@@ -270,8 +253,8 @@
       const {goldCountries,tier:atlasTier,target}=report.byId[60];
       return [
         ['imperator','Imperator',!!report.byId[33].tier,'Earn all '+report.byId[33].target+' required achievements.'],
-        ['archive','The Living Archive',gold(report.byId[4])&&(report.films>=5000||maxHonores()),'Reach Consul Gold and rate 5,000 different films.'],
-        ['exile','The Exiled',gold(report.byId[37]),'Reach Gold on The Exile in Arcana.'],
+        ['archive','The Living Archive',gold(report.byId[4])&&report.films>=5000,'Reach Consul Gold and rate 5,000 different films.'],
+        ['exile','The Exiled',gold(report.byId[37]),report.byId[37].tier?'Reach Gold on The Exile in Arcana.':'Reach Gold on a secret Arcana medal.'],
         ['secrets','Keeper of Secrets',arcana.every(gold),'Reach Gold on all seven Arcana medals.'],
         ['atlas','Atlas',!!atlasTier,'Earn country medals in '+target+' countries, including a Gold in each of the six continents.'],
         ['orbis','Orbis Dominus',goldCountries>=100,'Earn 100 Gold country medals in Orbis.'],
@@ -300,30 +283,43 @@
       const category=([id,,,,a])=>a?'Genera':(id==='orbis'||id==='atlas')?'Orbis':
         report.completions.some(m=>m.name.toLowerCase()===id)?'Premium':'Imperial';
       const choices=options.filter(info=>scope==='All'||(scope==='Premium'?premiumTitles.has(info[0]):scope===category(info)));
+      const unlocked=choices.filter(info=>info[2]),locked=choices.filter(info=>!info[2]);
+      const current=unlocked.findIndex(([id])=>id===book().title);
+      if(current>0)unlocked.unshift(...unlocked.splice(current,1));
+
+      function choice(info){
+        const [id,,open,goal,a]=info;
+        const active=open&&book().title===id;
+        let icon,caption;
+        if(premiumTitles.has(id)){
+          const award=report.byId[id==='imperator'?33:id==='atlas'?60:id==='genera-59'?59:
+            report.completions.find(c=>c.name.toLowerCase()===id).id];
+          icon=medal(award.id,1,!open);
+          caption=open?award.category:goal;
+        }else if(a){
+          icon=medal(a.id,open?a.tier:a.goldTier,!open);
+          caption=a.genre+' · '+(open?tierNames[a.tier]:a.value+' of '+a.targets[a.goldTier-1]+' to Gold');
+        }else{
+          caption=open?(active?'':'Select title'):goal;
+        }
+        const indicator=el('span',{class:open?'ho-indicator':'ho-padlock','aria-hidden':'true'},open?(active?'✓':'›'):null);
+        return mk([icon,el('span',{class:'ho-choice-label'},glint(info,!active),caption?small(caption):null,
+          active?el('span',{class:'ho-current'},'On profile'):null),indicator],
+          open?()=>{choose({title:id});closeModal();}:null,'ho-choice '+(icon?'ho-'+id:'ho-classic'),
+          {'aria-pressed':open?String(active):null,disabled:!open});
+      }
+      function section(open){
+        const items=open?unlocked:locked;
+        if(!items.length)return null;
+        const label=open?'Unlocked':'Locked';
+        const count=items.length+(open&&locked.length?' of '+choices.length:'');
+        return el('section',{class:'ho-title-group','aria-label':label+' titles'},
+          el('h3',{class:'ho-heading'},label+' · '+count),items.map(choice));
+      }
       showModal('Distinguished titles',el('div',{class:'ho-dialog ho-titles'},
         tabs(['All','Premium','Genera','Imperial','Orbis'],scope,titles,'Title categories','ho-scopes'),
-        choices.map(info=>{
-          const [id,label,open,goal,a]=info;
-          const active=open&&book().title===id;
-          const select=()=>{choose({title:id});closeModal();};
-          const attrs={'aria-pressed':String(active),disabled:!open};
-          if(premiumTitles.has(id)){
-            const award=report.byId[id==='imperator'?33:id==='atlas'?60:id==='genera-59'?59:
-              report.completions.find(c=>c.name.toLowerCase()===id).id];
-            return mk([medal(award.id,1,!open),el('span',{},glint(info,!active),small(award.category),
-              !open?small(goal):null),
-              el('span',{class:'ho-indicator','aria-hidden':'true'},active?'✓':open?'›':'')],
-              select,'ho-choice ho-'+id,attrs);
-          }
-          if(!a)return mk([glint(info,!active),small(open?active?'Selected':'Select title':goal)],
-            select,'ho-choice ho-classic',attrs);
-          const rank=open?a.tier:a.goldTier;
-          const caption=a.genre+' · '+tierNames[rank];
-          return mk([medal(a.id,rank,!open),el('span',{},glint(info,!active),
-            small(caption),!open?small(goal):null),
-            el('span',{class:'ho-indicator','aria-hidden':'true'},active?'✓':open?'›':'')],
-            select,'ho-choice ho-'+id,attrs);
-        }),selected?mk('Hide title',()=>{choose({title:''});closeModal();}):null));
+        section(true),section(false),
+        selected?mk('Hide title',()=>{choose({title:''});closeModal();}):null));
     }
     function showcaseDetails(id){
       const award=report.byId[id];
@@ -393,7 +389,8 @@
       },'ho-accent');
     }
     function history(){
-      const rows=Object.entries(book().dates).flatMap(([id,dates])=>dates.map((date,i)=>({id,date,n:i+1}))).filter(r=>level(r.id)&&(report.byId[r.id]||orbis.codes.includes(r.id)));
+      const rows=Object.entries(book().dates).flatMap(([id,dates])=>dates.map((date,i)=>({id,date,n:i+1}))
+        .filter(r=>!orbis.singleFilm(id)||r.n>=3||r.date!==dates[2])).filter(r=>level(r.id)&&(report.byId[r.id]||orbis.codes.includes(r.id)));
       rows.sort((a,b)=>b.date.localeCompare(a.date)||(+b.id===33)-(+a.id===33)||b.n-a.n);
       showModal('Achievement history',el('div',{class:'ho-dialog'},rows.length?rows.map(({id,date,n})=>
         mk([medal(id,n),el('span',{},name(id),small(singleMedal(id)?'Unlocked':tierNames[n])),el('time',{},pretty(date))],()=>details(id),'ho-history')):small('Your medal unlocks and dates will appear here.')));
@@ -511,7 +508,7 @@
         el('div',{class:'ho-steps'},codes.map(code=>{
           const rank=level(code),count=report.countries[code]||0;
           return mk([el('span',{},orbis.name(code)),el('span',{class:'orbis-t'+rank},
-            rank>=3?tierNames[rank]+' ›':count+' / '+orbis.thresholds(code)[2]+' ›')],()=>details(code,false,region),'ho-pair');
+            rank>=3?tierNames[rank]+' ›':count+' / '+(orbis.singleFilm(code)?1:orbis.thresholds(code)[2])+' ›')],()=>details(code,false,region),'ho-pair');
         }))));
     }
     function details(id,reveal=false,region=null){
@@ -531,7 +528,7 @@
         showModal(name(id),el('div',{class:'ho-dialog'},region?mk('‹ '+region.name,()=>regionMedals(region),'ho-accent'):null,medal(id,n,!n),
           small(n?tierNames[n]+' · '+pretty(book().dates[id][n-1]):'Orbis'),
           el('p',{},count+' rated '+(count===1?'film':'films')+' from '+orbis.name(id)),
-          tierRows(id,orbis.thresholds(id,n).map(c=>c+(c===1?' film':' films'))),
+          orbis.singleFilm(id)?small('One rated film earns Gold.'):tierRows(id,orbis.thresholds(id,n).map(c=>c+(c===1?' film':' films'))),
           row(feature(id,n),mk('Find films',()=>suggest(6,id))),count?mk('View films',()=>viewCountry(id)):null));
         return;
       }
@@ -1005,7 +1002,7 @@
     // Let an active credits pass supply release dates before the release worker
     // requests the same movie separately. Failed credits do not block releases.
     const checkingMovie=t=>job?.gen===state.generation&&eligible(t)&&due(t)<=Date.now()&&needsEntry(t,getMeta(t));
-    return {book,profile,render,schedule,collection,titles,checkingMovie,clearGrant,clearCache(){if(job)job.cleared=true;pausedAt=state.generation;clearTimeout(wake);wake=null;factsRevision++;index.clear();try{db?.transaction('facts','readwrite').objectStore('facts').clear();}catch{}}};
+    return {book,profile,render,schedule,collection,titles,checkingMovie,clearCache(){if(job)job.cleared=true;pausedAt=state.generation;clearTimeout(wake);wake=null;factsRevision++;index.clear();try{db?.transaction('facts','readwrite').objectStore('facts').clear();}catch{}}};
   }
   globalThis.FilmHonores={clean,merge,mount,remember};
 })();

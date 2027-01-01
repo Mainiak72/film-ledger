@@ -12,8 +12,14 @@
   const goals = new Map();
   for (const [targets,group] of bands) for (const code of group.split(' ')) goals.set(code,targets);
   const allTargets = code => goals.get(code) || [1,2,3,5,10];
-  const thresholds = (code,rank=0) => allTargets(code).slice(0,Math.max(3,rank));
-  const level = (code,count) => allTargets(code).filter(n => count >= n).length;
+  // Released, non-adult TMDB records by primary production country, Jan 2027.
+  // Keep every mapped origin eligible if a new film or older medal turns up.
+  const noListings=new Set('AX BL BQ CC CW GG HM IM JE MF PM SX'.split(' '));
+  const smallCatalog=new Set('AI AS BM BV CK CX DJ EH FK FM GD GI GS IO KI KM KN KY MP MS NF NR NU PN PW SB SC SH SJ SM ST TC TF TK TL TO TV VA VC VG VI VU WF WS YT'.split(' '));
+  const singleFilm=code=>smallCatalog.has(code)||noListings.has(code);
+  const available=(code,count,rank)=>!noListings.has(code)||count>0||rank>0;
+  const thresholds = (code,rank=0) => singleFilm(code)?[1]:allTargets(code).slice(0,Math.max(3,rank));
+  const level = (code,count) => singleFilm(code)?(count>=1?3:0):allTargets(code).filter(n => count >= n).length;
   const tier = ['Locked','Bronze','Silver','Gold','Crimson','Tyrian'];
   const adjective = {
     US:'American',GB:'British',FR:'French',DE:'German',IT:'Italian',JP:'Japanese',CN:'Chinese',KR:'South Korean',KP:'North Korean',ES:'Spanish',IN:'Indian',
@@ -316,7 +322,7 @@
       if (rank>=3) goldCountries++;
     }
     const regions = continents.map(({name,codes})=>({
-      name,codes,rank:Math.max(...codes.map(code=>ranks.get(code)))
+      name,codes:codes.filter(code=>available(code,counts[code],ranks.get(code))),rank:Math.max(...codes.map(code=>ranks.get(code)))
     }));
     const gold = regions.filter(r=>r.rank===3).length;
     const complete = gold===regions.length && countries>=atlasGoal;
@@ -388,7 +394,7 @@
         rank===4?'M41 72v10m-1.5 0h3m-3-10h3M45 72l4.8 10 4.8-10M43.5 72h3M53.1 72h3':
         Array.from({length:rank || 1},(_,i)=>'M'+(48+(i-((rank||1)-1)/2)*6)+' 72v10m-1.5 0h3m-3-10h3').join('');
       coin.innerHTML = '<svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"><circle cx="48" cy="48" r="44.5" stroke-width="2"/>'+
-        (rank>3 ? '<circle class="ho-rim" cx="48" cy="48" r="44.5" stroke-width="1.85" stroke-dasharray="14 266" stroke-dashoffset="-190" opacity=".45" stroke="var(--ho-gleam, #fff)"/><g color="#e0c181" stroke="currentColor">' : '')+
+        (rank>3 ? '<use class="ho-rim" href="#ho-rim-shine"/><g color="#e0c181" stroke="currentColor">' : '')+
         (badge ? '<path d="'+badge+'" fill="currentColor" stroke-width=".38"/>' : '<text x="48" y="49" fill="currentColor" stroke="none" text-anchor="middle" font-size="21"></text>')+
         '<path stroke-width="1.85" d="'+mark+'"/>'+(rank>3 ? '</g>' : '')+sprig+'<g transform="translate(96 0) scale(-1 1)">'+sprig+'</g></svg>';
       if (!badge) coin.querySelector('text').textContent = code;
@@ -439,6 +445,12 @@
       const row = rows.byCode.get(code);
       const {x,y,w,h,world} = country(code);
       const shape = Math.max(w,h)<.6 ? svg('circle',{cx:x,cy:y,r:.38}) : svg('path',{d:world});
+      if(!row){
+        shape.setAttribute('class','orbis-land orbis-t0');
+        shape.setAttribute('aria-hidden','true');
+        map.append(shape);
+        continue;
+      }
       const label = name(code)+', '+films(row.count)+' rated, '+tier[row.rank];
       shape.setAttribute('aria-label',label);
       shape.setAttribute('role','button');
@@ -520,6 +532,7 @@
       const {x,y} = country(current);
       let nearest, distance = Infinity;
       for (const code of codes) {
+        if(!nodes.has(code))continue;
         const {x:nx,y:ny} = country(code);
         const along = direction[0]*(nx-x)+direction[1]*(ny-y);
         if (along<=0) continue;
@@ -555,7 +568,7 @@
     const root = el('section','orbis'+(lean?' orbis-lean':''));
     root.setAttribute('aria-label','Orbis');
     const tallies = tier.map(()=>0);
-    const rows = codes.map(code=>{
+    const rows = codes.filter(code=>available(code,counts[code],dates[code]?.length)).map(code=>{
       const count = Math.max(0,Math.floor(Number(counts[code])||0));
       const saved = Array.isArray(dates[code]) ? dates[code].slice(0,5) : [];
       const rank = Math.max(level(code,count), saved.reduce((n,date,i)=>dateValue(date)?i+1:n,0));
@@ -600,15 +613,16 @@
         el('p','orbis-caption',films(count)+' rated'+(when?' · Unlocked '+new Date(when).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'')));
       const steps = el('div','orbis-steps'+(rank>3?' orbis-steps-'+rank:''));
       targets.forEach((goal,i)=>{
-        const step = el('div','orbis-t'+(i+1)+(rank<=i?' pending':''),icon(code,i+1),tier[i+1],el('small','',films(goal)));
-        step.append(el('span','sr-only',rank>i?' earned':' locked'));
+        const stage=singleFilm(code)?3:i+1;
+        const step = el('div','orbis-t'+stage+(rank<stage?' pending':''),icon(code,stage),tier[stage],el('small','',films(goal)));
+        step.append(el('span','sr-only',rank>=stage?' earned':' locked'));
         steps.append(step);
       });
       const bar = el('progress','orbis-progress orbis-t'+Math.max(rank,1));
       bar.max = targets[Math.min(rank,targets.length-1)];
       bar.value = rank>=3 ? bar.max : Math.min(count,bar.max);
-      bar.setAttribute('aria-label',rank>=3 ? tier[rank]+' earned' : 'Progress toward '+tier[rank+1]);
-      const goal = rank>=3 ? tier[rank]+(rank===3?' medal earned.':' glimmer unlocked.') : 'Rate '+(targets[rank]-count)+(count?' more ':' ')+(adjective[code]?adjective[code]+' ':'')+
+      bar.setAttribute('aria-label',rank>=3 ? tier[rank]+' earned' : 'Progress toward '+tier[singleFilm(code)?3:rank+1]);
+      const goal = rank>=3 ? tier[rank]+(rank===3?' medal earned.':' glimmer unlocked.') : singleFilm(code)?'Rate one film to earn Gold.' : 'Rate '+(targets[rank]-count)+(count?' more ':' ')+(adjective[code]?adjective[code]+' ':'')+
         (targets[rank]-count===1?'film':'films')+' to earn '+tier[rank+1]+'.';
       const actions = el('div','orbis-actions');
       if (find) actions.append(discover(code));
@@ -688,5 +702,5 @@
     if (rows.byCode.has(selected)) details(selected);
     return root;
   }
-  globalThis.LedgerOrbis = Object.freeze({render,name,thresholds,icon,level,title,codes,atlasProgress});
+  globalThis.LedgerOrbis = Object.freeze({render,name,thresholds,icon,level,title,codes,singleFilm,atlasProgress});
 })();

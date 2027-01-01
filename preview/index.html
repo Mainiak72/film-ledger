@@ -17,17 +17,41 @@
   <link rel="stylesheet" href="tyche-wordmark.css?v=210-final">
   <script defer src="cloud.js?v=210-final"></script>
   <link rel="stylesheet" href="lines.css?v=basher-final-1">
-  <link rel="stylesheet" href="honores.css?v=premium-2">
+  <link rel="stylesheet" href="honores.css?v=premium-6">
   <link rel="stylesheet" href="orbis.css?v=premium-2">
-  <script defer src="honores-engine.js?v=premium-5"></script>
-  <script defer src="honores-art.js?v=premium-2"></script>
-  <script defer src="orbis.js?v=premium-2"></script>
-  <script defer src="honores.js?v=premium-5"></script>
-  <script defer src="app.js?v=premium-5"></script>
+  <script defer src="honores-engine.js?v=premium-6"></script>
+  <script defer src="honores-art.js?v=premium-6"></script>
+  <script defer src="orbis.js?v=premium-6"></script>
+  <script defer src="honores.js?v=premium-6"></script>
+  <script defer src="app.js?v=premium-6"></script>
 </head>
 <body>
   <svg aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute">
     <defs>
+      <!-- A polished reflection follows the 44.5-unit medal rim. The light
+           falls off along the curve, with a finer highlight at the bevel. -->
+      <linearGradient id="ho-reflection" gradientUnits="userSpaceOnUse" x1="30" x2="66" y1="0" y2="0">
+        <stop stop-color="white" stop-opacity="0"/>
+        <stop offset=".2" stop-color="white" stop-opacity=".07"/>
+        <stop offset=".37" stop-color="white" stop-opacity=".32"/>
+        <stop offset=".46" stop-color="white" stop-opacity=".79"/>
+        <stop offset=".5" stop-color="white"/>
+        <stop offset=".54" stop-color="white" stop-opacity=".71"/>
+        <stop offset=".63" stop-color="white" stop-opacity=".22"/>
+        <stop offset=".82" stop-color="white" stop-opacity=".055"/>
+        <stop offset="1" stop-color="white" stop-opacity="0"/>
+      </linearGradient>
+      <radialGradient id="ho-reflected-light">
+        <stop stop-color="white" stop-opacity=".78"/>
+        <stop offset=".32" stop-color="white" stop-opacity=".28"/>
+        <stop offset="1" stop-color="white" stop-opacity="0"/>
+      </radialGradient>
+      <g id="ho-rim-shine" fill="none" stroke="none">
+        <path d="M30 7.303A44.5 44.5 0 0 1 66 7.303" stroke="url(#ho-reflection)" stroke-linecap="butt"/>
+        <path d="M30 6.266A45.45 45.45 0 0 1 66 6.266" stroke="url(#ho-reflection)" stroke-width=".5"/>
+        <ellipse cx="48" cy="3.55" rx="8.4" ry="3.55" fill="url(#ho-reflected-light)"/>
+        <path d="M39 4.43Q47.95 1.34 57 4.43Q48 3.55 39 4.43" fill="url(#ho-reflection)"/>
+      </g>
       <!-- Older medal assets use a charcoal matte. Mask it before applying locked opacity. -->
       <filter id="medal-cutout" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
         <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  2.6 2.6 2.6 0 -.68"/>

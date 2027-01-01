@@ -93,7 +93,7 @@
         ${n === 3 ? 'M16 58Q22 54 21 48Q15 51 16 58M15 56Q15 50 9 46Q8 53 15 56M15 46Q21 43 22 36Q15 38 15 46M16 40Q18 35 14 29Q10 35 16 40' : 'M16 60Q17 54 12 49Q10 55 16 60'}"/>`;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
       <circle cx="48" cy="48" r="44.5" stroke-width="2"/>
-      ${level>3||isGenre?'<circle class="ho-rim" cx="48" cy="48" r="44.5" stroke-width="1.85" stroke-dasharray="14 266" stroke-dashoffset="-190" opacity=".45" stroke="var(--ho-gleam, #fff)"/>':''}
+      ${level>3||isGenre?'<use class="ho-rim" href="#ho-rim-shine"/>':''}
       <g${level===6?' color="#bfc7d1"':level>3?' color="#e0c181"':''}>
         ${glyph ? '<g'+ink+'>'+glyph+'</g>' : hourglass}
         ${stone?'<path fill="'+stone+'" stroke="none" d="M48 71L52.5 77L48 83L43.5 77Z"/>':'<path d="'+numeral+'" stroke-width="1.85"/>'}
