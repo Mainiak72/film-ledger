@@ -464,11 +464,7 @@ html body .ty-head-grid:not(:has(>.ty-head-status))>.ty-head-acct{grid-column:3!
 html body .ty-head-grid>.ty-head-status{grid-row:1!important;grid-column:3!important;justify-self:end}
 html body .ty-head-grid>.basher-media-row{grid-row:2!important;grid-column:1/-1!important;justify-self:center}
 @media(max-width:750px){
- html body .ty-header .ty-head-grid,html body .ty-header .ty-head-grid:not(:has(>.ty-head-status)){grid-template-columns:auto minmax(0,1fr)!important;column-gap:8px!important;padding-inline:12px}
- html body .ty-head-grid>.ty-head-brand{grid-column:1!important;justify-self:start!important}
- html body .ty-head-grid>.ty-head-acct,html body .ty-header .ty-head-grid:not(:has(>.ty-head-status))>.ty-head-acct{grid-column:2!important}
  .ty-head-grid>.ty-head-status{display:none!important}
- .ty-head-grid>.ty-head-acct #sync-status{display:none}
  .ty-head-grid .ty-head-brand .ty-brand .tyche-wordmark{font-size:clamp(16px,4.6vw,24px)!important}
 }
 @media(max-width:360px){
@@ -1345,7 +1341,6 @@ html body .basher-sheet-actions>.primary{background:var(--accent)!important;colo
     grid-column:1/-1!important;grid-row:1!important;justify-self:center!important;
     max-width:100%;padding:4px 0!important;text-align:center;
   }
-  html body #shell .ty-header .ty-head-grid>.ty-head-acct,
   html body #shell .ty-header .ty-head-grid>.ty-head-status{display:none!important}
   html body #shell .ty-head-grid>.ty-head-brand .ty-brand .tyche-wordmark{font-size:clamp(16px,5vw,24px)!important}
   html body #shell .ty-head-grid>.basher-media-row{grid-row:2!important;grid-column:1/-1!important;justify-self:center}
@@ -1357,6 +1352,15 @@ html body .basher-sheet-actions>.primary{background:var(--accent)!important;colo
   html.basher-compact body #settings-content .setting{grid-template-columns:minmax(0,1fr)}
   html.basher-compact body #settings-content .setting>button{justify-self:start}
   html.basher-compact body #settings-content .setting .ty-poses>.ty-pose{flex:0 1 calc(50% - 8px)}
+}
+
+/* Overlay the guest action on the logo row so the wordmark stays centered. */
+html body #shell .ty-header .ty-head-grid>.ty-head-acct{
+  grid-column:1/-1!important;grid-row:1!important;justify-self:end;
+}
+html body #shell .ty-header #account-button{
+  min-height:44px;min-width:44px;max-width:none!important;padding:0 2px;
+  color:var(--ty-ink)!important;font-size:clamp(14px,min(.88rem,4.4vw),17px)!important;
 }
 
 /* Basher 1.3 — compact, clear controls and the cinematic first-ranked title. */

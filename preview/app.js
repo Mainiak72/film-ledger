@@ -327,7 +327,7 @@
           String(button.dataset.value===state.media)
         );
       });
-    $('account-button').textContent=state.account?.username||'Explore';
+    $('account-button').hidden=Boolean(state.account);
     const status=$('sync-status');
     let text=state.account?state.cloudStatus==='syncing'?'Syncing…':state.cloudStatus==='error'?'Sync issue':state.cloudStatus==='offline'?'Offline account':state.cloudStatus==='ready'?'Ready to sync':state.cloudStatus==='pending'?'Pending sync':state.cloudStatus==='synced'?'Synced':'Account':navigator.onLine?'On device':'Offline';
     status.textContent=text;status.dataset.state=state.cloudStatus==='error'?'error':state.account&&!['synced','local'].includes(state.cloudStatus)||!navigator.onLine?'warn':'ok';

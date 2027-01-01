@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=premium-3">
+  <link rel="stylesheet" href="styles.css?v=premium-4">
   <link rel="stylesheet" href="tyche-wordmark.css?v=210-final">
   <script defer src="cloud.js?v=210-final"></script>
   <link rel="stylesheet" href="lines.css?v=basher-final-1">
@@ -23,7 +23,7 @@
   <script defer src="honores-art.js?v=premium-2"></script>
   <script defer src="orbis.js?v=premium-2"></script>
   <script defer src="honores.js?v=premium-3"></script>
-  <script defer src="app.js?v=premium-3"></script>
+  <script defer src="app.js?v=premium-4"></script>
 </head>
 <body>
   <svg aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute">
@@ -62,7 +62,10 @@
     <header class="header">
       <div class="header-inner">
         <a class="brand" href="#library" data-nav="library"><img src="icons/icon-192.png" alt="" width="36" height="36"><span>Film Ledger</span></a>
-        <div class="header-right"><span id="sync-status" class="connection" role="status"></span><button id="account-button" class="account-button" data-nav="profile" aria-label="Open account and profile">Explore</button></div>
+        <div class="header-right">
+          <span id="sync-status" class="sr-only" role="status"></span>
+          <button id="account-button" type="button" class="account-button" data-action="auth" data-mode="signin" aria-haspopup="dialog" hidden>Sign in</button>
+        </div>
         <div class="basher-media-row">
           <div id="media-switch" class="media-switch"
            role="group" aria-label="Media type">
