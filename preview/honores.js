@@ -17,7 +17,7 @@
     for(const [id,row] of Object.entries(raw.dates||{})){
       if(!awardKey(id)||!Array.isArray(row))continue;
       const dates=[];
-      for(const v of row.slice(0,Number(id)>=33?1:3)){
+      for(const v of row.slice(0,Number(id)===33?1:3)){
         const at=stamp(v);if(!at)break;dates.push(at);
       }
       if(dates.length)b.dates[id]=dates;
@@ -146,7 +146,7 @@
     }
     function evaluate(){
       if(lastGeneration!==state.generation){
-        lastGeneration=state.generation;dirty=false;group=state.media==='tv'?'Series':'Cinema';report=null;job=null;sequence++;
+        lastGeneration=state.generation;dirty=false;group=state.media==='tv'?'Series':'Cinema';report=null;sequence++;
       }
       const b=book(),date=now(),day=new Date().toDateString();
       if(report&&evaluated?.data===state.data&&evaluated.day===day&&evaluated.facts===factsRevision&&
@@ -173,7 +173,7 @@
       return report;
     }
     function schedule(){
-      evaluated=null;clearTimeout(timer);
+      evaluated=null;clearTimeout(timer);queueCredits();
       timer=setTimeout(()=>{
         if(transition()||evaluated?.data===state.data&&evaluated.facts===factsRevision)return;
         if(state.page==='profile'&&state.profileTab==='honores'&&group==='Orbis'&&document.querySelector('.ho-root .orbis-detail, .ho-root input:focus'))evaluate();
@@ -181,7 +181,6 @@
         else if(state.data.items.length||state.data.honores)evaluate();
       },280);
     }
-    loadIndex().then(()=>{dbReady=true;schedule();});
     function choose(change){
       if(transition()){toast('Wait for your library to finish loading.');return;}
       Object.assign(book(),change,{chosenAt:now()});commit();
@@ -202,31 +201,36 @@
       else if(+id>=34){
         const idx=locked?7:+id-34;
         const col=(idx%4+.5)*106.5-50,y=(Math.floor(idx/4)+.5)*106.5-50;
-        shape.append(el('span',{class:'ho-secret',style:{'background-position':col/326*100+'% '+y/113*100+'%'}}));
+        shape.append(el('span',{class:'ho-secret'+(locked?'':' ho-tier-'+n),style:{'background-position':col/326*100+'% '+y/113*100+'%'}}));
       }else shape.append(globalThis.LedgerArt(+id,n||1));
       return shape;
     };
     function titleInfo(){
+      const gold=a=>a.tier===a.targets.length;
+      const arcana=report.awards.filter(a=>a.category==='Arcana');
+      const goldCountries=orbis.codes.filter(code=>level(code)===orbis.thresholds(code).length).length;
       return [
-        ['imperator','Imperator',level(33)>0,'Earn all 103 required achievements.'],
-        ['archive','The Living Archive',report.films>=5000,'Watch and rate 5,000 different films.'],
-        ['exile','The Exiled',level(37)>0,'Earn The Exile in Arcana.'],
-        ['secrets','Keeper of Secrets',report.arcana===7,'Unlock all seven secrets in Arcana.'],
-        ['orbis','Orbis Dominus',orbis.codes.filter(code=>level(code)).length>=100,'Earn 100 country medals in Orbis.']
+        ['imperator','Imperator',report.total===report.byId[33].target,'Earn all '+report.byId[33].target+' required achievements.'],
+        ['archive','The Living Archive',gold(report.byId[4])&&report.films>=5000,'Reach Consul Gold and rate 5,000 different films.'],
+        ['exile','The Exiled',gold(report.byId[37]),'Reach Gold on The Exile in Arcana.'],
+        ['secrets','Keeper of Secrets',arcana.every(gold),'Reach Gold on all seven Arcana medals.'],
+        ['orbis','Orbis Dominus',goldCountries>=100,'Earn 100 Gold country medals in Orbis.']
       ];
     }
     const glint=([id,label])=>el('span',{class:'ho-title ho-'+id+(isLean()?' ho-still':'')},el('span',{},label));
     function titles(){
-      showModal('Distinguished titles',el('div',{class:'ho-dialog'},titleInfo().map(info=>{
+      const options=titleInfo();
+      const selected=options.some(([id,,open])=>open&&book().title===id);
+      showModal('Distinguished titles',el('div',{class:'ho-dialog'},options.map(info=>{
         const [id,label,open,goal]=info;
-        return mk([glint(info),small(open?book().title===id?'Selected':'Select title':goal)],()=>{choose({title:id});closeModal();},'ho-choice',{'aria-pressed':String(book().title===id),disabled:!open});
-      }),book().title?mk('Hide title',()=>{choose({title:''});closeModal();}):null));
+        return mk([glint(info),small(open?book().title===id?'Selected':'Select title':goal)],()=>{choose({title:id});closeModal();},'ho-choice',{'aria-pressed':String(open&&book().title===id),disabled:!open});
+      }),selected?mk('Hide title',()=>{choose({title:''});closeModal();}):null));
     }
     function showcase(){
       const list=book().featured.filter(level).slice(0,slots());
       if(isLean()||!list.length)return null;
       return el('section',{class:'ho-show'},el('div',{class:'ho-show-head'},heading('Medal showcase'),mk('Edit',()=>editor())),
-        row(list.map(id=>mk(medal(id),()=>details(id),'ho-badge',{'aria-label':name(id)}))));
+        row(list.map(id=>mk(medal(id),()=>details(id),'ho-badge',{'aria-label':name(id)+(+id===33?'':' · '+tierNames[level(id)])}))));
     }
     function profile(){
       evaluate();
@@ -267,7 +271,7 @@
       const rows=Object.entries(book().dates).flatMap(([id,dates])=>dates.map((date,i)=>({id,date,n:i+1}))).filter(r=>report.byId[r.id]||orbis.codes.includes(r.id));
       rows.sort((a,b)=>b.date.localeCompare(a.date)||(+b.id===33)-(+a.id===33)||b.n-a.n);
       showModal('Achievement history',el('div',{class:'ho-dialog'},rows.length?rows.map(({id,date,n})=>
-        mk([medal(id,n),el('span',{},name(id),small(+id>=33?'Unlocked':tierNames[n])),el('time',{},pretty(date))],()=>details(id),'ho-history')):small('Your medal unlocks and dates will appear here.')));
+        mk([medal(id,n),el('span',{},name(id),small(+id===33?'Unlocked':tierNames[n])),el('time',{},pretty(date))],()=>details(id),'ho-history')):small('Your medal unlocks and dates will appear here.')));
     }
 
     function details(id,reveal=false){
@@ -284,7 +288,8 @@
       if(!a)return;
       const secret=a.category==='Arcana'&&!a.tier;
       const unknown=secret&&!reveal;
-      const picture=medal(id,a.tier||1,secret);
+      const picture=medal(id,a.tier||1,unknown);
+      const tiered=!unknown&&a.goals.length>1;
       const unlocked=a.tier===a.goals.length;
       const graphic=el('div',{class:'ho-focus'+(+id===33?' ho-final':'')},picture);
       const canFind=!([28,32,33].includes(+id));
@@ -293,7 +298,7 @@
         const label=+id===27?'Surprise me':(+id===11||+id===12)?'Choose a film':(+id>=13&&+id<=24||+id===38||+id===39)?'Explore series':'Find films';
         next=mk(label,()=>suggest(+id),'ho-accent');
       }
-      const change=!(secret||+id>=33)?el('div',{class:'ho-tiers','aria-label':'Preview a medal tier'},
+      const change=tiered?el('div',{class:'ho-tiers','aria-label':'Preview a medal tier'},
         tierNames.slice(1).map((text,i)=>mk(text,e=>{
           graphic.replaceChildren(medal(id,i+1));
           for(const b of e.currentTarget.parentNode.children)b.setAttribute('aria-pressed',String(b===e.currentTarget));
@@ -302,11 +307,11 @@
         el('div',{class:'ho-dialog'},graphic,change,
           unknown?heading('Hint'):null,el('p',{},unknown?a.hint:a.description),
           unknown?mk('Show exact goal',()=>details(id,true)):null,
-          !unlocked&&!unknown?[small(a.progress+ (+id<=32?' to '+tierNames[a.tier+1]:'')),bar(a)]:null,
-          +id<=32?tierRows(id,a.goals):a.tier?small('Unlocked '+pretty(book().dates[id][0])):null,
+          !unlocked&&!unknown?[small(a.progress+(tiered?' to '+tierNames[a.tier+1]:'')),bar(a)]:null,
+          tiered?tierRows(id,a.goals):a.tier?small('Unlocked '+pretty(book().dates[id][0])):null,
           +id===33?requirements():null,
           row(feature(id,a.tier),next),
-          +id===33||+id===37?mk('Distinguished titles',titles):null));
+          +id===33||+id===37&&!unknown?mk('Distinguished titles',titles):null));
     }
     function requirements(){
       return el('div',{class:'ho-steps'},['Cinema','Series','Discovery','Imperial','Arcana'].map(category=>{
@@ -329,91 +334,145 @@
     function viewCountry(code){
       openStatTitles(orbis.name(code),state.data.items.filter(t=>t.type==='movie'&&t.rating!=null&&t.status==='watched'&&(getMeta(t).countries||t.countries||[])[0]===code));
     }
-    const candidates=()=>state.data.items.filter(t=>t.type==='movie'?t.rating!=null&&t.status==='watched':t.television?.tracking||t.status==='watched');
-    // Older imports used the release format ("streaming", "theatrical")
-    // as the origin. A cached credit check alone doesn't fix that record.
+    // Use the same queue for a manual check and automatic backfill. Only public
+    // catalogue facts are cached. The current library owns its dates and ratings.
+    const eligible=t=>t.type==='movie'?t.rating!=null&&t.status==='watched':t.television?.tracking||t.status==='watched';
     const needsOrigin=t=>t.type==='movie'&&!/^[A-Z]{2}$/.test(t.countries?.[0]||'');
-    function missing(){
-      return candidates().filter(t=>{
-        const m=index.get(t.key);
-        return needsOrigin(t)||!m?.checked||!!m.collectionId&&!m.collectionParts||t.type==='tv'&&Date.now()-m.checked>86400000*14;
-      });
+    const needsEntry=(t,m)=>!m.checked||(t.type==='tv'?Date.now()-m.checked>14*86400000:
+      !Number.isInteger(m.voteCount)||needsOrigin(t)&&!m.countries?.length);
+    function pending(t){
+      if(!eligible(t))return false;
+      const m=getMeta(t);
+      return needsOrigin(t)||needsEntry(t,m)||!!m.collectionId&&!m.collectionParts;
+    }
+    let wake, wakeAt=0, pausedAt=-1, backoff=0, failures=0;
+    const configured=()=>cloud.configured?.()!==false;
+    const awake=()=>!document.hidden&&navigator.onLine&&configured()&&pausedAt!==state.generation;
+    const available=()=>!transition()&&!state.syncing&&api.canCheckCredits?.()!==false&&
+      !(state.account&&['offline','error'].includes(state.cloudStatus));
+    const due=t=>index.get(t.key)?.retryAfter||0;
+    function queueCredits(delay=1800){
+      if(!dbReady||job||!state.data.items.length||!awake())return;
+      const when=Math.max(Date.now()+delay,backoff);
+      if(wake&&wakeAt<=when)return;
+      clearTimeout(wake);
+      wakeAt=when;
+      wake=setTimeout(()=>{wake=null;void checkCredits();},when-Date.now());
+    }
+    function resume(){
+      clearTimeout(wake);wake=null;
+      if(!job&&inHonores()&&!document.hidden)refreshMedals();
+      queueCredits();
+    }
+    window.addEventListener?.('online',resume);
+    window.addEventListener?.('offline',resume);
+    window.addEventListener?.('pageshow',resume);
+    document.addEventListener?.('visibilitychange',resume);
+    loadIndex().then(()=>{dbReady=true;schedule();});
+
+    const inHonores=()=>state.page==='profile'&&state.profileTab==='honores';
+    function refreshMedals(){
+      if(inHonores()&&!document.hidden&&!transition()&&!document.querySelector('.ho-root .orbis-detail, .ho-root input:focus'))renderProfile();
     }
     function creditInfo(){
-      if(!dbReady)return null;
-      const pending=missing(),count=pending.length;
-      if(job?.busy)return note(small('Checking credits · '+job.done+' / '+job.total),mk('Stop',()=>{job.cancel=true;}));
-      if(!count&&!job?.status)return null;
-      const origins=pending.filter(needsOrigin).length;
-      if(group==='Orbis'&&!origins&&!job?.status)return null;
-      if(group==='Orbis'&&origins)return note(
-        small(origins===1?'One film needs a country saved.':origins+' films need a country saved.'),
-        mk('Check credits',()=>void checkCredits(),'ho-accent'));
-      return note(small(job?.status||'Check '+count+' '+(count===1?'title':'titles')+' for missing credits, collections and country details.'),
-        count?mk('Check credits',()=>void checkCredits()):null);
+      if(!dbReady||!configured())return null;
+      if(job?.gen===state.generation)return note(
+        el('p',{class:'ho-small ho-credit-count'},'Checking credits · '+job.done+' / '+job.total),
+        mk('Stop',()=>{pausedAt=state.generation;}));
+      const left=state.data.items.filter(pending);
+      if(!left.length)return null;
+      if(!navigator.onLine)return note(small('Credit checks resume when you’re online.'));
+      const text=pausedAt===state.generation?'Credit checks paused.':
+        left.every(t=>due(t)>Date.now())?'Some details are unavailable. We’ll retry automatically.':
+        'Credits update automatically · '+left.length+' left';
+      return note(small(text),mk('Check credits',()=>{
+        pausedAt=-1;
+        void checkCredits(true);
+      },'ho-accent'));
     }
-    // Back-catalogue details load only on request. New titles use the normal detail request.
-    async function checkCredits(){
-      if(job?.busy||transition())return;
-      if(!navigator.onLine){toast('Connect to check credits.');return;}
-      const list=missing(),gen=state.generation;
-      const task=job={busy:true,total:list.length,done:0};
-      const sameLibrary=()=>gen===state.generation&&job===task&&!transition();
-      const active=()=>sameLibrary()&&!task.cancel&&state.page==='profile'&&state.profileTab==='honores';
-      const collections=new Map();
-      // Resolve against the current snapshot after each asynchronous batch.
-      // Never replace a movie, a rating or edits made on another device.
-      const repairs=new Map();
-      function saveOrigins(){
-        if(!sameLibrary()||!repairs.size)return;
+    async function checkCredits(manual=false){
+      if(job||!awake())return;
+      if(!manual&&backoff>Date.now()){queueCredits();return;}
+      if(transition()||state.syncing){queueCredits(5000);return;}
+      const list=state.data.items.filter(pending);
+      if(!list.length)return;
+      if(!available()){queueCredits(5000);return;}
+      const ready=manual?list:list.filter(t=>due(t)<=Date.now());
+      if(!ready.length){
+        queueCredits(Math.max(1800,list.reduce((next,t)=>Math.min(next,due(t)),Infinity)-Date.now()));
+        return;
+      }
+      if(lastGeneration!==state.generation)evaluate();
+      const task=job={gen:state.generation,total:ready.length,done:0};
+      const sameLibrary=()=>job===task&&task.gen===state.generation&&!transition()&&!task.cleared;
+      const collections=new Map(), repairs=new Map();
+      // Re-read the active snapshot, including edits merged while a request
+      // was in flight. Never restore a removed movie or replace its rating.
+      function saveBatch(){
+        if(!sameLibrary())return;
         for(const t of state.data.items){
           const codes=repairs.get(t.key);
-          if(codes&&needsOrigin(t)&&t.status==='watched'&&t.rating!=null){
+          if(codes&&needsOrigin(t)&&eligible(t)){
             t.countries=codes;
             dirty=true;
-            evaluated=null;
           }
         }
         repairs.clear();
-        persist();
+        evaluate();
       }
-      let errors=0;
-      renderProfile();
-      for(const t of list){
-        if(!active())break;
-        try{
-          let meta=index.get(t.key);
-          if(!meta?.checked||t.type==='tv'||(needsOrigin(t)&&!getMeta(t).countries?.length)){
-            const d=await api.entry(t);
-            if(!active())break;
-            remember(t.key,d);meta=index.get(t.key);
-          }
-          if(needsOrigin(t)){
-            const codes=getMeta(t).countries?.filter(c=>/^[A-Z]{2}$/.test(c));
-            if(codes?.length)repairs.set(t.key,[...new Set(codes)]);
-          }
-          if(meta?.collectionId&&!meta.collectionParts){
-            const id=meta.collectionId;
-            if(!collections.has(id)){
-              const data=await cachedTMDB('/collection/'+id);
-              if(!active())break;
-              collections.set(id,parts(data));
+      refreshMedals();
+      try{
+        for(const {key} of ready){
+          if(!sameLibrary()||!awake()||!available())break;
+          const t=findItem(key);
+          if(!t||!pending(t))continue;
+          try{
+            let m=getMeta(t);
+            if(needsEntry(t,m)){
+              const data=await api.entry(t);
+              if(!sameLibrary())break;
+              remember(key,data);
+              m=getMeta(t);
             }
-            store(t.key,{...meta,collectionParts:collections.get(id)});
+            if(needsOrigin(t)&&m.countries?.length)repairs.set(key,[...m.countries]);
+            if(m.collectionId&&!m.collectionParts){
+              const id=m.collectionId;
+              if(!collections.has(id)){
+                if(!awake()||!available())break;
+                const data=await cachedTMDB('/collection/'+id);
+                if(!sameLibrary())break;
+                if(!Array.isArray(data?.parts))throw Error('Collection unavailable');
+                collections.set(id,parts(data));
+              }
+              store(key,{...index.get(key),collectionParts:collections.get(id)});
+            }
+            // A successful reply can still lack an origin or a vote count.
+            // Avoid requesting that title again on every rating or app launch.
+            if(needsEntry(t,m))store(key,{...index.get(key),retryAfter:Date.now()+86400000});
+            failures=0;
+          }catch(error){
+            if(!sameLibrary())break;
+            const limited=/429|too many requests/i.test(error?.message);
+            const delay=Math.min(900000,60000*2**Math.min(4,failures++));
+            store(key,{...index.get(key),retryAfter:Date.now()+delay});
+            if(limited||failures>=3){backoff=Date.now()+delay;break;}
           }
-          errors=0;
-        }catch{if(++errors>=3)break;}
-        task.done++;
-        if(task.done%25===0)saveOrigins();
-        if(task.done%10===0&&active())renderProfile();
-        await new Promise(r=>setTimeout(r,330));
+          task.done++;
+          if(task.done%25===0){saveBatch();refreshMedals();}
+          else if(inHonores()){
+            const count=document.querySelector('.ho-credit-count');
+            if(count)count.textContent='Checking credits · '+task.done+' / '+task.total;
+          }
+          if(task.done<task.total)await new Promise(r=>setTimeout(r,550));
+        }
+      }finally{
+        const current=sameLibrary();
+        if(current)saveBatch();
+        job=null;
+        if(current)refreshMedals();
+        // Include new ratings, retries and library switches that arrived mid-run.
+        queueCredits();
       }
-      if(!sameLibrary()){if(job===task)job=null;return;}
-      saveOrigins();
-      task.busy=false;
-      const n=missing().length;
-      task.status=n?'Checked '+task.done+' titles · '+n+' left to check.':'Your credits are up to date.';
-      if(state.page==='profile')renderProfile();else schedule();
     }
     const parts=data=>(data?.parts||[]).filter(p=>p.release_date&&p.release_date<=now().slice(0,10)&&!p.adult).map(p=>Number(p.id||p.tmdbId)).filter(n=>n>0);
     function collection(key,data){
@@ -455,12 +514,25 @@
             return [api.normalizeTitle(d,'movie')].filter(Boolean);
           }
         }
-        const list={25:cat.obscura,26:cat.remakes.flat(),34:cat.silent,36:[['Crash',1996],['Crash',2004],['Crash',1971],['Frozen',2010],['Frozen',2013],['Frozen',2005]],40:cat.surreal}[id];
+        if(id===36){
+          // A fixed trio cannot take a viewer to four or five namesakes.
+          const counts=counted(watched.map(t=>t.title.toLowerCase()));
+          const repeats=[...counts].filter(([,n])=>n>1).sort((a,b)=>b[1]-a[1]).map(([title])=>title);
+          const query=cycle([...new Set([...repeats.slice(0,3),'alone','home','the return','the gift'])]);
+          const result=await cachedTMDB('/search/movie',{query,include_adult:false,page:1});
+          return normalizeResults(result,'movie').filter(t=>t.title.toLowerCase()===query);
+        }
+        const list={25:cat.obscura,26:cat.remakes.flat(),34:cat.silent,40:cat.surreal}[id];
         if(list){
           const choices=list.filter(([title,year])=>!watched.some(t=>t.title===title&&t.year===year));
           const options=choices.length?choices:list;
           const n=turn*3;
-          return (await Promise.all(Array.from({length:Math.min(3,options.length)},(_,i)=>search(options[(n+i)%options.length]).catch(()=>null)))).filter(Boolean);
+          const picks=(await Promise.all(Array.from({length:Math.min(3,options.length)},(_,i)=>search(options[(n+i)%options.length]).catch(()=>null)))).filter(Boolean);
+          if(id===40){
+            const represented=new Set(watched.filter(t=>awards.classify(t,getMeta(t)).surreal).map(t=>getMeta(t).countries?.[0]).filter(Boolean));
+            picks.sort((a,b)=>Number(represented.has(a.countries?.[0]))-Number(represented.has(b.countries?.[0])));
+          }
+          return picks;
         }
         const params={include_adult:false,page:turn%15+1,sort_by:'popularity.desc'};
         if(country)params.with_origin_country=country;
@@ -522,16 +594,17 @@
         const achieved=members.reduce((n,a)=>n+a.tier,0),possible=members.reduce((n,a)=>n+a.goals.length,0);
         const imperial=group==='Imperial';
         if(imperial){
-          root.append(mk([medal(33,1,!level(33)),heading('Imperator'),
-            small(level(33)?'All 103 required achievements earned':report.total+' of 103 required achievements'),
-            bar(report.byId[33])],()=>details(33),'ho-apex'));
-        }else root.append(small(achieved+' of '+possible+(group==='Arcana'?' secrets unlocked':' tiers earned')));
+          const apex=report.byId[33];
+          root.append(mk([medal(33,1,!apex.tier),heading('Imperator'),
+            small(apex.tier?'Unlocked '+pretty(book().dates[33][0]):report.total+' of '+apex.target+' required achievements'),
+            bar(apex)],()=>details(33),'ho-apex'));
+        }else root.append(small((group==='Arcana'?report.arcana+' of '+members.length+' secrets unlocked · ':'')+achieved+' of '+possible+' tiers earned'));
         root.append(el('div',{class:'ho-grid'},members.map(a=>{
           const secret=group==='Arcana'&&!a.tier;
           const max=a.tier===a.goals.length;
           return mk([medal(a.id,a.tier||1,!a.tier),el('span',{},secret?'Secret':a.name),
-            small(secret?'Hint ›':max?a.tier===3?'Gold':'Unlocked':a.progress),!secret&&!max?bar(a):null],
-            ()=>details(a.id),'ho-tile'+(a.tier?' ho-earned':''),{'aria-label':secret?'Secret '+(a.id-33)+' · Hint':a.name+' · '+(a.tier?(a.id>33?'Unlocked':tierNames[a.tier]):'Locked')});
+            small(secret?'Hint ›':max?'Gold':(group==='Arcana'?tierNames[a.tier]+' · ':'')+a.progress),!secret&&!max?bar(a):null],
+            ()=>details(a.id),'ho-tile'+(a.tier?' ho-earned':''),{'aria-label':secret?'Secret '+(a.id-33)+' · Hint':a.name+' · '+tierNames[a.tier]+(max?'':' · '+a.progress)});
         })));
       }
       if(pending&&group!=='Orbis')root.append(pending);
@@ -539,10 +612,11 @@
         heading('Your archive'),small('Rate a film to add it to Watched. Every score counts, including 0%. Previously rated films count once. Your episodes and series ratings stay separate.'),
         heading('Your history'),small('Unlock dates start when Film Ledger first recognizes a goal. Bulk updates and imports don’t add active days or rewatch credit.'),
         heading('An encore'),small('Log a rewatch after you finish. Each film or episode can earn one rewatch per day. Wait ten minutes between different rewatches.'),
-        heading('Imperator'),small('Earn 96 tiers and all seven secrets. Orbis country medals are a separate collection.'))),'ho-about'));
+        heading('Arcana'),small('Unlock each secret at Bronze, then keep going for Silver and Gold. Each tier has its own unlock date. You can showcase any earned tier. Distinguished titles require Gold.'),
+        heading('Imperator'),small('Reach Gold on all '+(report.awards.length-1)+' tiered medals. Orbis country medals are a separate collection.'))),'ho-about'));
       return root;
     }
-    return {book,profile,render,schedule,collection,titles,clearCache(){factsRevision++;index.clear();try{db?.transaction('facts','readwrite').objectStore('facts').clear();}catch{}}};
+    return {book,profile,render,schedule,collection,titles,clearCache(){if(job)job.cleared=true;pausedAt=state.generation;clearTimeout(wake);wake=null;factsRevision++;index.clear();try{db?.transaction('facts','readwrite').objectStore('facts').clear();}catch{}}};
   }
   globalThis.FilmHonores={clean,merge,mount,remember};
 })();

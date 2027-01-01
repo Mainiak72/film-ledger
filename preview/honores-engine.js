@@ -2,8 +2,19 @@
 (() => {
   'use strict';
   const num = n => n.toLocaleString('en-US');
-  const counts = (ns, noun) => ns.map(n => num(n) + ' ' + noun);
+  const counts = (ns, noun, singular=noun) => ns.map(n => num(n) + ' ' + (n===1?singular:noun));
   const filmCounts = [[100,250,500],[750,1000,1500],[2000,2500,3000]];
+  // The first target of each secret preserves the original unlock condition.
+  const secretRules = [
+    ['Vox Silentii','Watch and rate different silent films.',[5,10,20],'Try a silent movie.','silent films'],
+    ['Aeternitas','Watch and rate different films that run at least four hours each.',[1,3,5],'Look for a movie that lasts at least 4 hours.','films','film'],
+    ['Doppelgänger','Watch and rate unrelated films that all share the same title.',[3,4,5],'Find unrelated movies with the same title.','unrelated films'],
+    ['The Exile','Watch and rate different films with fewer than 1,000 TMDB votes each.',[10,25,50],'Try a film with fewer than 1,000 TMDB votes.','films'],
+    ['Gladiator','Finish a series of this length or longer. Your longest completed series counts.',[500,750,1000],'Pick a series with at least 500 episodes.','episodes'],
+    ['Resurrection','Finish a series, then rewatch episode one. Each series counts once.',[1,3,5],'After the finale, go back to episode one.','series'],
+    ['The Unknown','Watch and rate surreal or experimental films from different countries.',[5,8,12],'Explore surreal or experimental films abroad.','countries']
+  ];
+  const required = 32*3 + secretRules.reduce((sum,rule)=>sum+rule[2].length,0);
   const rules = [
     ['Prima Lux','Explore different directors. Count one primary director per film.',counts([10,25,50],'directors')],
     ['Centurion','Each film counts once, after you rate it and it enters Watched.',counts(filmCounts[0],'films')],
@@ -37,20 +48,14 @@
     ['Concordia','Log both a film and a TV episode on the same day. Each day counts once.',counts([5,15,30],'double features')],
     ['Gemini','Watch a film and finish a series with the same actor in the top five billed cast members of both. Count each actor once.',counts([3,6,12],'shared actors')],
     ['Triumphus','Earn Gold medals in both Cinema and Series.',['3 Gold medals in each','6 Gold medals in each','All 12 Gold medals in each']],
-    ['Imperator','Earn every tier of all 32 regular medals and unlock all seven Arcana. Orbis medals are separate.',['103 achievements']],
-    ['Vox Silentii','Watch and rate five different silent films.',['5 silent films'],'Try a silent movie.'],
-    ['Aeternitas','Watch and rate a film at least four hours long.',['240 minutes'],'Look for a movie that lasts at least 4 hours.'],
-    ['Doppelgänger','Watch and rate three unrelated films with the same title.',['3 unrelated films'],'Find unrelated movies with the same title.'],
-    ['The Exile','Watch and rate ten films with fewer than 1,000 TMDB votes each.',['10 films'],'Try a film with fewer than 1,000 TMDB votes.'],
-    ['Gladiator','Finish a series with at least 500 episodes.',['500 episodes in a finished series'],'Pick a series with at least 500 episodes.'],
-    ['Resurrection','Finish a series, then rewatch episode one.',['1 return to a pilot'],'After the finale, go back to episode one.'],
-    ['The Unknown','Watch and rate five surreal or experimental films, each from a different country.',['5 different countries'],'Explore surreal or experimental films abroad.']
+    ['Imperator','Earn Gold in all 32 regular medals and all seven Arcana. Orbis medals are separate.',counts([required],'achievements')],
+    ...secretRules.map(([name,description,targets,hint,noun,singular])=>[name,description,counts(targets,noun,singular),hint])
   ];
   const limits = [
     [10,25,50], ...filmCounts, [6,10,12], [10,25,50], [6,8,10], [5,10,15], [10,20,30], [3,6,10], [10,25,50], [3,6,10],
     [25,100,250], [10,25,50], [3,6,10], [15,25,40], [50,75,100], [250,750,1500], [2500,5000,7500], [50,100,150],
     [200,250,300], [5,10,20], [2,5,10], [2,3,5], [3,10,25], [1,3,6], [3,10,25], [3,6,12], [30,90,180], [5,15,30],
-    [3,6,12], [3,6,12], [103], [5], [240], [3], [10], [500], [1], [5]
+    [3,6,12], [3,6,12], [required], ...secretRules.map(rule=>rule[2])
   ];
   const definitions = rules.map(([name,description,goals,hint=''],i) => ({
     id:i+1, name, description, goals, targets:limits[i], hint,
@@ -67,7 +72,10 @@
     ['The Color of Pomegranates',1969],['The Seashell and the Clergyman',1928],['Persona',1966],
     ['Perfect Blue',1997],['Paprika',2006],['Tetsuo: The Iron Man',1989],['Inland Empire',2006],
     ['Lost Highway',1997],['Under the Skin',2013],['The Lighthouse',2019],['The Fall',2006],
-    ['The Tree of Life',2011],['Waking Life',2001],['An Andalusian Dog',1929],['The Blood of a Poet',1932]
+    ['The Tree of Life',2011],['Waking Life',2001],['An Andalusian Dog',1929],['The Blood of a Poet',1932],
+    ['Uncle Boonmee Who Can Recall His Past Lives',2010],['The Wolf House',2018],['November',2017],
+    ['The Hourglass Sanatorium',1973],['The Bothersome Man',2006],['Dogtooth',2009],['Borgman',2013],
+    ['The Exterminating Angel',1962],['The Cremator',1969],['The Lure',2015],['Man with a Movie Camera',1929]
   ];
   const catalog = {
     surreal,
@@ -79,7 +87,9 @@
       ['The Passion of Joan of Arc',1928],['Safety Last!',1923],['Battleship Potemkin',1925],
       ['Sherlock Jr.',1924],['A Trip to the Moon',1902],['The Artist',2011],
       ['Sunrise: A Song of Two Humans',1927],['Sunrise',1927],['The Phantom of the Opera',1925],
-      ['The Last Laugh',1924],['Wings',1927],['Man with a Movie Camera',1929],['Un Chien Andalou',1929]],
+      ['The Last Laugh',1924],['Wings',1927],['Man with a Movie Camera',1929],['Un Chien Andalou',1929],
+      ['The Crowd',1928],['The Circus',1928],['The Navigator',1924],['The Freshman',1925],
+      ['The Cameraman',1928],['The Wind',1928],['The Iron Horse',1924],['The Phantom Carriage',1921]],
     remakes:[
       [['The Man Who Knew Too Much',1934],['The Man Who Knew Too Much',1956]],
       [['Invasion of the Body Snatchers',1956],['Invasion of the Body Snatchers',1978]],
@@ -260,7 +270,7 @@
       if(fullyReplayed===sizes.size) devoted=Math.max(devoted,sizes.size);
       gladiator=Math.max(gladiator,expected);
       const pilot=log.pilots.get(key);
-      if(pilot==='completed'||pilot>lastFirst) resurrection=1;
+      if(pilot==='completed'||pilot>lastFirst) resurrection++;
       actors(item,m,top);
     }
     return {rated,episodes,longest,complete,seasons,limited,revival,devoted,gladiator,resurrection,top};
@@ -270,7 +280,7 @@
     const directors=new Map(),cast=new Map(),decades=new Map(),countries=new Map(),genres=new Map();
     const top=new Set(),foreign=new Set(),movies=new Set(),collections=new Map(),byTitleYear=new Map();
     const titles=new Map(),pairs=new Set(),related=new Map();
-    let silent=0,duration=0,obscura=0,obscureVotes=0;
+    let silent=0,longFilms=0,obscura=0,obscureVotes=0;
     // Link remake families and collections transitively so they count as one
     // work for Doppelgänger, but keep distinct original/remake pairs for Janus.
     function root(id) {
@@ -311,7 +321,7 @@
       if(tags.obscura) obscura++;
       if(tags.surreal&&c) foreign.add(c);
       const runtime=m.runtime||item.runtime;
-      if(Number.isFinite(runtime)) duration=Math.max(duration,runtime);
+      if(Number.isFinite(runtime)&&runtime>=240) longFilms++;
       const votes=m.voteCount??m.vote_count??item.voteCount??item.vote_count;
       if(Number.isInteger(votes)&&votes>=0&&votes<1000) obscureVotes++;
       const collection=m.collectionId||m.belongs_to_collection?.id||item.collectionId;
@@ -334,7 +344,7 @@
     let sameTitle=0;
     for(const ids of titles.values()) if(ids.length>sameTitle) sameTitle=Math.max(sameTitle,new Set(ids.map(root)).size);
     return {count:movies.size, directors:directors.size, patron:max(directors), thespian:max(cast), countries, decades, genres,
-      collector,janus,top,sameTitle,silent,duration,obscura,obscureVotes,unknown:foreign.size};
+      collector,janus,top,sameTitle,silent,longFilms,obscura,obscureVotes,unknown:foreign.size};
   }
 
   function evaluate(snapshot={},options={}) {
@@ -357,7 +367,7 @@
       null, f.directors,f.count,f.count,f.count,0,f.countries.size,0,f.patron,f.thespian,f.collector,log.replayed,0,
       tv.rated,tv.seasons,tv.complete,tv.complete,tv.complete,tv.episodes,tv.episodes,tv.longest,tv.longest,tv.limited,tv.revival,tv.devoted,
       f.obscura,f.janus,log.surprise,tenure,log.active,log.together,actorsInBoth,0,0,
-      f.silent,f.duration,f.sameTitle,f.obscureVotes,tv.gladiator,tv.resurrection,f.unknown
+      f.silent,f.longFilms,f.sameTitle,f.obscureVotes,tv.gladiator,tv.resurrection,f.unknown
     ];
     const byId={};
     const gold=(first,last)=>definitions.slice(first-1,last).filter(d=>byId[d.id].tier===3).length;
@@ -388,12 +398,19 @@
       ratio??=value/target;
       return {value,target,progress:progress||num(value)+' / '+num(target),percent:Math.min(100,Math.floor(ratio*100)),met:ratio>=1};
     }
+    function savedTier({id,targets}) {
+      const stored=Number(earned[id]?.tier??earned[id]);
+      return Number.isInteger(stored)?Math.max(0,Math.min(targets.length,stored)):0;
+    }
     function award(definition) {
       const {id,targets}=definition;
       const scores=targets.map((n,i)=>score(id,i,n));
       const currentTier=scores.filter(s=>s.met).length;
-      const stored=Number(earned[id]?.tier??earned[id]);
-      const previous=id!==33 && Number.isInteger(stored) ? Math.min(targets.length,stored) : 0;
+      let previous=savedTier(definition);
+      // Keep a previously earned Imperator only with its full original record.
+      // New holders need Gold in every Arcana as well.
+      if(id===33 && previous && !definitions.every(d=>d.id===33 ||
+          savedTier(d)>=(d.category==='Arcana'?1:d.targets.length))) previous=0;
       const tier=Math.max(currentTier,previous), index=Math.min(tier,targets.length-1);
       const at=scores[index];
       byId[id]={...definition,...at,percent:tier===targets.length?100:at.percent,currentTier,tier};
@@ -402,7 +419,7 @@
     const goldCinema=gold(1,12),goldSeries=gold(13,24);
     award(definitions[31]);
     for(const definition of definitions.slice(33)) award(definition);
-    const arcana=definitions.slice(33).filter(d=>byId[d.id].tier===1).length;
+    const arcana=definitions.slice(33).filter(d=>byId[d.id].tier>0).length;
     const total=Object.values(byId).reduce((sum,a)=>sum+a.tier,0);
     values[33]=total;
     award(definitions[32]);

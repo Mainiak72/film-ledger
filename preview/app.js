@@ -370,6 +370,8 @@
         if(equal(a.get(id),b.get(id)))continue;
         if(b.has(id)) {
           const prior=a.get(id), next=b.get(id), latest=c.get(id);
+          // A background origin repair must never undo a deletion on another device.
+          if(key==='key'&&prior&&!latest&&equal({...prior,countries:next.countries},next))continue;
           if(prior&&latest) {
             const patched={...latest};
             for(const property of Object.keys(next)) if(!equal(prior[property],next[property])) patched[property]=next[property];
@@ -443,12 +445,16 @@
       }
       if(generation!==state.generation)return;
       const changed=rev!==state.revision;
-      state.data=changed?reconcile(local,state.data,merged):merged;
+      // Acknowledging an unchanged background save should not rebuild the
+      // page under a user's finger. Still apply edits from other devices.
+      const acknowledged=!force&&!changed&&equal(local,merged);
+      if(!acknowledged)state.data=changed?reconcile(local,state.data,merged):merged;
       state.base=clone(saved?merged:remote);
       state.cloudVersion=cloudRevision;
       state.dirty=changed||(!saved&&wasDirty);
       state.cloudStatus=cloudRevision===null?'ready':state.dirty?'pending':'synced';
-      rememberAccount();honorUI.schedule();if(!state.detail&&state.page!=='search')renderPage();
+      rememberAccount();
+      if(!acknowledged){honorUI.schedule();if(!state.detail&&state.page!=='search')renderPage();}
     } catch(error) {
       if(generation!==state.generation)return;
       state.cloudStatus=navigator.onLine?'error':'offline';
@@ -556,7 +562,7 @@
     dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
     clearTimeout(syncTimer);stopReleaseJob();state.generation++;iqReset();resetOwner();state.account=null;state.base=emptySnapshot();state.cloudVersion=null;state.dirty=false;state.syncing=false;state.cloudStatus='local';state.cloudError='';
     state.data=state.explore;state.chat=[];state.askBusy=false;state.askError='';state.discoveryStarted=false;removeKey(KEYS.active);
-    state.page='library';state.tab='watchlist';state.folder='all';state.decade='all';state.ratingFilter='all';if(location.hash!=='#library')history.replaceState(null,'','#library');closeModal();renderShell();
+    state.page='library';state.tab='watchlist';state.folder='all';state.decade='all';state.ratingFilter='all';if(location.hash!=='#library')history.replaceState(null,'','#library');closeModal();renderShell();honorUI.schedule();
   }
   async function signOut(discard=false) {
     if(!state.account||transition||authPending)return;
@@ -4142,7 +4148,7 @@
       savePrefs();
       renderLibrary();
     },
-    explore:()=>{state.prefs.explored=true;savePrefs();closeModal();renderShell();navigate('library');},
+    explore:()=>{state.prefs.explored=true;savePrefs();closeModal();renderShell();navigate('library');honorUI.schedule();},
     auth:button=>authModal(button.dataset.mode),
     'account-security':()=>void perform(accountSecurity),'close-modal':closeModal,'go-search':()=>navigate('search'),'go-settings':()=>navigate('settings'),'go-account':()=>{modusSection='account';navigate('settings');},'edit-profile':()=>void perform(editProfile),'edit-avatar':()=>void perform(editAvatar),
     'library-tab':b=>{if(state.tab!==b.dataset.value)state.ratingFilter='all';state.tab=b.dataset.value;renderLibrary();window.scrollTo(0,0);},
@@ -6089,6 +6095,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   const honorUI=FilmHonores.mount({
     state,el,showModal,closeModal,commit,toast,renderProfile,isLean,openStatTitles,openDetails,titleCountries,
     cloud,cachedTMDB,normalizeResults,normalizeTitle,transition:()=>transition,findItem,loading,now,
+    canCheckCredits:()=>shareReady&&!$('shell').hidden&&!authPending&&!releaseJob&&!directoryPending.size&&Date.now()>=cooldown,
     surprise:()=>honorInquire('movie'),inquire:honorInquire,
     entry:async t=>{
       const data=await basherApi('entry',{media:t.type,id:t.tmdbId});
