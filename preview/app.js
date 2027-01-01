@@ -2578,7 +2578,7 @@
   }
   function renderProfile() {
     void ensureAvatar();
-    set('profile-account',el('div',{class:'panel profile-card'},el('div',{class:'profile-left'},avatarVisual(),
+    set('profile-account',el('div',{class:'panel profile-card'},el('div',{class:'profile-left'},avatarButton(),
       el('div',{},el('h2',{},state.account?.username||'Explore'),el('p',{class:'fine'},state.account?'Account · '+(state.account.plan==='full'?'Full access':state.account.plan):'Local collection · No account'),state.account?.bio?el('p',{class:'muted profile-bio'},state.account.bio):null)),
       state.account?btn('Account','go-account',{compact:true}):btn('Sign in','auth',{compact:true,attrs:{'data-mode':'signin'}})));
     set('profile-tabs',[['rankings','Rankings'],['statistics','Statistics']].map(([id,name])=>pressed(name,'profile-tab',id,state.profileTab===id,'tab')));
@@ -2923,10 +2923,27 @@
     })();
     return slot.pending;
   }
+  const portraits=[
+    ['augustus','Augustus'],['caesar','Julius Caesar'],['aurelius','Marcus Aurelius'],
+    ['livia','Livia Drusilla'],['hadrian','Hadrian'],['agrippa','Marcus Agrippa'],
+    ['cicero','Cicero'],['scipio','Scipio Africanus'],['centurion','Centurion'],['gladiator','Gladiator']
+  ].map(([id,name])=>({id,name,url:'avatars/'+id+'.webp'}));
+  const guestPortraitKey=KEYS.explore+':portrait';
+  function guestPortrait(){
+    const id=read(guestPortraitKey,'');
+    return portraits.find(p=>p.id===id);
+  }
+  function avatarButton(){
+    const name=state.account?null:guestPortrait()?.name;
+    return el('button',{type:'button',class:'fl-avatar-button','aria-haspopup':'dialog',
+      'aria-label':'Change picture'+(name?' · '+name:''),title:'Change picture',
+      onclick:()=>void perform(()=>editAvatar())},avatarVisual());
+  }
   function avatarVisual(extra=''){
     const slot=avatarSlot();
+    const url=state.account?slot.url:guestPortrait()?.url;
     return el('div',{class:'avatar ty-profile-avatar '+extra,'aria-hidden':'true'},
-      slot.url?el('img',{src:slot.url,alt:'',decoding:'async'}):(state.account?.username||'E').slice(0,1).toUpperCase());
+      url?el('img',{src:url,alt:'',decoding:'async'}):(state.account?.username||'E').slice(0,1).toUpperCase());
   }
   function decodeAvatar(file){
     if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>15*1024*1024)
@@ -2949,13 +2966,16 @@
   }
   function encodeAvatar(canvas){return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('The image could not be prepared.')),'image/jpeg',.88));}
   async function editAvatar(returnToProfile=null){
-    if(!state.account||transition||avatarWriting)return;
-    if(!navigator.onLine){toast('Connect to the internet to change your profile picture.');return;}
+    if(transition||avatarWriting)return;
+    const guest=!state.account;
+    if(!guest&&!navigator.onLine){toast('Connect to the internet to change your profile picture.');return;}
     const slot=avatarSlot();
     openQuickModal('Profile picture',loading('Loading your picture…'));
     const token=state.detailToken;
-    const current=()=>avatarCurrent(slot)&&state.detailToken===token&&$('modal').open;
-    await ensureAvatar(true);if(!current())return;
+    const current=()=>!transition&&state.detailToken===token&&$('modal').open&&
+      (guest?!state.account&&slot.generation===state.generation:avatarCurrent(slot));
+    if(!guest)await ensureAvatar(true);
+    if(!current())return;
     if(slot.status==='error'){
       set('modal-body',notice(slot.error,'error'),
         el('div',{class:'dialog-actions'},el('button',{type:'button',class:'button quiet',onclick:()=>returnToProfile?void perform(returnToProfile):closeModal()},'Back'),
@@ -2973,7 +2993,48 @@
     const status=el('p',{class:'fine',role:'status'});
     const save=el('button',{type:'submit',class:'button primary',disabled:true},'Save picture');
     const cancel=el('button',{type:'button',class:'button quiet',onclick:()=>returnToProfile?void perform(returnToProfile):closeModal()},returnToProfile?'Back':'Cancel');
-    let image=null,selection=0;
+    let image=null,selection=0,chosen=null;
+    const original=guest?guestPortrait():null;
+    const label=el('p',{class:'fl-portrait-name','aria-live':'polite'},original?.name||'Choose a portrait');
+    const grid=el('div',{class:'fl-portraits',role:'group','aria-label':'Roman portraits'});
+    const options=portraits.map(p=>{
+      const img=el('img',{src:p.url,alt:'',width:512,height:512,decoding:'async',draggable:'false'});
+      return el('button',{type:'button','data-portrait':p.id,'aria-label':p.name,title:p.name,
+        'aria-pressed':String(original===p),onclick:()=>void choosePortrait(p,img)},img);
+    });
+    grid.append(...options);
+    const fileField=field('Choose image',chooser,'JPEG, PNG or WebP. Saved at 512 × 512.');
+    fileField.hidden=true;
+    const tabs=guest?null:el('div',{class:'fl-portrait-tabs',role:'group','aria-label':'Picture source'},
+      ...['Roman portraits','Upload photo'].map((text,i)=>el('button',{type:'button','aria-pressed':String(!i),
+        onclick:()=>switchSource(i)},text)));
+    function highlight(p){
+      options.forEach((b,i)=>b.setAttribute('aria-pressed',String(portraits[i]===p)));
+    }
+    function switchSource(i){
+      if(avatarWriting||!current()||grid.hidden===!!i)return;
+      selection++;image=null;chosen=null;chooser.value='';status.textContent='';
+      canvas.hidden=cropControls.hidden=save.disabled=true;oldPicture.hidden=false;
+      grid.hidden=label.hidden=!!i;fileField.hidden=!i;
+      label.textContent='Choose a portrait';highlight(null);
+      Array.from(tabs.children).forEach((button,n)=>button.setAttribute('aria-pressed',String(n===i)));
+    }
+    async function choosePortrait(p,img){
+      if(!current()||avatarWriting||grid.hidden)return;
+      const serial=++selection;
+      save.disabled=true;image=null;chosen=null;status.textContent='';
+      label.textContent=p.name;highlight(p);
+      try{
+        await img.decode();
+        if(!current()||selection!==serial)return;
+        drawAvatar(canvas,img,1,50,50);image=img;chosen=p;
+        canvas.hidden=false;oldPicture.hidden=true;save.disabled=original===p;
+      }catch{
+        if(!current()||selection!==serial)return;
+        canvas.hidden=true;oldPicture.hidden=false;label.textContent=original?.name||'Choose a portrait';
+        highlight(original);status.textContent='This portrait could not load. Try again.';
+      }
+    }
     function preview(){if(image)drawAvatar(canvas,image,Number(zoom.value),Number(x.value),Number(y.value));}
     for(const control of [zoom,x,y])control.addEventListener('input',()=>{try{preview();}catch(error){status.textContent=safeError(error);save.disabled=true;}});
     chooser.addEventListener('change',()=>void perform(async()=>{
@@ -2985,8 +3046,16 @@
       }catch(error){if(current()&&serial===selection){image=null;status.textContent=safeError(error);}}
     }));
     async function changeAvatar(remove=false){
-      if(!current()||avatarWriting||!navigator.onLine)return;
+      if(!current()||avatarWriting)return;
       if(!remove&&!image)return;
+      if(guest){
+        if(!remove&&!chosen)return;
+        if(!(remove?removeKey(guestPortraitKey):write(guestPortraitKey,chosen.id)))return;
+        closeModal();repaintAvatar();
+        toast(remove?'Profile picture removed.':'Portrait saved on this device.');
+        return;
+      }
+      if(!navigator.onLine){status.textContent='Reconnect to save your picture.';return;}
       avatarWriting=true;save.disabled=true;cancel.disabled=true;chooser.disabled=true;status.textContent=remove?'Removing…':'Uploading…';
       try{
         const blob=remove?null:await encodeAvatar(canvas);
@@ -2999,10 +3068,13 @@
       }catch(error){if(current())status.textContent=safeError(error);}
       finally{avatarWriting=false;save.disabled=!image;cancel.disabled=false;chooser.disabled=false;}
     }
-    const remove=slot.url?el('button',{type:'button',class:'button danger',onclick:()=>void perform(()=>changeAvatar(true))},'Remove picture'):null;
-    const form=el('form',{class:'ty-avatar-form'},el('div',{class:'ty-avatar-stage'},oldPicture,canvas),field('Choose image',chooser,'JPEG, PNG or WebP. The saved picture is cropped and resized to 512 × 512.'),cropControls,status,el('div',{class:'dialog-actions'},cancel,remove,save));
+    const remove=(guest?original:slot.url)?el('button',{type:'button',class:'button danger',onclick:()=>void perform(()=>changeAvatar(true))},'Remove picture'):null;
+    const form=el('form',{class:'ty-avatar-form'},tabs,el('div',{class:'ty-avatar-stage'},oldPicture,canvas,label),
+      grid,guest?el('p',{class:'fine fl-local-portrait'},'Guest portraits stay on this device.'):fileField,
+      cropControls,status,el('div',{class:'dialog-actions'},cancel,save),remove);
     form.addEventListener('submit',event=>{event.preventDefault();void perform(()=>changeAvatar(false));});
     set('modal-body',form);
+    $('modal-body').scrollTop=0;
   }
   function profileSignOut(){return btn('Sign out','sign-out',{variant:'danger',compact:true});}
   async function editProfile(draft=null){
@@ -3078,10 +3150,13 @@
     const syncStatus=state.cloudError||(state.syncing?'Syncing…':!navigator.onLine?'Offline · changes saved locally':state.cloudVersion===null?'First sync required':state.dirty?'Changes pending':'Synced · Cloud revision '+state.cloudVersion)+ ' — '+counts;
     const accountPanel=settingsGroup('Account & profile',
       state.account?el('div',{class:'ty-modus-identity'},
-        el('div',{class:'ty-modus-person'},avatarVisual(),el('div',{class:'ty-modus-identity-text'},
+        el('div',{class:'ty-modus-person'},avatarButton(),el('div',{class:'ty-modus-identity-text'},
           el('h3',{},state.account.username),state.account.bio?el('p',{class:'profile-bio muted'},state.account.bio):null)),
         btn('Edit','edit-profile',{compact:true,attrs:{disabled:transition,'aria-label':'Edit profile'}})):
         setting('Explore','Local library',el('div',{class:'basher-auth-settings'},btn('Sign in','auth',{compact:true,attrs:{'data-mode':'signin'}}),btn('Create account','auth',{compact:true,attrs:{'data-mode':'signup'}}))),
+      !state.account?el('div',{class:'ty-modus-identity'},el('div',{class:'ty-modus-person'},avatarButton(),
+        el('div',{class:'ty-modus-identity-text'},el('h3',{},'Guest portrait'),el('p',{class:'fine'},guestPortrait()?.name||'Saved on this device'))),
+        dirButton('Change picture',()=>editAvatar())):null,
       state.account?setting('Sign-in & security','Manage your email and password.',btn('Manage','account-security',{compact:true,attrs:{disabled:transition||authPending}})):null,
       state.account?setting('Cloud synchronization',syncStatus,btn(state.syncing?'Syncing…':'Sync now','sync',{compact:true,attrs:{disabled:state.syncing||transition||!navigator.onLine}})):null,
       state.account&&state.explore.items.length?setting('Explore library',state.explore.items.length+' separate local title(s)',state.cloudVersion!==null?btn('Review local data','merge',{compact:true}):null):null,
@@ -3098,7 +3173,7 @@
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
       setting('Metadata','Film Ledger uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data is supplied via TMDB / JustWatch.'),
       setting('Academy Awards','Individual credits indexed through the 98th ceremony. Coverage varies by film.',el('a',{href:'https://github.com/mattgrosso/film-awards-api',target:'_blank',rel:'noopener noreferrer',class:'dl-gold'},'Film Awards API ↗')),
-      setting('Version','Basher 2.0.3'));
+      setting('Version','Basher 2.0.4'));
     if(isLean()){
       for(const row of appearancePanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="size"],[data-action="interface"]'))row.remove();
     }

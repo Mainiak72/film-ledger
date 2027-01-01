@@ -1999,16 +1999,18 @@ html body #shell .ty-header .basher-media-row>#media-switch{
 }
 html body #shell .ty-header #media-switch>button:focus-visible{outline-offset:-3px}
 html:is([data-screen=community],[data-screen=settings]) body #shell .ty-header .basher-media-row{
-  grid-template-rows:minmax(0,0fr);opacity:0;visibility:hidden;pointer-events:none;
+  /* Leave space for the clapper when Forum and Modus fold the media tabs. */
+  grid-template-rows:minmax(0,0fr);padding-bottom:8px;
+  opacity:0;visibility:hidden;pointer-events:none;
 }
 @media(prefers-reduced-motion:no-preference){
   html.basher-header-motion body #shell .ty-header .basher-media-row{
     transition:grid-template-rows 220ms cubic-bezier(.22,.75,.25,1),
-      opacity 150ms ease,visibility 0s;
+      padding-bottom 220ms cubic-bezier(.22,.75,.25,1),opacity 150ms ease,visibility 0s;
   }
   html.basher-header-motion:is([data-screen=community],[data-screen=settings]) body #shell .ty-header .basher-media-row{
-    transition:grid-template-rows 220ms cubic-bezier(.22,.75,.25,1),
-      opacity 140ms ease,visibility 0s 220ms;
+    transition:grid-template-rows 280ms cubic-bezier(.25,.65,.25,1),
+      padding-bottom 280ms cubic-bezier(.25,.65,.25,1),opacity 180ms ease,visibility 0s 280ms;
   }
 }
 
@@ -2116,7 +2118,7 @@ html body #main .list-card .basher-archive-actions{gap:0 10px}
   }
   html body #shell .bottom-nav .ty-nav-items button{
     justify-content:flex-start;
-    padding-block:calc(var(--basher-edge-gap) - 4px) 2px!important;
+    padding-block:calc(var(--basher-edge-gap) - 4px) 7px!important;
   }
 }
 
@@ -2558,3 +2560,49 @@ html body #shell #main #search .iq-pager{padding-block:8px}
   text-decoration: underline 2px currentColor !important;
   text-underline-offset: 3px;
 }
+
+/* Profile pictures · Roman portraits */
+html body #main button.fl-avatar-button{
+  display:inline-flex;flex:none;align-items:center;justify-content:center;
+  border-radius:50%!important;background-image:none!important;padding:0!important;
+}
+html body #modal .ty-avatar-form{
+  width:min(100%,500px);margin-inline:auto;gap:clamp(10px,2vh,18px);
+  grid-template-columns:minmax(0,1fr);align-items:center;
+}
+#modal .fl-portrait-tabs{display:flex;align-items:center;justify-content:center;gap:clamp(12px,5vw,30px)}
+#modal .fl-portrait-tabs button{font-size:.9rem;line-height:1.25}
+#modal .ty-avatar-stage{gap:12px;text-align:center}
+html body #modal .ty-avatar-form :is(.ty-avatar-large,.ty-avatar-preview){
+  border:1px solid var(--ty-rule);width:clamp(104px,min(36vw,21vh),176px);height:auto;aspect-ratio:1;
+  border-radius:50%!important;object-fit:cover;overflow:hidden;
+}
+#modal .fl-portrait-name{margin:0;color:var(--ty-ink);font-size:1.12rem;line-height:1.25}
+#modal .fl-portraits{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(9px,2.3vw,16px) clamp(6px,1.65vw,12px);padding:4px 2px}
+html body #modal .fl-portraits button[data-portrait]{
+  display:grid;place-items:center;font:inherit;position:relative;min-width:0;
+  padding:0!important;border-radius:50%!important;background:none!important;
+  width:100%;aspect-ratio:1;
+}
+#modal .fl-portraits button img{
+  display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;
+  border-radius:50%!important;box-sizing:border-box;border:1px solid var(--ty-rule);
+}
+#modal .fl-portraits button[aria-pressed=true] img{
+  box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ty-ink)!important;
+}
+#modal .fl-portraits button[aria-pressed=true]::after{
+  content:"✓";display:grid;place-items:center;position:absolute;bottom:-1px;right:-2px;
+  width:18px;height:18px;border-radius:50%;background:var(--ty-ink);color:var(--bg);
+  font:700 13px/1 system-ui;
+}
+#modal .ty-avatar-form .fine{text-align:center;margin:0}
+#modal .ty-avatar-form [role=status]:empty{display:none}
+#modal .ty-avatar-form .dialog-actions{display:flex;flex-wrap:wrap;justify-content:space-evenly;align-items:center;gap:4px 12px;margin:0;padding-top:8px;border-top:1px solid var(--ty-rule)}
+#modal .ty-avatar-form>.danger{justify-self:center;font-size:.83rem;margin-top:-8px}
+@media (max-height:550px) and (min-width:580px){
+  #modal .ty-avatar-form:has(.fl-portraits:not([hidden])){grid-template-columns:1fr 2fr;gap:10px 24px}
+  #modal .ty-avatar-form:has(.fl-portraits:not([hidden]))>*:not(.ty-avatar-stage,.fl-portraits){grid-column:1/-1}
+  html body #modal .ty-avatar-form :is(.ty-avatar-large,.ty-avatar-preview){width:94px}
+}
+@media (max-width:335px){#modal .fl-portraits{column-gap:5px}}
