@@ -330,17 +330,25 @@
       openStatTitles(orbis.name(code),state.data.items.filter(t=>t.type==='movie'&&t.rating!=null&&t.status==='watched'&&(getMeta(t).countries||t.countries||[])[0]===code));
     }
     const candidates=()=>state.data.items.filter(t=>t.type==='movie'?t.rating!=null&&t.status==='watched':t.television?.tracking||t.status==='watched');
+    // Older imports used the release format ("streaming", "theatrical")
+    // as the origin. A cached credit check alone doesn't fix that record.
+    const needsOrigin=t=>t.type==='movie'&&!/^[A-Z]{2}$/.test(t.countries?.[0]||'');
     function missing(){
       return candidates().filter(t=>{
         const m=index.get(t.key);
-        return !m?.checked||!!m.collectionId&&!m.collectionParts||t.type==='tv'&&Date.now()-m.checked>86400000*14;
+        return needsOrigin(t)||!m?.checked||!!m.collectionId&&!m.collectionParts||t.type==='tv'&&Date.now()-m.checked>86400000*14;
       });
     }
     function creditInfo(){
       if(!dbReady)return null;
-      const count=missing().length;
+      const pending=missing(),count=pending.length;
       if(job?.busy)return note(small('Checking credits · '+job.done+' / '+job.total),mk('Stop',()=>{job.cancel=true;}));
       if(!count&&!job?.status)return null;
+      const origins=pending.filter(needsOrigin).length;
+      if(group==='Orbis'&&!origins&&!job?.status)return null;
+      if(group==='Orbis'&&origins)return note(
+        small(origins===1?'One film needs a country saved.':origins+' films need a country saved.'),
+        mk('Check credits',()=>void checkCredits(),'ho-accent'));
       return note(small(job?.status||'Check '+count+' '+(count===1?'title':'titles')+' for missing credits, collections and country details.'),
         count?mk('Check credits',()=>void checkCredits()):null);
     }
@@ -350,18 +358,39 @@
       if(!navigator.onLine){toast('Connect to check credits.');return;}
       const list=missing(),gen=state.generation;
       const task=job={busy:true,total:list.length,done:0};
-      const active=()=>gen===state.generation&&job===task&&!task.cancel&&state.page==='profile'&&state.profileTab==='honores';
+      const sameLibrary=()=>gen===state.generation&&job===task&&!transition();
+      const active=()=>sameLibrary()&&!task.cancel&&state.page==='profile'&&state.profileTab==='honores';
       const collections=new Map();
+      // Resolve against the current snapshot after each asynchronous batch.
+      // Never replace a movie, a rating or edits made on another device.
+      const repairs=new Map();
+      function saveOrigins(){
+        if(!sameLibrary()||!repairs.size)return;
+        for(const t of state.data.items){
+          const codes=repairs.get(t.key);
+          if(codes&&needsOrigin(t)&&t.status==='watched'&&t.rating!=null){
+            t.countries=codes;
+            dirty=true;
+            evaluated=null;
+          }
+        }
+        repairs.clear();
+        persist();
+      }
       let errors=0;
       renderProfile();
       for(const t of list){
         if(!active())break;
         try{
           let meta=index.get(t.key);
-          if(!meta?.checked||t.type==='tv'){
+          if(!meta?.checked||t.type==='tv'||(needsOrigin(t)&&!getMeta(t).countries?.length)){
             const d=await api.entry(t);
             if(!active())break;
             remember(t.key,d);meta=index.get(t.key);
+          }
+          if(needsOrigin(t)){
+            const codes=getMeta(t).countries?.filter(c=>/^[A-Z]{2}$/.test(c));
+            if(codes?.length)repairs.set(t.key,[...new Set(codes)]);
           }
           if(meta?.collectionId&&!meta.collectionParts){
             const id=meta.collectionId;
@@ -375,10 +404,12 @@
           errors=0;
         }catch{if(++errors>=3)break;}
         task.done++;
+        if(task.done%25===0)saveOrigins();
         if(task.done%10===0&&active())renderProfile();
         await new Promise(r=>setTimeout(r,330));
       }
-      if(job!==task||state.generation!==gen)return;
+      if(!sameLibrary()){if(job===task)job=null;return;}
+      saveOrigins();
       task.busy=false;
       const n=missing().length;
       task.status=n?'Checked '+task.done+' titles · '+n+' left to check.':'Your credits are up to date.';
@@ -481,8 +512,11 @@
         el('div',{class:'ho-tabs',role:'group','aria-label':'Honores categories'},tabs.map(k=>
           mk(k,()=>{group=k;renderProfile();},'ho-tab',{'aria-pressed':String(k===group),'data-focus-key':'ho-group-'+k}))),
         row(mk('Showcase',editor),mk('Titles',titles),mk('History',history)));
+      const pending=creditInfo();
       if(group==='Orbis'){
-        root.append(orbis.render({counts:report.countries,find:code=>suggest(6,code),view:viewCountry,lean:isLean(),featureButton:feature,dates:book().dates}));
+        const world=orbis.render({counts:report.countries,find:code=>suggest(6,code),view:viewCountry,lean:isLean(),featureButton:feature,dates:book().dates});
+        if(pending)root.append(pending);
+        root.append(world);
       }else{
         const members=report.awards.filter(a=>a.category===group&&a.id!==33);
         const achieved=members.reduce((n,a)=>n+a.tier,0),possible=members.reduce((n,a)=>n+a.goals.length,0);
@@ -500,8 +534,7 @@
             ()=>details(a.id),'ho-tile'+(a.tier?' ho-earned':''),{'aria-label':secret?'Secret '+(a.id-33)+' · Hint':a.name+' · '+(a.tier?(a.id>33?'Unlocked':tierNames[a.tier]):'Locked')});
         })));
       }
-      const pending=creditInfo();
-      if(pending)root.append(pending);
+      if(pending&&group!=='Orbis')root.append(pending);
       root.append(mk('How medals work',()=>showModal('How medals work',el('div',{class:'ho-dialog'},
         heading('Your archive'),small('Rate a film to add it to Watched. Every score counts, including 0%. Previously rated films count once. Your episodes and series ratings stay separate.'),
         heading('Your history'),small('Unlock dates start when Film Ledger first recognizes a goal. Bulk updates and imports don’t add active days or rewatch credit.'),

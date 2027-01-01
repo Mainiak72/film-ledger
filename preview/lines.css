@@ -1,13 +1,37 @@
-/* Preserve the existing underline size and motion, including short controls. */
+/* A soft taper for inset rules and active markers. Keep the stroke height
+   and animated background-size independent of the fade. */
 html body button:not(.swatch):not(.poster-button),
 html body #modal.basher-filter-sheet .basher-sheet-genres>button.basher-sheet-chip,
 html body #modal.basher-filter-sheet .basher-sheet-actions>button.primary:not(.swatch),
 html body #modal .tv-calendar-days .tv-btn[aria-pressed=true]{
-  background-image:linear-gradient(90deg,transparent,currentColor 18%,currentColor 82%,transparent)!important
+  background-image:linear-gradient(90deg,
+    transparent, color-mix(in srgb,currentColor 6%,transparent) 5%,
+    color-mix(in srgb,currentColor 24%,transparent) 10%,
+    color-mix(in srgb,currentColor 50%,transparent) 15%,
+    color-mix(in srgb,currentColor 76%,transparent) 20%,
+    color-mix(in srgb,currentColor 94%,transparent) 25%,
+    currentColor 30% 70%,
+    color-mix(in srgb,currentColor 94%,transparent) 75%,
+    color-mix(in srgb,currentColor 76%,transparent) 80%,
+    color-mix(in srgb,currentColor 50%,transparent) 85%,
+    color-mix(in srgb,currentColor 24%,transparent) 90%,
+    color-mix(in srgb,currentColor 6%,transparent) 95%, transparent)!important
 }
 
-/* Paint only the horizontal borders already present in each layout. */
+/* Use alpha masks only on the decorative strokes, never on their labels. */
+:root{
+  --ledger-progress:linear-gradient(90deg,transparent,rgba(0,0,0,.48) min(3%,4px),#000 min(7%,9px),#000 max(93%,100% - 9px),rgba(0,0,0,.48) max(97%,100% - 4px),transparent);
+  --ledger-line:linear-gradient(90deg,transparent,
+    color-mix(in srgb,var(--ty-rule) 10%,transparent) 5%,
+    color-mix(in srgb,var(--ty-rule) 40%,transparent) 11%,
+    color-mix(in srgb,var(--ty-rule) 80%,transparent) 18%,
+    var(--ty-rule) 26% 74%,
+    color-mix(in srgb,var(--ty-rule) 80%,transparent) 82%,
+    color-mix(in srgb,var(--ty-rule) 40%,transparent) 89%,
+    color-mix(in srgb,var(--ty-rule) 10%,transparent) 95%,transparent);
+}
 html body :is(#shell,#modal,#landing) :is(
+  #search-form .search-field:not(:focus-within),.basher-library-search:not(:focus-within),
   #library-tabs,#profile-tabs,#discovery-tabs,.ty-library-top,.ty-modus-nav,
   .community-grid article,.rank-row,.stat-row,.ty-profile-editor-foot,.landing-footer,
   .modal-top,.ty-cinema-tabs,.ty-detail-folder,.detail-controls,.ty-folder-form fieldset,
@@ -15,16 +39,22 @@ html body :is(#shell,#modal,#landing) :is(
   .basher-release-filter,.basher-stat-link,.basher-sheet-actions,.basher-auth-switchers,
   .basher-account-security-form,.basher-ranking-editor-row,.basher-ranking-choice,.basher-hero-copy,
   .iq-roles,.iq-groups,.iq-entity,.iq-controls,.iq-title,.iq-head,.iq-choices,
-  .dl-stack>.dl-action,.dl-stack>.dl-row,.dl-followed,.dl-keep,.tv-detail,.tv-calendar
+  .dl-stack>.dl-action,.dl-stack>.dl-row,.dl-followed,.dl-keep,.tv-detail,.tv-calendar,
+  .ho-note,.ho-history+.ho-history,.ho-choice+.ho-choice,.orbis-tools,.orbis-row
 ){
-  border-image:linear-gradient(90deg,transparent,var(--rule-ink,var(--ty-rule)) 16%,var(--rule-ink,var(--ty-rule)) 84%,transparent) 1 0 / 1 0!important
+  border-image:var(--ledger-line) 1 0 / 1 0!important
 }
-.basher-ranking-editor-row.selected{--rule-ink:var(--accent)}
+.basher-ranking-editor-row.selected,html .basher-hero-copy{
+  --rule-ink:var(--accent);
+  --ledger-line:linear-gradient(90deg,transparent,color-mix(in srgb,var(--rule-ink) 15%,transparent) 6%,
+    color-mix(in srgb,var(--rule-ink) 65%,transparent) 16%,var(--rule-ink) 27% 73%,
+    color-mix(in srgb,var(--rule-ink) 65%,transparent) 84%,color-mix(in srgb,var(--rule-ink) 15%,transparent) 94%,transparent);
+}
 html .basher-hero-copy{--rule-ink:color-mix(in srgb,var(--ty-honor,#d9b976) 45%,transparent)}
 
 /* List cards can also carry a colored vertical edge. Tables collapse borders. */
 html body .list-card,.basher-release-stats tbody tr{
-  background-image:linear-gradient(90deg,transparent,var(--ty-rule) 16%,var(--ty-rule) 84%,transparent)!important;
+  background-image:var(--ledger-line)!important;
   background-size:100% 1px!important;background-repeat:no-repeat!important;background-origin:border-box!important
 }
 html body .list-card{border-bottom-color:transparent;background-position:center bottom!important}
@@ -33,6 +63,29 @@ html body .ty-ranked-list .ty-ranked-title .list-card{background-image:none!impo
 
 #profile-account .ho-name,.ty-modus-identity-text>h3{
   width:fit-content;max-width:100%;padding-bottom:4px;
-  background:linear-gradient(90deg,transparent,var(--ty-gold) 50%,transparent) center bottom / 100% 1px no-repeat
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--ty-gold) 12%,transparent) 11%,
+    color-mix(in srgb,var(--ty-gold) 62%,transparent) 30%,var(--ty-gold) 50%,
+    color-mix(in srgb,var(--ty-gold) 62%,transparent) 70%,color-mix(in srgb,var(--ty-gold) 12%,transparent) 89%,transparent)
+    center bottom / 100% 1px no-repeat
 }
 #profile-account .ho-name{margin-inline:auto}
+html body :is(
+  #modal .ty-cinema-fact + .ty-cinema-fact,
+  #modal .ty-cinema-panel:not(.ty-watch-panel,.ty-extra-panel)>.ty-cinema-section + .ty-cinema-section,
+  #modal .tv-episode + .tv-episode,
+  #modal .tv-event + .tv-event,
+  #settings-content .settings-group>:is(.setting,.ty-modus-identity) + :is(.setting,.ty-modus-identity)
+)::before{
+  background:linear-gradient(90deg,transparent,
+    color-mix(in srgb,var(--ledger-rule-color) 10%,transparent) 6%,
+    color-mix(in srgb,var(--ledger-rule-color) 50%,transparent) 15%,
+    color-mix(in srgb,var(--ledger-rule-color) 90%,transparent) 24%,
+    var(--ledger-rule-color) 30% 70%,
+    color-mix(in srgb,var(--ledger-rule-color) 90%,transparent) 76%,
+    color-mix(in srgb,var(--ledger-rule-color) 50%,transparent) 85%,
+    color-mix(in srgb,var(--ledger-rule-color) 10%,transparent) 94%,transparent)
+}
+html .ho-steps .ho-pair+.ho-pair:before{background:var(--ledger-line)}
+.ho-bar,.orbis-progress{
+  -webkit-mask-image:var(--ledger-progress);mask-image:var(--ledger-progress)
+}
