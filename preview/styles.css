@@ -2547,3 +2547,14 @@ html body #shell #main #search .iq-pager{padding-block:8px}
 @media(min-width:734px) and (max-width:920px){html body #shell #main .iq-head .iq-links{gap:0 12px}}
 @media(max-width:380px){html body #shell #main #query{font-size:1rem!important}}
 
+
+/* Open on the dialog heading. Show keyboard focus on the × itself. */
+#modal #modal-title:focus { outline: none; }
+#modal > .modal-top > button[data-action="close-modal"]:focus {
+  outline: none !important;
+  box-shadow: none !important;
+}
+#modal > .modal-top > button[data-action="close-modal"]:focus-visible {
+  text-decoration: underline 2px currentColor !important;
+  text-underline-offset: 3px;
+}
