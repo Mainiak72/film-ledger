@@ -432,6 +432,7 @@
               const data=await api.entry(t);
               if(!sameLibrary())break;
               remember(key,data);
+              api.releaseFromCredits?.(t,data);
               m=getMeta(t);
             }
             if(needsOrigin(t)&&m.countries?.length)repairs.set(key,[...m.countries]);
@@ -469,7 +470,7 @@
         const current=sameLibrary();
         if(current)saveBatch();
         job=null;
-        if(current)refreshMedals();
+        if(current){refreshMedals();api.creditsFinished?.();}
         // Include new ratings, retries and library switches that arrived mid-run.
         queueCredits();
       }
@@ -616,7 +617,10 @@
         heading('Imperator'),small('Reach Gold on all '+(report.awards.length-1)+' tiered medals. Orbis country medals are a separate collection.'))),'ho-about'));
       return root;
     }
-    return {book,profile,render,schedule,collection,titles,clearCache(){if(job)job.cleared=true;pausedAt=state.generation;clearTimeout(wake);wake=null;factsRevision++;index.clear();try{db?.transaction('facts','readwrite').objectStore('facts').clear();}catch{}}};
+    // Let an active credits pass supply release dates before the release worker
+    // requests the same movie separately. Failed credits do not block releases.
+    const checkingMovie=t=>job?.gen===state.generation&&eligible(t)&&due(t)<=Date.now()&&needsEntry(t,getMeta(t));
+    return {book,profile,render,schedule,collection,titles,checkingMovie,clearCache(){if(job)job.cleared=true;pausedAt=state.generation;clearTimeout(wake);wake=null;factsRevision++;index.clear();try{db?.transaction('facts','readwrite').objectStore('facts').clear();}catch{}}};
   }
   globalThis.FilmHonores={clean,merge,mount,remember};
 })();

@@ -312,7 +312,7 @@
   function renderShell() {
     const landing=!state.account&&!state.prefs.explored&&!state.explore.items.length;
     $('landing').hidden=!landing;$('shell').hidden=landing;renderHeader();
-    if(!landing){renderPage();if(receivedShare)queueMicrotask(deliverQuickShare);}
+    if(!landing){renderPage();queueReleases();if(receivedShare)queueMicrotask(deliverQuickShare);}
   }
   function navigate(page,{focus=true}={}) {
     if(!['library','search','profile','community','settings'].includes(page))return;
@@ -354,7 +354,7 @@
     return persisted;
   }
   function commit({render=true,honorOnly=false}={}) {
-    if(!honorOnly)honorUI.schedule();
+    if(!honorOnly){honorUI.schedule();queueReleases();}
     archiveGrid=null;
     if(state.account) {
       state.dirty=true;state.revision++;state.cloudStatus=navigator.onLine?(state.cloudVersion===null?'ready':'pending'):'offline';rememberAccount();queueSync();
@@ -461,7 +461,7 @@
       state.cloudError=error?.code==='LEDGER_CONFLICT'?'Another device is saving. Your edits are retained. Try Sync now again.':safeError(error);
       rememberAccount();if(state.page==='settings')renderSettings();
     } finally {
-      if(generation===state.generation){state.syncing=false;renderHeader();if(state.page==='settings')renderSettings();if(state.dirty&&state.cloudStatus==='pending')queueSync();}
+      if(generation===state.generation){state.syncing=false;queueReleases();renderHeader();if(state.page==='settings')renderSettings();if(state.dirty&&state.cloudStatus==='pending')queueSync();}
     }
   }
   function cachedAccount(id) {
@@ -505,7 +505,7 @@
     const cleared=emptySnapshot();
     const localCleared=write(KEYS.explore,cleared);
     if(localCleared)state.explore=cleared;
-    queueSync();renderHeader();renderPage();closeModal();
+    queueSync();queueReleases();renderHeader();renderPage();closeModal();
     toast(localCleared?'Local titles merged. Highest ratings kept.':'Titles merged. The separate local copy was retained because device storage could not be updated.');
     return true;
   }
@@ -2118,6 +2118,9 @@
   const releaseCacheKey=KEYS.cache+'-releases-v1';
   const releases=new Map(),releaseRequests=new Map();
   let releaseJob=null, releaseMessage='';
+  let releaseWake,releaseWakeAt=0,releasePaused=false,releaseAway=document.hidden;
+  let releaseBackoff=0,releaseFailures=0,releaseChanges=0;
+  const retryReleases=new Map();
   function releaseKind(t){return t.type==='movie'?releases.get(t.tmdbId)?.kind||'unchecked':'unchecked';}
   function classifyRelease(results,region){
     const events=results.filter(m=>m?.iso_3166_1===region&&Array.isArray(m.release_dates))
@@ -2159,14 +2162,15 @@
   function saveReleases(){
     // No notes, ratings, account identifiers, or library records go into this cache.
     const entries=Array.from(releases.values()).slice(-5000);
-    try{localStorage.setItem(releaseCacheKey,JSON.stringify({region:releaseMarket,entries}));}
+    try{localStorage.setItem(releaseCacheKey,JSON.stringify({region:releaseMarket,entries}));releaseChanges=0;}
     catch{releaseMessage='Storage is full. New results are available for this session.';}
   }
-  function recordRelease(t,raw,save=true){
+  function recordRelease(t,raw,save=true,fromCredits=false){
     if(t.type!=='movie'||!isTitleDetail(raw,t)||!Array.isArray(raw.release_dates?.results))return false;
-    FilmHonores.remember(t.key,raw);
+    if(!fromCredits)FilmHonores.remember(t.key,raw);
     const entry={id:t.tmdbId,...classifyRelease(raw.release_dates.results,releaseMarket),countries:releaseCountries(raw.origin_country),checked:Date.now()};
     releases.delete(t.tmdbId);releases.set(t.tmdbId,entry);
+    retryReleases.delete(t.tmdbId);releaseChanges++;
     if(save)saveReleases();
     return true;
   }
@@ -2188,7 +2192,9 @@
     return request;
   }
   function stopReleaseJob(){
-    if(releaseJob)saveReleases();
+    clearTimeout(releaseWake);releaseWake=null;
+    if(releaseChanges)saveReleases();
+    releasePaused=false;releaseFailures=releaseBackoff=releaseChanges=0;retryReleases.clear();
     releaseJob=null;releaseMessage='';releaseRequests.clear();state.releaseFilter='all';
   }
   function releaseDetail(t,detail){
@@ -2214,58 +2220,153 @@
   }
 
   function releaseMovies(){return state.data.items.filter(t=>t.type==='movie');}
+  function releasePanel(items){
+    if(!isLean())return releaseStatistics(items);
+    // Keep Pause accessible even when the full breakdown is hidden.
+    return el('div',{class:'basher-release-stats'},releaseProgress(items));
+  }
   function refreshReleaseViews(){
     if(state.media!=='movie')return;
     if(state.page==='profile'&&state.profileTab==='statistics'){
       const container=$('profile-content');
-      if(container.querySelector('.basher-release-stats')){
-        const open=container.querySelector('.basher-release-overview')?.open;
-        set('profile-content',renderStatistics());
-        const totals=container.querySelector('.basher-release-overview');
-        if(totals&&open!==undefined)totals.open=open;
-      }
+      const panel=container.querySelector('.basher-release-stats');
+      if(!panel)return;
+      const items=releaseMovies(),next=releasePanel(items);
+      const totals=next.querySelector('.basher-release-overview');
+      if(totals)totals.open=panel.querySelector('.basher-release-overview')?.open??totals.open;
+      const focused=panel.contains(document.activeElement)&&document.activeElement.dataset.focusKey==='release-check';
+      panel.replaceWith(next);
+      if(focused)next.querySelector('[data-focus-key="release-check"]')?.focus({preventScroll:true});
+      const country=container.querySelector('.basher-country-stat');
+      if(country)country.replaceWith(countryStat(items));
     }else if(state.page==='library'&&state.releaseFilter!=='all')renderLibraryResults();
   }
   function releaseProgress(items){
-    const checked=items.filter(t=>releaseKind(t)!=='unchecked').length;
+    if(!items.length)return null;
     const pending=items.some(needsRelease);
-    const run=releaseJob;
-    if(!items.length||(!run&&!pending&&!releaseMessage))return null;
-    const action=run?'Pause':checked===items.length?'Refresh releases':'Check missing releases';
+    if(!pending&&!releaseMessage)return null;
+    const checked=items.filter(t=>releaseKind(t)!=='unchecked').length;
+    const status=releasePaused?'Paused':!navigator.onLine?'Offline':releaseMessage||
+      (releasesEnabled()?'Checking':'Waiting');
+    const action=releasePaused?'Resume':'Pause';
     return el('div',{class:'basher-release-progress'},
-      el('span',{class:'fine',role:'status'},(run?'Checking · ':'')+checked+' of '+items.length+' checked'+(releaseMessage?' · '+releaseMessage:'')),
-      (run||pending)&&cloud.configured()?el('button',{class:'button quiet',type:'button','data-focus-key':'release-check',
-        onclick:()=>{if(run){if(releaseJob===run){run.paused=true;releaseMessage='Pausing…';refreshReleaseViews();}}else void checkReleases();},disabled:run?.paused,'aria-label':run?'Pause release check':action+' for all movies'},action):null);
+      el('span',{class:'fine',role:'status'},status+' · '+checked+' of '+items.length+' checked'),
+      pending&&cloud.configured()?el('button',{class:'button quiet',type:'button','data-focus-key':'release-check',
+        onclick:()=>{if(releasePaused)resumeReleases();else pauseReleases();},
+        'aria-label':action+' release check'},action):null);
+  }
+
+  // The release cache itself is the checkpoint. Never store an array position:
+  // library order can change on another device while this app is closed.
+  function flushReleases(){
+    if(!releaseChanges)return;
+    saveReleases();
+    if(!document.hidden&&!releaseAway)refreshReleaseViews();
+  }
+  function refreshReleaseStatus(){
+    if(state.media!=='movie'||releaseAway)return;
+    const root=state.page==='profile'&&state.profileTab==='statistics'?$('profile-content'):
+      state.page==='library'&&state.releaseFilter!=='all'?$('library-content'):null;
+    const row=root?.querySelector('.basher-release-progress');
+    if(!row)return;
+    const focused=row.contains(document.activeElement),next=releaseProgress(releaseMovies());
+    if(!next)return row.remove();
+    row.replaceWith(next);
+    if(focused)next.querySelector('button')?.focus({preventScroll:true});
+  }
+  function releaseFromCredits(t,data){
+    // Honores already receives release dates for many watched movies.
+    if(t.type!=='movie'||releasePaused||releaseAway||!needsRelease(t)||!findItem(t.key))return;
+    if(recordRelease(t,data,false,true)&&releaseChanges>=8)flushReleases();
+  }
+  function suspendReleases(){
+    clearTimeout(releaseWake);releaseWake=null;
+    if(releaseJob)releaseJob.stopped=true;
+    flushReleases();
+  }
+  function pauseReleases(){
+    releasePaused=true;suspendReleases();refreshReleaseStatus();
+  }
+  function resumeReleases(){
+    releasePaused=false;refreshReleaseStatus();queueReleases(0);
+  }
+  function leaveReleases(){
+    releaseAway=true;suspendReleases();
+  }
+  function returnToReleases(){
+    if(document.hidden||!releaseAway)return;
+    releaseAway=false;releasePaused=false;refreshReleaseViews();queueReleases();
+  }
+  document.addEventListener('visibilitychange',()=>document.hidden?leaveReleases():returnToReleases());
+  window.addEventListener('pagehide',leaveReleases);
+  window.addEventListener('pageshow',returnToReleases);
+  window.addEventListener('offline',()=>{suspendReleases();refreshReleaseStatus();});
+  window.addEventListener('online',()=>{refreshReleaseStatus();queueReleases();});
+
+  function releasesEnabled(){
+    return shareReady&&!releaseAway&&!document.hidden&&!releasePaused&&navigator.onLine&&
+      !$('shell').hidden&&cloud.configured()&&!(state.account&&['error','offline'].includes(state.cloudStatus));
+  }
+  function queueReleases(delay=2400){
+    if(releaseJob||!releasesEnabled()||!state.data.items.length)return;
+    const when=Math.max(Date.now()+delay,releaseBackoff,cooldown);
+    if(releaseWake&&releaseWakeAt<=when)return;
+    clearTimeout(releaseWake);
+    releaseWakeAt=when;
+    releaseWake=setTimeout(()=>{releaseWake=null;void checkReleases();},Math.max(0,when-Date.now()));
+  }
+  function releaseBusy(){
+    return transition||authPending||state.syncing||directoryPending.size||metadataRequests.size||
+      Date.now()<Math.max(releaseBackoff,cooldown);
   }
   async function checkReleases(){
-    if(releaseJob||transition||!cloud.configured()||state.media!=='movie')return;
-    const job={paused:false,generation:state.generation};
-    releaseJob=job;releaseMessage='';
+    if(releaseJob||!releasesEnabled())return;
+    if(releaseBusy()){queueReleases();return;}
+    const watched=t=>Number(t.status==='watched');
+    const queue=releaseMovies().filter(t=>needsRelease(t)&&!honorUI.checkingMovie(t))
+      .sort((a,b)=>watched(b)-watched(a));
+    // The credit worker wakes us on completion. No polling while it owns the rest.
+    if(!queue.length){
+      if(releaseChanges)flushReleases();
+      return;
+    }
+    const job=releaseJob={generation:state.generation,stopped:false};
     const current=()=>releaseJob===job&&state.generation===job.generation;
-    const queue=releaseMovies().filter(needsRelease);
-    refreshReleaseViews();
-    let failures=0,processed=0;
     try{
+      if(releaseMessage){releaseMessage='';refreshReleaseStatus();}
       for(const t of queue){
-        if(!current()||job.paused)break;
-        if(!navigator.onLine){releaseMessage='Offline. Reconnect to continue.';break;}
-        if(!findItem(t.key)||!needsRelease(t))continue;
-        try{await fetchRelease(t,false);}
-        catch(error){
+        if(!current()||job.stopped||!releasesEnabled()||releaseBusy())break;
+        if(!findItem(t.key)||!needsRelease(t)||(retryReleases.get(t.tmdbId)||0)>Date.now()||
+           honorUI.checkingMovie(t))continue;
+        try{
+          await fetchRelease(t,false);
           if(!current())return;
-          if(error.code==='TMDB_RATE_LIMIT'){releaseMessage='Rate limit reached. Try again later.';break;}
-          if(++failures>=3){releaseMessage='Some lookups failed. Try again later.';break;}
+          releaseFailures=0;
+        }catch(error){
+          if(!current()||job.stopped||!navigator.onLine)return;
+          const limited=error?.code==='TMDB_RATE_LIMIT';
+          if(!limited)retryReleases.set(t.tmdbId,Date.now()+(error?.status===404?86400000:300000));
+          if(limited||++releaseFailures>=3){
+            releaseBackoff=Date.now()+60000;releaseFailures=0;
+            releaseMessage=limited?'Rate limit · Retrying later':'Retrying later';
+            break;
+          }
         }
-        if(!current())return;
-        if(++processed%8===0){saveReleases();refreshReleaseViews();}
-        if(!job.paused&&processed<queue.length)await new Promise(resolve=>setTimeout(resolve,220));
+        if(job.stopped)break;
+        if(releaseChanges>=8)flushReleases();
+        if(t!==queue[queue.length-1])await new Promise(resolve=>setTimeout(resolve,650));
       }
     }finally{
       if(current()){
         releaseJob=null;
-        if(job.paused)releaseMessage='Paused';
-        else if(failures&&!releaseMessage)releaseMessage='Some titles could not be checked.';
-        saveReleases();refreshReleaseViews();
+        const pending=releaseMovies().filter(t=>needsRelease(t)&&!honorUI.checkingMovie(t));
+        let next=Infinity;
+        for(const t of pending)next=Math.min(next,retryReleases.get(t.tmdbId)||0);
+        if(pending.length&&next>Date.now()&&!releaseMessage)releaseMessage='Retrying later';
+        if(releaseChanges)flushReleases();
+        else if(releaseMessage)refreshReleaseStatus();
+        // Re-read the current library for additions, retries and interrupted work.
+        if(pending.length)queueReleases(Math.max(1200,next-Date.now()));
       }
     }
   }
@@ -3556,6 +3657,11 @@
     const top=[...groups.entries()].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]))[0];
     return top?stat(label,top[0]+' ('+top[1].length+')',()=>openStatTitles(top[0],top[1])):stat(label,'Not enough data');
   }
+  function countryStat(items){
+    const row=favoriteStat(items,'Country of origin','countries',countryName);
+    row.classList.add('basher-country-stat');
+    return row;
+  }
   function renderStatistics() {
     const items=state.data.items.filter(i=>i.type===state.media);
     const watched=items.filter(i=>i.status==='watched'),rated=watched.filter(i=>i.rating!=null),avg=average(rated);
@@ -3572,7 +3678,7 @@
     const advanced=can('advancedStats');
     const decades=[...new Set(rated.map(decadeOf).filter(Boolean))].sort((a,b)=>a-b);
     const favoritePanel=advanced?el('section',{class:'panel section-block'},el('h2',{},'Your favorites'),
-      favoriteStat(items,'Director','directors'),favoriteStat(items,'Actor','actors'),favoriteStat(items,'Studio','studios'),favoriteStat(items,'Country of origin','countries',countryName),
+      favoriteStat(items,'Director','directors'),favoriteStat(items,'Actor','actors'),favoriteStat(items,'Studio','studios'),countryStat(items),
       el('p',{class:'fine'},'Most frequent credits among titles in this collection.')):notice('Advanced statistics are unavailable for your current plan.');
     const decadePanel=advanced?el('section',{class:'panel section-block'},el('h2',{},'Average by decade'),decades.length?decades.map(d=>{
       const subset=rated.filter(i=>decadeOf(i)===d),value=average(subset);
@@ -3585,7 +3691,7 @@
         stat('Needs a rating',watched.length-rated.length,()=>showArchiveGroup('watched',{rating:'unrated'})),
         stat('Rated titles',rated.length,viewRated),
         state.media==='tv'?null:stat('Known watched runtime',Math.round(timed.reduce((total,i)=>total+i.runtime,0)/60)+' h',timed.length?()=>openStatTitles('Known watched runtime',timed):null)),
-      state.media==='movie'?(isLean()?null:releaseStatistics(items)):tvStatistics(items),isLean()?null:favoritePanel,advanced&&!isLean()?expandedStats(watched):null,isLean()?null:decadePanel);
+      state.media==='movie'?releasePanel(items):tvStatistics(items),isLean()?null:favoritePanel,advanced&&!isLean()?expandedStats(watched):null,isLean()?null:decadePanel);
   }
   let modusSection='account',profileWritePending=false;
   let avatarCache={id:null,generation:-1,status:'idle',url:'',pending:null,error:''},avatarWriting=false;
@@ -4094,7 +4200,7 @@
           if(!write(KEYS.explore,data))return fail(full);
           state.data=state.explore=data;
         }
-        archiveGrid=null;closeModal();renderHeader();renderPage();
+        archiveGrid=null;closeModal();queueReleases();renderHeader();renderPage();
         toast(id?'Backup imported. Cloud sync queued.':'Backup imported on this device.');
       });
       const count=(n,label)=>n+' '+label+(n===1?'':'s');
@@ -6095,7 +6201,9 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   const honorUI=FilmHonores.mount({
     state,el,showModal,closeModal,commit,toast,renderProfile,isLean,openStatTitles,openDetails,titleCountries,
     cloud,cachedTMDB,normalizeResults,normalizeTitle,transition:()=>transition,findItem,loading,now,
-    canCheckCredits:()=>shareReady&&!$('shell').hidden&&!authPending&&!releaseJob&&!directoryPending.size&&Date.now()>=cooldown,
+    canCheckCredits:()=>shareReady&&!$('shell').hidden&&!authPending&&!directoryPending.size&&Date.now()>=cooldown,
+    releaseFromCredits,
+    creditsFinished:()=>{flushReleases();queueReleases();},
     surprise:()=>honorInquire('movie'),inquire:honorInquire,
     entry:async t=>{
       const data=await basherApi('entry',{media:t.type,id:t.tmdbId});
@@ -6116,5 +6224,5 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   installTapDismiss();
   try{installPullRefresh()}catch(err){console.warn('Pull refresh unavailable',err)}
   $('modal').addEventListener('close',deliverQuickShare);
-  void perform(bootstrap).then(()=>{shareReady=true;deliverQuickShare();honorUI.schedule();});
+  void perform(bootstrap).then(()=>{shareReady=true;deliverQuickShare();honorUI.schedule();queueReleases();});
 })();
