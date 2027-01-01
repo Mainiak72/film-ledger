@@ -3,17 +3,17 @@
 const scope = new URL(self.registration.scope);
 const PREFIX = 'film-ledger-preview-static-';
 const SCOPE_PREFIX = PREFIX + encodeURIComponent(scope.pathname) + ':';
-const CACHE = SCOPE_PREFIX + 'premium-7';
+const CACHE = SCOPE_PREFIX + 'premium-8';
 const CORE = [
-  './index.html', './styles.css?v=premium-7', './tyche-wordmark.css?v=210-final',
+  './index.html', './styles.css?v=premium-8', './tyche-wordmark.css?v=210-final',
   './cloud.js?v=210-final', './lines.css?v=basher-final-1',
-  './honores.css?v=premium-6',
+  './honores.css?v=premium-8',
   './orbis.css?v=premium-2',
   './honores-engine.js?v=premium-6',
   './honores-art.js?v=premium-6',
   './orbis.js?v=premium-6',
-  './honores.js?v=premium-6',
-  './app.js?v=premium-6', './manifest.webmanifest',
+  './honores.js?v=premium-8',
+  './app.js?v=premium-8', './manifest.webmanifest',
   './imperial-cinema.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
   './honors/agrippa.webp',
   './honors/atlas.webp',

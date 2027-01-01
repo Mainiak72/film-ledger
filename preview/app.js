@@ -284,6 +284,7 @@
   function field(label,node,help) { return el('label',{class:'field'},label,node,help?el('span',{},help):null); }
   function safeError(error) { return error instanceof Error?error.message:String(error||'Something went wrong.'); }
   function showModal(title,...content) {
+    stopModalList();
     const dialog=$('modal'),root=document.documentElement;
     $('dl-keep-message')?.remove?.();
     dialog.classList.remove('ty-cinema-modal','basher-filter-sheet','basher-action-modal');
@@ -300,6 +301,7 @@
     document.body.scrollTop=y;
   }
   function closeModal() {
+    stopModalList();
     state.detail=null;state.detailToken++;
     const dialog=$('modal'),root=document.documentElement;
     if(dialog.open)dialog.close();
@@ -472,8 +474,7 @@
     for(const k of ['base','snapshot'])cache[k].items=cache[k].items.map(unpack);
   }
   function commit({render=true,honorOnly=false}={}) {
-    if(!honorOnly){honorUI.schedule();queueReleases();}
-    archiveGrid=null;
+    if(!honorOnly){honorUI.schedule();queueReleases();archiveGrid=null;}
     if(state.account) {
       state.dirty=true;state.revision++;state.cloudStatus=navigator.onLine?(state.cloudVersion===null?'ready':'pending'):'offline';rememberAccount();queueSync();
     } else {state.explore=state.data;write(KEYS.explore,state.explore);}
@@ -572,7 +573,9 @@
   async function sync({force=false,allowInitialize=false}={}) {
     if(!state.account||!can('cloudSync')||!navigator.onLine||state.syncing||transition||(!state.dirty&&!force))return;
     if(state.cloudVersion===null&&!force)return;
-    const generation=state.generation, accountId=state.account.id, rev=state.revision, base=clone(state.base), local=clone(state.data), wasDirty=state.dirty;
+    // The confirmed base is replaced as a whole. Only live, editable data
+    // needs a snapshot while awaiting the server.
+    const generation=state.generation, accountId=state.account.id, rev=state.revision, base=state.base, local=clone(state.data), wasDirty=state.dirty;
     clearTimeout(syncTimer);
     state.syncing=true;state.cloudStatus='syncing';state.cloudError='';renderHeader();if(state.page==='settings')renderSettings();
     try {
@@ -604,7 +607,7 @@
       // page under a user's finger. Still apply edits from other devices.
       const acknowledged=!force&&!changed&&equal(local,merged);
       if(!acknowledged)state.data=changed?reconcile(local,state.data,merged):merged;
-      state.base=clone(saved?merged:remote);
+      state.base=acknowledged?local:clone(saved?merged:remote);
       state.cloudVersion=cloudRevision;
       state.dirty=changed||(!saved&&wasDirty);
       state.cloudStatus=cloudRevision===null?'ready':state.dirty?'pending':'synced';
@@ -624,7 +627,7 @@
     const cache=read(accountKey(id),null);
     if(!isObject(cache)||cache.account?.id!==id)return null;
     if(cache.packed)unpackAccount(cache);
-    return {data:cleanSnapshot(cache.snapshot),base:cleanSnapshot(cache.base),dirty:cache.dirty===true,cloudVersion:syncRevision(cache.cloudVersion)};
+    return {account:cache.account,data:cleanSnapshot(cache.snapshot),base:cleanSnapshot(cache.base),dirty:cache.dirty===true,cloudVersion:syncRevision(cache.cloudVersion)};
   }
   function mergeExplore(remote,local) {
     const out=clone(remote), map=new Map(out.items.map(i=>[i.key,i])), folderMap=new Map();
@@ -685,18 +688,22 @@
       }},'Replace local with cloud'),
       btn('Keep separate for now','close-modal'));
   }
-  async function enterAccount(user,{verified=false,offer=true}={}) {
+  async function enterAccount(user,{verified=false,offer=true,resume=false}={}) {
     if(!user?.id)throw new Error('The account session does not contain a user.');
     dismissAccountNotice();resetAvatar();
     dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged(true);
     transition=true;clearTimeout(syncTimer);stopReleaseJob();state.ratingFilter='all';state.generation++;iqReset();state.syncing=false;state.revision=0;
     const generation=state.generation;
     const current=()=>state.generation===generation&&state.account?.id===user.id;
-    resetOwner();state.account=cloud.entitlements.fromUser(user,verified);
-    const cache=cachedAccount(user.id);
+    // Bootstrap already decoded this exact account. Keep the current snapshot
+    // (including any edits made while authentication was in flight).
+    const cache=resume&&state.account?.id===user.id?
+      {data:state.data,base:state.base,dirty:state.dirty,cloudVersion:state.cloudVersion}:cachedAccount(user.id);
+    clearArchiveView();resetOwner();state.account=cloud.entitlements.fromUser(user,verified);
     state.data=cache?.data||emptySnapshot();state.base=cache?.base||emptySnapshot();state.dirty=cache?.dirty||false;state.cloudVersion=cache?.cloudVersion??null;
     state.cloudStatus='syncing';state.cloudError='';state.chat=[];state.askError='';state.askBusy=false;state.discoveryStarted=false;
-    rememberAccount();closeModal();renderShell();void checkOwner();
+    if(cache)write(KEYS.active,{id:user.id});else rememberAccount();
+    closeModal();renderShell();void checkOwner();
     let initialize=false;
     try {
       if(!navigator.onLine)throw new Error('No network connection.');
@@ -726,7 +733,7 @@
     }
   }
   function exitAccount() {
-    transition=false;dismissAccountNotice();resetAvatar();
+    transition=false;clearArchiveView();dismissAccountNotice();resetAvatar();
     dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged(true);
     clearTimeout(syncTimer);stopReleaseJob();state.generation++;iqReset();resetOwner();state.account=null;state.base=emptySnapshot();state.cloudVersion=null;state.dirty=false;state.syncing=false;state.cloudStatus='local';state.cloudError='';
     state.data=state.explore;state.chat=[];state.askBusy=false;state.askError='';state.discoveryStarted=false;removeKey(KEYS.active);
@@ -1024,7 +1031,7 @@
     state.page=entryPage();appearance();renderShell();
     const active=read(KEYS.active,null), cached=active?.id?cachedAccount(active.id):null;
     if(active?.id&&cached) {
-      const account=read(accountKey(active.id),null)?.account;
+      const account=cached.account;
       state.account={...account,isOwner:false};state.data=cached.data;state.base=cached.base;state.dirty=cached.dirty;state.cloudVersion=cached.cloudVersion;state.cloudStatus='offline';renderShell();
     }
     if(cloud.configured()) {
@@ -1037,7 +1044,7 @@
         }else if(session?.user) {
           let user=session.user,verified=false;
           if(navigator.onLine)try{user=await cloud.verifiedUser();verified=true;}catch{/* session remains available but no owner */}
-          await enterAccount(user,{verified});
+          await enterAccount(user,{verified,resume:!!cached});
         }else if(state.account&&!state.dirty){removeKey(accountKey(state.account.id));exitAccount();}
         else if(state.account){state.cloudStatus='error';state.cloudError='Account session expired. Export unsynced data or sign in again.';renderHeader();}
         authSubscription=await cloud.onAuthChange((event,session)=>{
@@ -1055,7 +1062,18 @@
     if(!$('shell').hidden)navigate(entryPage(),{focus:false});
     if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol)) navigator.serviceWorker.register('./service-worker.js').catch(error=>console.warn('Offline installation unavailable',error));
   }
-  const findItem=key=>state.data.items.find(item=>item.key===key);
+  // Items are edited in place. Adds grow the array and removals, imports and
+  // account changes replace it, so each snapshot owns a separate key index.
+  const itemIndexes=new WeakMap();
+  function findItem(key){
+    const items=state.data.items;
+    if(items.length<150)return items.find(item=>item.key===key);
+    let index=itemIndexes.get(items);
+    if(!index||index.size!==items.length){
+      index=new Map(items.map(t=>[t.key,t]));itemIndexes.set(items,index);
+    }
+    return index.get(key);
+  }
   // Film Ledger · Tyche
   const tycheAdds=new Map();
   const tycheRequests={search:0,recommended:0,seasonal:0};
@@ -1585,7 +1603,77 @@
     renderLibraryResults();
   }
 
-  let archiveGrid=null;
+  // Keep filtering, sorting, totals and lookup on the complete collection. Only
+  // the visible neighborhood needs buttons, poster elements or image requests.
+  // Sixty divides evenly into every supported number of columns (2 through 6).
+  function windowedList(rows,renderBatch,{root=null,restore=[]}={}){
+    const step=60,blocks=[],host=el('div',{class:'ledger-window'});
+    const more=el('button',{type:'button',class:'button ledger-more',onclick:()=>append(true)},'Show more');
+    let stopped=false;
+    function mount(block){
+      block.style.removeProperty('height');
+      block.replaceChildren(renderBatch(rows.slice(block.start,block.start+step)));
+    }
+    function append(manual=false,height=0){
+      if(stopped||blocks.length*step>=rows.length)return;
+      const block=el('div',{class:'ledger-batch'});
+      block.start=blocks.length*step;
+      blocks.push(block);
+      if(height&&observer)block.style.height=height;else mount(block);
+      host.insertBefore(block,more);
+      observer?.observe(block);
+      if(manual)block.querySelector('button')?.focus();
+      if(blocks.length*step>=rows.length){observer?.unobserve(more);more.remove();}
+    }
+    function update(entries){
+      if(stopped||!host.isConnected||host.closest('[hidden]'))return;
+      for(const entry of entries){
+        const block=entry.target;
+        if(block===more){
+          if(entry.isIntersecting&&more.isConnected)append();
+        }else if(entry.isIntersecting){
+          if(!block.firstChild)mount(block);
+        }else if(block.firstChild&&!block.contains(document.activeElement)&&!block.contains(modalFocus)){
+          // A measured spacer preserves the reading position in either direction.
+          const height=block.getBoundingClientRect().height;
+          if(height>0){block.style.height=height+'px';block.replaceChildren();}
+        }
+      }
+    }
+    const observer=typeof IntersectionObserver==='function'?
+      new IntersectionObserver(update,{root,rootMargin:root?'500px 0px':'1400px 0px'}):null;
+    host.append(more);
+    if(restore.length)for(const height of restore)append(false,height);
+    else append();
+    if(more.parentNode)observer?.observe(more);
+    return {host,stop(){stopped=true;observer?.disconnect();},sizes:()=>blocks.map(b=>b.style.height)};
+  }
+
+  // Long lists inside a dialog use the same bounded renderer and a local filter.
+  let modalList=null;
+  function stopModalList(){modalList?.stop();modalList=null;}
+  function showTitleList(heading,rows,name,renderRow,lead=null){
+    const box=el('div'),body=$('modal-body');
+    const field=el('input',{type:'search','aria-label':'Search titles',placeholder:'Search titles…',oninput:refresh});
+    const render=part=>el('div',{class:'basher-stat-list'},part.map(renderRow));
+    function refresh(){
+      stopModalList();
+      const query=field.value.trim().toLowerCase();
+      const found=query?rows.filter(row=>name(row).toLowerCase().includes(query)):rows;
+      if(found.length>120)modalList=windowedList(found,render,{root:body});
+      box.replaceChildren(modalList?.host||(found.length?render(found):el('p',{class:'fine'},'No matching titles.')));
+      body.scrollTop=0;
+    }
+    openQuickModal(heading,rows.length>120?field:null,lead,box);
+    refresh();
+  }
+
+  let archiveGrid=null,archiveWindow=null;
+  function clearArchiveView(){
+    archiveWindow?.stop();archiveWindow=null;archiveGrid=null;
+    $('library-content')?.replaceChildren();
+    pageScroll.clear();
+  }
   function renderLibraryResults() {
     const items=currentLibraryItems();
     const query=(
@@ -1638,7 +1726,16 @@
     if(canReuse&&previous&&previous.generation===state.generation&&previous.mode===mode&&previous.lean===isLean()&&previous.hq===can('highQualityPosters')&&
        previous.grid.parentNode===$('library-content')&&previous.rows.length===ordered.length&&
        ordered.every((t,i)=>previous.rows[i]===t))return;
-    const grid=shown.length?cards(ordered,'library',mode):null;
+    const scope=JSON.stringify([state.generation,viewKey(libraryViewScope()),mode,state.prefs.sorts[state.tab],query,state.decade,state.folder,state.releaseFilter,state.ratingFilter]);
+    // Rebuilding after a rating edit should not collapse previously read pages.
+    const restore=archiveWindow?.scope===scope?archiveWindow.sizes():[];
+    archiveWindow?.stop();archiveWindow=null;
+    if(ordered.length>120){
+      archiveWindow=windowedList(ordered,part=>cards(part,'library',mode),{restore});
+      archiveWindow.scope=scope;
+      if(mode==='posters')archiveWindow.host.classList.add('ledger-posters');
+    }
+    const grid=archiveWindow?.host||(shown.length?cards(ordered,'library',mode):null);
     archiveGrid=canReuse?{grid,rows:ordered,mode,lean:isLean(),hq:can('highQualityPosters'),generation:state.generation}:null;
     set('library-content',warning,
       filterRelease?el('div',{class:'basher-release-result'},el('span',{class:'fine'},shown.length+' match'+(shown.length===1?'':'es')+' · '+releaseMarket),
@@ -1789,9 +1886,17 @@
       renderDetail();
     }catch(error){if(state.detailToken===token){state.detail.loading=false;state.detail.error=safeError(error);renderDetail();}}
   }
+  const countryNames=new Map();
+  let countryFormatter;
   function countryName(code) {
-    try {return /^[A-Z]{2}$/.test(code)?new Intl.DisplayNames(['en'],{type:'region'}).of(code)||code:code;}
-    catch{return code;}
+    if(!/^[A-Z]{2}$/.test(code))return code;
+    if(!countryNames.has(code)){
+      try{
+        countryFormatter??=new Intl.DisplayNames(['en'],{type:'region'});
+        countryNames.set(code,countryFormatter.of(code)||code);
+      }catch{countryNames.set(code,code);}
+    }
+    return countryNames.get(code);
   }
   // Tyche cinema details: all supplementary data must belong to the selected TMDB title.
   function isTitleDetail(result,title){
@@ -2760,11 +2865,13 @@
     const old=read(recHistoryKey,{});
     write(recHistoryKey,{...(isObject(old)?old:{}),[media]:[...saved].slice(-160)});
   }
+  const pickCollator=new Intl.Collator(undefined,{sensitivity:'base'});
   function watchedPicks(){
-    return state.data.items.filter(t=>t.type===state.media&&t.status==='watched').sort((a,b)=>a.title.localeCompare(b.title,undefined,{sensitivity:'base'}));
+    return state.data.items.filter(t=>t.type===state.media&&t.status==='watched').sort((a,b)=>pickCollator.compare(a.title,b.title));
   }
   function seedTitle(){
-    return watchedPicks().find(t=>t.key===recSeed)||null;
+    const item=recSeed&&findItem(recSeed);
+    return item?.type===state.media&&item.status==='watched'?item:null;
   }
   function renderRecommended(){
     renderRecommendationPicker();
@@ -2772,12 +2879,16 @@
   }
   function renderRecommendationPicker(){
     const host=$('recommendation-control'),current=host.querySelector('.ty-rec-select');
-    const watched=watchedPicks(),seed=watched.find(t=>t.key===recSeed),value=seed?.key||'';
-    const hint=seed?'Inspired by '+seed.title+'.':!watched.length?'Mark a title as Watched to get similar picks.':'Choose a watched title or discover something different.';
+    const seed=seedTitle(),value=seed?.key||'';
+    // The list only needs to be sorted when someone opens the chooser.
+    let total=0;
+    const large=state.data.items.length>120&&state.data.items.some(t=>t.type===state.media&&t.status==='watched'&&++total>120);
+    const watched=large?(seed?[seed]:[]):watchedPicks();
+    const hint=seed?'Inspired by '+seed.title+'.':!large&&!watched.length?'Mark a title as Watched to get similar picks.':'Choose a watched title or discover something different.';
     const options=[['','Surprise me'],...watched.map(t=>[t.key,t.title+(t.year?' ('+t.year+')':'')])];
     // Leave the picker mounted as results stream in, preserving keyboard focus,
     // the open list's scroll position and the chevron's closing transition.
-    if(current&&current.sourceOptions.length===options.length&&
+    if(current&&current.largeList===large&&current.sourceOptions.length===options.length&&
        options.every(([key,name],i)=>key===current.sourceOptions[i][0]&&name===current.sourceOptions[i][1])){
       if(current.value!==value)current.setChoice(value);
       const help=host.querySelector('.basher-rec-help');
@@ -2785,9 +2896,15 @@
       return;
     }
     if(current&&iqOpenChoice?.trigger===current)iqDismissChoice();
-    const choose=iqPicker('recommendation',['Recommendation source',options],value,next=>{
-      recSeed=next;void getRecommended(1,true);
-    });
+    const select=next=>{recSeed=next;void getRecommended(1,true);};
+    const openLarge=()=>{
+      const row=t=>el('button',{type:'button',class:'basher-stat-link','aria-pressed':String(value===t.key),
+        onclick:()=>{closeModal();select(t.key);}},el('span',{},t.title,t.year?' ('+t.year+')':''),value===t.key?'✓':null);
+      showTitleList('Recommendation source',watchedPicks(),t=>t.title,row,
+        el('div',{class:'basher-stat-list'},row({key:'',title:'Surprise me'})));
+    };
+    const choose=iqPicker('recommendation',['Recommendation source',options],value,select,'bar',large?openLarge:null);
+    choose.largeList=large;
     choose.sourceOptions=options;
     choose.classList.add('ty-rec-select');
     set('recommendation-control',
@@ -3571,7 +3688,8 @@
     if(!available.includes(Number(state.rankDecade)))state.rankDecade=available.at(-1)||null;
     if(!isLean()&&state.rankType==='decade')items=items.filter(i=>decadeOf(i)===Number(state.rankDecade));
     const scope=state.media+':'+(!isLean()&&state.rankType==='decade'?'decade:'+state.rankDecade:(isLean()?'top':state.rankType));
-    const byScore=items.sort((a,b)=>(!isLean()&&state.rankType==='worst'?a.rating-b.rating:b.rating-a.rating)||a.title.localeCompare(b.title)||a.key.localeCompare(b.key));
+    const worst=!isLean()&&state.rankType==='worst';
+    const byScore=items.sort((a,b)=>(worst?a.rating-b.rating:b.rating-a.rating)||a.title.localeCompare(b.title)||a.key.localeCompare(b.key));
     const byKey=new Map(byScore.map(item=>[item.key,item]));
     const manual=(state.data.ranks[scope]||[]).map(key=>byKey.get(key)).filter(Boolean);
     const chosen=new Set(manual.map(item=>item.key));
@@ -3583,7 +3701,7 @@
     if(pos<0||target<0||target>=ids.length)return;
     [ids[pos],ids[target]]=[ids[target],ids[pos]];
     const positions=rankMotionPositions();
-    state.data.ranks[scope]=ids;commit();animateRankMove(positions);toast('Ranking updated.');
+    state.data.ranks[scope]=ids;commit({honorOnly:true});animateRankMove(positions);toast('Ranking updated.');
   }
   // Basher 1.5: edit a complete ranking in a reversible draft, not one arrow at a time.
   // Stats describe the entire current media library. A stale Archive search
@@ -3654,7 +3772,7 @@
         !equal(original,current.items.map(item=>item.key))||draft.some(key=>!current.pool.some(item=>item.key===key))){
         message.textContent='Your library changed while editing. Close this editor and reopen it.';return;
       }
-      state.data.ranks[scope]=draft.slice();closeModal();commit();toast('Ranking saved.');
+      state.data.ranks[scope]=draft.slice();closeModal();commit({honorOnly:true});toast('Ranking saved.');
     });
     openQuickModal('Edit '+label,el('div',{class:'basher-ranking-editor'},
       el('p',{class:'fine'},'Arrange your favorites or replace any spot with another rated title. Ratings and watched history are unchanged.'),
@@ -3690,14 +3808,13 @@
   // Lookups use the existing metadata proxy/cache, never modify the user's library.
   const heroLookups=new Map();
   function heroArt(stage,art,item){
-    let portrait=null,blur=null,banner=null;
+    let portrait=null,banner=null;
     const showPoster=path=>{
       if(!path||portrait)return;
       portrait=el('img',{class:'basher-hero-poster',alt:'',decoding:'async'});
       portrait.addEventListener('load',()=>{
         stage.setAttribute('data-has-poster','true');
-        blur=el('img',{class:'basher-hero-blur',alt:'',decoding:'async',src:portrait.src});
-        art.append(blur);if(stage.dataset.art!=='banner')stage.setAttribute('data-art','poster');
+        if(stage.dataset.art!=='banner')stage.setAttribute('data-art','poster');
       },{once:true});
       portrait.addEventListener('error',()=>{portrait?.remove();portrait=null;stage.removeAttribute('data-has-poster');if(stage.dataset.art!=='banner')stage.setAttribute('data-art','none');},{once:true});
       art.append(portrait);portrait.src='https://image.tmdb.org/t/p/w342'+path;
@@ -3705,7 +3822,10 @@
     const showBanner=path=>{
       if(!path||banner)return;
       banner=el('img',{class:'basher-hero-banner',alt:'',decoding:'async'});
-      banner.addEventListener('load',()=>{stage.setAttribute('data-art','banner');},{once:true});
+      banner.addEventListener('load',()=>{
+        if(banner.naturalWidth<=banner.naturalHeight){banner.remove();banner=null;return;}
+        stage.setAttribute('data-art','banner');
+      },{once:true});
       banner.addEventListener('error',()=>{banner?.remove();banner=null;},{once:true});
       art.append(banner);banner.src='https://image.tmdb.org/t/p/w780'+path;
     };
@@ -3817,9 +3937,9 @@
   function average(items) {const rated=items.filter(x=>x.rating!==null);return rated.length?rated.reduce((sum,i)=>sum+i.rating,0)/rated.length:null;}
   function openStatTitles(heading,items){
     const rows=[...items].sort((a,b)=>a.title.localeCompare(b.title)||a.year-b.year);
-    openQuickModal(heading+' · '+rows.length,el('div',{class:'basher-stat-list'},rows.map(t=>
+    showTitleList(heading+' · '+rows.length,rows,t=>t.title,t=>
       el('button',{type:'button',class:'basher-stat-link',onclick:()=>void perform(()=>openDetails(t.key))},
-        el('span',{},t.title,t.year?' ('+t.year+')':''),el('small',{},t.rating!=null?score(t):t.status==='watching'?(t.watching==='next'?'Up Next':'Now'):statuses[t.status])))));
+        el('span',{},t.title,t.year?' ('+t.year+')':''),el('small',{},t.rating!=null?score(t):t.status==='watching'?(t.watching==='next'?'Up Next':'Now'):statuses[t.status])));
   }
   function metric(value,label,go) {
     return el(go?'button':'div',{type:go?'button':null,class:go?'metric basher-watched-metric':'metric',
@@ -3842,7 +3962,10 @@
         groups.get(name).push(i);
       }
     }
-    const top=[...groups.entries()].sort((a,b)=>b[1].length-a[1].length||a[0].localeCompare(b[0]))[0];
+    let top;
+    for(const [name,titles] of groups){
+      if(!top||titles.length>top[1].length||titles.length===top[1].length&&name.localeCompare(top[0])<0)top=[name,titles];
+    }
     return top?stat(label,top[0]+' ('+top[1].length+')',()=>openStatTitles(top[0],top[1])):stat(label,'Not enough data');
   }
   function countryStat(items){
@@ -4464,7 +4587,7 @@
     'profile-media':b=>switchMedia(b.dataset.value),
     'rank-type':b=>{state.rankType=b.dataset.value;renderProfile();},
     'rank-decade':b=>{state.rankDecade=Number(b.dataset.value);renderProfile();},
-    'reset-ranking':()=>{if(folderScope()!=='all')return;delete state.data.ranks[rankingCandidates().scope];commit();toast('Rating order restored.');},
+    'reset-ranking':()=>{if(folderScope()!=='all')return;delete state.data.ranks[rankingCandidates().scope];commit({honorOnly:true});toast('Rating order restored.');},
     theme:b=>{state.prefs.theme=b.dataset.value;savePrefs();renderSettings();},
     accent:b=>{state.prefs.accent=b.dataset.value;savePrefs();syncAccentChoices();},
     size:b=>{state.prefs.size=b.dataset.value;savePrefs();renderSettings();},
@@ -5100,9 +5223,15 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
           group.get(entry).push(t);
         }
       }
-      const top=Array.from(group).filter(([,ts])=>ts.length>=2).sort((a,b)=>average(b[1])-average(a[1])||b[1].length-a[1].length||a[0].localeCompare(b[0]))[0];
+      let top;
+      for(const [name,titles] of group){
+        if(titles.length<2)continue;
+        const value=average(titles);
+        if(!top||value>top.value||value===top.value&&(titles.length>top.titles.length||
+           titles.length===top.titles.length&&name.localeCompare(top.name)<0))top={name,titles,value};
+      }
       if(!top)return null;
-      return stat(label,top[0]+' · '+formatRating(average(top[1])),()=>openStatTitles(top[0],top[1]));
+      return stat(label,top.name+' · '+formatRating(top.value),()=>openStatTitles(top.name,top.titles));
     };
     const winners=new Set();
     if(state.media==='movie')for(const row of Object.values(oscarIndex))for(const [film,role,won] of row)if(!role&&won)winners.add(film);
@@ -6084,9 +6213,9 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     if(e.key==='Tab')iqDismissChoice(true);
   },true);
   $('modal').addEventListener('close',()=>{if(iqOpenChoice?.trigger.closest('#modal'))iqDismissChoice();});
-  function iqPicker(key,[label,options],initial,onSelect,layout=onSelect?'bar':'field'){
+  function iqPicker(key,[label,options],initial,onSelect,layout=onSelect?'bar':'field',openDialog=null){
     const compact=layout!=='field',caption=el('span',{class:'iq-caption'});
-    const trigger=el('button',{type:'button',class:'iq-pick iq-'+key+(layout==='row'?' iq-inline':''),'aria-haspopup':'listbox','aria-expanded':'false',
+    const trigger=el('button',{type:'button',class:'iq-pick iq-'+key+(layout==='row'?' iq-inline':''),'aria-haspopup':openDialog?'dialog':'listbox','aria-expanded':'false',
       'data-focus-key':(compact?'iq-':'iq-field-')+key,onclick:()=>iqOpenChoice?.trigger===trigger?iqDismissChoice(true):open(),
       onkeydown:e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();open();}}
     },compact?null:el('span',{class:'iq-label'},label),caption,el('i',{'aria-hidden':'true'}));
@@ -6101,6 +6230,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     trigger.setChoice(initial);
     function open(){
       iqDismissChoice();
+      if(openDialog)return openDialog();
       trigger.classList.remove('iq-settling');
       const panel=el('div',{class:'iq-choices',role:'listbox','aria-label':label,id:'iq-open-options'});
       let at=options.findIndex(([v])=>String(v)===trigger.value),prefix='',typed=0;

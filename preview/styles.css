@@ -1454,14 +1454,13 @@ html body #main .basher-hero-stage .basher-hero-art{
   border:0!important;background:transparent!important;
 }
 .basher-hero-art>img{position:absolute;display:none;pointer-events:none}
-.basher-hero-banner,.basher-hero-blur{inset:0;width:100%;height:100%;object-fit:cover}
-.basher-hero-blur{z-index:0;filter:blur(18px) brightness(.5);transform:scale(1.12)}
+.basher-hero-banner{inset:0;width:100%;height:100%;object-fit:cover}
 .basher-hero-poster{
   z-index:1;left:50%;top:50%;height:80%;width:auto;max-width:52%;object-fit:contain;
   transform:translate(-50%,-50%);border-radius:4px;
   box-shadow:0 0 0 1px #e9c97d88,0 5px 24px #0009;
 }
-.basher-hero-stage[data-art=poster] :is(.basher-hero-poster,.basher-hero-blur),
+.basher-hero-stage[data-art=poster] .basher-hero-poster,
 .basher-hero-stage[data-art=banner] .basher-hero-banner{display:block}
 .basher-hero-art::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(180deg,#0009 0%,transparent 36%,transparent 60%,var(--bg) 100%)}
 .basher-hero-badges{position:absolute;z-index:3;top:10px;left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;color:#f0d092;text-shadow:0 1px 6px #000}
@@ -1675,11 +1674,10 @@ html body #modal .auth-form input:is([type=email],[type=password]):focus{outline
 @media(max-width:380px){.basher-ranking-editor-row{grid-template-columns:22px minmax(0,1fr)}.basher-ranking-editor-actions{grid-column:2;justify-content:flex-start}.basher-ranking-editor-actions .button{min-width:44px}}
 
 /* Basher 1.5 — cinematic ranking frame inspired by the original Film Ledger. */
-html body #main .basher-rank-hero{border:1.5px solid var(--ty-honor,#d9b976);border-radius:12px;overflow:hidden;box-shadow:0 7px 25px color-mix(in srgb,var(--ty-honor,#d9b976) 13%,transparent);background:var(--bg);margin-bottom:22px}
-html body #main .basher-hero-stage{aspect-ratio:2/1;max-height:340px;border-radius:0;min-height:155px}
+html body #main .basher-rank-hero{grid-template-columns:minmax(0,1fr);border:1.5px solid var(--ty-honor,#d9b976);border-radius:12px;overflow:hidden;box-shadow:0 7px 25px color-mix(in srgb,var(--ty-honor,#d9b976) 13%,transparent);background:var(--bg);margin-bottom:22px}
+html body #main .basher-hero-stage{min-width:0;width:100%;aspect-ratio:2/1;max-height:340px;border-radius:0;min-height:155px}
 html body #main .basher-hero-stage .basher-hero-art::after{background:linear-gradient(180deg,#0002 0%,transparent 36%,transparent 100%)}
-html body #main .basher-hero-stage[data-art=poster] .basher-hero-poster{height:88%;box-shadow:0 0 0 1px #e9c97d88,0 5px 24px #0009}
-html body #main .basher-hero-stage[data-art=banner][data-preferred=poster] :is(.basher-hero-poster,.basher-hero-blur){display:block}
+html body #main .basher-hero-stage[data-art=banner][data-preferred=poster] .basher-hero-poster{display:block}
 html body #main .basher-hero-stage[data-art=banner][data-preferred=poster] .basher-hero-banner{display:none}
 html body #main .basher-hero-badges{top:9px;left:0;right:0;justify-content:center;text-shadow:none}
 html body #main .basher-hero-badges .ty-rank-number{display:grid;place-items:center;min-width:44px;height:44px;padding:0 9px;border:1px solid #f2d998;border-radius:50%;background:linear-gradient(145deg,#f7df9a,#c59c4e);color:#21190b!important;box-shadow:0 3px 12px #0006;font-size:1.55rem!important}
@@ -1735,7 +1733,6 @@ html body #main .basher-medal-card .ty-rank-line .rank-actions{display:none!impo
   html[data-size=large] body #settings-content .ty-modus-nav{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 /* Avoid a gold emblem hiding the portrait when the landscape isn't available. */
-:is(html.basher-compact,html) body #main .basher-hero-stage[data-art=poster] .basher-hero-badges,
 :is(html.basher-compact,html) body #main .basher-hero-stage[data-preferred=poster] .basher-hero-badges{justify-content:flex-start;left:8px;right:auto}
 
 @media(max-width:700px){
@@ -3041,3 +3038,45 @@ html body #shell #main #search .result-pages button{
   html body #shell #main .basher-ranking-editbar>.result-action>span{display:none}
 }
 html body #main #profile .poster-card .basher-card-actions button.ty-quick{white-space:normal!important}
+
+/* Archive batches keep the same row spacing as one continuous collection. */
+.ledger-window,.ledger-batch{min-width:0}
+.ledger-posters>.ledger-batch+.ledger-batch{margin-top:10px}
+@media(max-width:600px){.ledger-posters>.ledger-batch+.ledger-batch{margin-top:6px}}
+html body button.ledger-more{display:block;margin:8px auto;min-height:44px;color:var(--accent)}
+
+/* First place without a backdrop. Keep the art intact alongside its caption. */
+html body #main .basher-rank-hero:has(>.basher-hero-stage[data-art=poster]){
+  grid-template-columns:42% minmax(0,1fr);
+  grid-template-rows:1fr auto auto 1fr;
+  background:radial-gradient(ellipse at 72% 12%,color-mix(in srgb,var(--ty-honor) 7%,transparent),transparent 65%),var(--bg);
+}
+html body #main .basher-hero-stage[data-art=poster]{display:contents}
+html body #main .basher-hero-stage[data-art=poster] .basher-hero-art{
+  position:relative;grid-column:1;grid-row:1/-1;align-self:center;
+  aspect-ratio:2/3;height:auto!important;min-width:0;border-radius:0!important
+}
+html body #main .basher-hero-stage[data-art=poster] .basher-hero-art:after{display:none}
+html body #main .basher-hero-stage[data-art=poster] .basher-hero-poster{
+  width:100%;height:100%;max-width:none;object-fit:contain;border-radius:0;box-shadow:none
+}
+html body #main .basher-hero-stage[data-art=poster] .basher-hero-badges{
+  position:static;grid-column:2;grid-row:2;justify-content:center;align-self:end;
+  padding-top:10px;gap:4px
+}
+.basher-hero-stage[data-art=poster] .basher-hero-badges:before,
+.basher-hero-stage[data-art=poster] .basher-hero-badges:after{
+  content:"";width:24px;height:46px;background:var(--ty-honor);
+  --leaf:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 46'%3E%3Cpath d='M22 44Q-3 29 9 7' stroke='black' stroke-width='1.2' fill='none'/%3E%3Cpath d='M7 12Q6 4 15 1Q14 8 7 12M5 19Q0 15 3 7Q7 13 5 19M5 23Q6 15 13 13Q11 21 5 23M7 30Q0 27 0 19Q6 23 7 30M10 35Q6 28 13 22Q14 28 10 35M15 39Q8 41 3 32Q11 33 15 39M18 41Q12 37 16 30Q21 35 18 41'/%3E%3C/svg%3E");
+  -webkit-mask:var(--leaf) center/contain no-repeat;mask:var(--leaf) center/contain no-repeat
+}
+.basher-hero-stage[data-art=poster] .basher-hero-badges:after{transform:scaleX(-1)}
+html body #main .basher-hero-stage[data-art=poster]+.basher-hero-copy{
+  grid-column:2;grid-row:3;gap:4px;padding:7px 6px 0;border:0!important
+}
+.basher-hero-stage[data-art=poster]+.basher-hero-copy .basher-hero-meta{flex-direction:column;gap:10px}
+html body #main .basher-hero-stage[data-art=poster]+.basher-hero-copy .basher-hero-rating{font-size:1.28rem}
+.basher-hero-stage[data-art=poster]+.basher-hero-copy .basher-hero-commandbar{
+  margin-top:6px;background:var(--ledger-line) top center/85% 1px no-repeat;gap:0 5px
+}
+html body #main .basher-hero-stage[data-art=poster]+.basher-hero-copy .basher-hero-commandbar .button{padding-inline:5px!important}

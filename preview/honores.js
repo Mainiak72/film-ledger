@@ -202,7 +202,7 @@
     }
     function choose(change){
       if(transition()){toast('Wait for your library to finish loading.');return;}
-      Object.assign(book(),change,{chosenAt:now()});commit();
+      Object.assign(book(),change,{chosenAt:now()});commit({honorOnly:true});
     }
     const pretty=date=>new Date(date).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
     const mk=(text,action,cls='',attrs={})=>el('button',{type:'button',class:'ho-action '+cls,onclick:action,...attrs},text);
@@ -264,7 +264,7 @@
         ])
       ];
     }
-    const alphabetical=(a,b)=>a.localeCompare(b,'en',{sensitivity:'base'});
+    const alphabetical=new Intl.Collator('en',{sensitivity:'base'}).compare;
     const sortTitle=label=>label.replace(/^(?:The|An|A) /i,'');
     function glint([id,label,,,a],still=false,previewTier){
       // A preview is local to the dialog. An equipped title always follows the earned medal.
@@ -347,37 +347,86 @@
       return {triple,title:info?mk(glint(info),titles,'ho-title-button',{'aria-label':'Distinguished titles · '+info[1]+(n>3?' · '+tierNames[n]+' glimmer':'')}):null,case:showcase()};
     }
     function editor(){
-      let selected=book().featured.filter(level).slice(0,slots());
-      const available=Object.keys(book().dates).filter(k=>level(k)&&(report.byId[k]||orbis.codes.includes(k))).sort((a,b)=>alphabetical(name(a),name(b)));
-      const count=el('div',{class:'ho-edit-count','aria-live':'polite'});
-      // Keep the scroll container and focused button alive as a medal is toggled.
-      const tiles=available.map(id=>{
-        const label=el('span',{});
-        const button=mk([medal(id),label],()=>{
-          const pos=selected.indexOf(id);
-          if(pos>=0)selected.splice(pos,1);
-          else if(selected.length>=slots()){count.textContent='Remove a medal to make room.';return;}
-          else selected.push(id);
-          update();
-        },'ho-tile',{'data-focus-key':'show-'+id});
-        return {id,button,label};
-      });
+      const selected=book().featured.filter(level).slice(0,slots());
+      const buckets=new Map();
+      // Keep IDs only until a category is opened. In particular, an earned
+      // country should not instantiate a map SVG on every visit to the picker.
+      for(const id of Object.keys(book().dates)){
+        if(!level(id))continue;
+        const award=report.byId[id];
+        const section=premiumIds.has(+id)?'Premium':orbis.codes.includes(id)?'Orbis':award?.category;
+        if(!section||award?.private)continue;
+        if(!buckets.has(section))buckets.set(section,[]);
+        buckets.get(section).push(id);
+      }
+      const sections=['Premium','Imperial','Genera','Cinema','Series','Discovery','Arcana','Rarities','Orbis']
+        .filter(section=>buckets.has(section));
+      let section=sections[0],page=0,tiles=[];
+      const count=el('span',{class:'ho-edit-count','aria-live':'polite'});
+      const preview=el('div',{class:'ho-selected',role:'group','aria-label':'Medals in display order'});
+      const grid=el('div',{class:'ho-grid'}),pager=row();
+      const field=el('input',{type:'search',placeholder:'Search countries…','aria-label':'Search countries',
+        oninput:()=>{page=0;draw();}});
+      const filters=tabs(sections,section,next=>{
+        if(section===next)return;
+        section=next;page=0;
+        for(const button of filters.children)button.setAttribute('aria-pressed',String(button.textContent===next));
+        draw();
+      },'Medal categories','ho-scopes');
+      const caption=id=>section==='Orbis'?orbis.name(id):name(id);
+      function toggle(id){
+        const pos=selected.indexOf(id);
+        if(pos>=0)selected.splice(pos,1);
+        else if(selected.length>=slots()){count.textContent='Remove a medal first.';return;}
+        else selected.push(id);
+        update();
+      }
       function update(){
         count.textContent=selected.length+' of '+slots()+' selected';
+        const active=preview.contains(document.activeElement)?selectedIndex():-1;
+        preview.replaceChildren(...selected.map((id,i)=>mk(medal(id),()=>toggle(id),'ho-badge',
+          {'aria-label':'Remove '+name(id)+' from slot '+(i+1)})));
+        if(active>=0)(preview.children[Math.min(active,selected.length-1)]||clear).focus({preventScroll:true});
         for(const {id,button,label} of tiles){
           const pos=selected.indexOf(id);
-          const text=(pos>=0?(pos+1)+' · ':'')+name(id);
-          if(label.textContent!==text){
-            label.textContent=text;
-            button.setAttribute('aria-pressed',String(pos>=0));
-          }
+          label.textContent=(pos>=0?(pos+1)+' · ':'')+caption(id);
+          button.setAttribute('aria-pressed',String(pos>=0));
         }
       }
-      update();
-      showModal('Medal showcase',el('div',{class:'ho-dialog'},
-        small('Choose up to '+slots()+' medals. Tap them in display order.'),count,
-        row(mk('Clear',()=>{selected=[];update();}),mk('Save',()=>{choose({featured:selected});closeModal();},'ho-accent')),
-        el('div',{class:'ho-grid'},tiles.map(t=>t.button)),available.length?null:small('Your first earned medal will appear here.')));
+      function selectedIndex(){return Array.from(preview.children).indexOf(document.activeElement);}
+      const clear=mk('Clear',()=>{selected.length=0;update();});
+      const size=12;
+      const prev=mk('‹ Previous',()=>{page--;draw();},'ho-page');
+      const next=mk('Next ›',()=>{page++;draw();},'ho-page');
+      const status=el('span',{class:'ho-small','aria-live':'polite'});
+      const sorted=new Map();
+      function draw(){
+        field.hidden=section!=='Orbis';
+        if(!sorted.has(section))sorted.set(section,(buckets.get(section)||[]).slice().sort((a,b)=>alphabetical(caption(a),caption(b))));
+        const query=field.hidden?'':field.value.trim().toLowerCase();
+        const ids=sorted.get(section).filter(id=>!query||(caption(id)+' '+id+' '+name(id)).toLowerCase().includes(query));
+        const pages=Math.ceil(ids.length/size);
+        page=Math.min(page,Math.max(0,pages-1));
+        if(pages>1){
+          prev.disabled=page===0;next.disabled=page===pages-1;
+          status.textContent=(page+1)+' of '+pages;
+          if(!pager.childElementCount)pager.append(prev,status,next);
+        }else pager.replaceChildren();
+        // Keep the active grid and the scroll position intact on selection.
+        tiles=ids.slice(page*size,(page+1)*size).map(id=>{
+          const label=el('span',{});
+          const button=mk([medal(id),label],()=>toggle(id),'ho-tile',{'data-focus-key':'show-'+id});
+          return {id,button,label};
+        });
+        grid.replaceChildren(...(tiles.length?tiles.map(t=>t.button):[small(query?'No matching countries.':'Your first earned medal will appear here.')]));
+        update();
+      }
+      const controls=el('div',{class:'ho-editor-controls'},
+        el('div',{class:'ho-editor-actions'},clear,count,mk('Save',()=>{choose({featured:[...selected]});closeModal();},'ho-accent')),
+        preview);
+      draw();
+      showModal('Medal showcase',el('div',{class:'ho-dialog ho-editor'},controls,
+        small('Tap medals in display order. Tap again to remove.'),filters,field,pager,grid));
     }
     function feature(id,tier){
       const key=String(id);
