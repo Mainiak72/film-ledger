@@ -1012,6 +1012,18 @@
 
     return control;
   }
+  // A single layout for switchable collections. Equal side columns keep
+  // the three view buttons centered even when the count changes.
+  function resultTools(views,summary=null,action=null,kind=''){
+    summary?.classList.add('result-summary');
+    action?.classList.add('result-action');
+    return el('div',{class:'result-tools '+kind},summary,views,action);
+  }
+  function refreshResults(label,refresh,busy=false){
+    return el('button',{type:'button',class:'ty-refresh','data-focus-key':'refresh:'+label,
+      'aria-label':'Refresh '+label,disabled:busy,onclick:refresh},
+      tycheIcon('refresh'),el('span',{},busy?'Loading…':'Refresh'));
+  }
   function addResult(key) {
     // The discovery cache is populated only by validated Edge Function results.
     // Free-form user input never constructs or inserts a library title.
@@ -1131,10 +1143,7 @@
       ])
     );
 
-    $('library-summary').textContent=
-      counts[state.tab]+' '+(state.media==='movie'?'movie':'TV show')+(counts[state.tab]===1?'':'s');
-
-    set('library-tabs',
+    const tabs=el('div',{id:'library-tabs',class:'tabs','aria-label':'Archive categories'},
       Object.entries(statuses).map(([key,name]) =>
         pressed(
           [name+' ',el('span',{class:'count'},counts[key])],
@@ -1143,7 +1152,10 @@
       )
     );
 
-    set('library-view',viewControl(libraryViewScope()));
+    set('library-view',resultTools(viewControl(libraryViewScope()),
+      el('span',{id:'library-summary',class:'summary-line'}),
+      el('button',{type:'button',class:'button secondary compact','data-nav':'search','aria-label':'Discover titles'},
+        'Discover',el('span',{'aria-hidden':'true'},' ↗')),'library-header-row'));
 
     const items=currentLibraryItems();
     const controls=[];
@@ -1166,12 +1178,19 @@
       'data-focus-key':'library-query'
     });
 
-    queryInput.addEventListener('input',() => {
+    const clear=el('button',{type:'button',class:'icon-button clear-library','aria-label':'Clear search',
+      hidden:!queryInput.value,onclick:()=>{
+        queryInput.value='';updateQuery();queryInput.focus({preventScroll:true});
+      }},'×');
+    function updateQuery(){
+      clear.hidden=!queryInput.value;
       state.libraryQuery[libraryQueryKey()]=queryInput.value;
       renderLibraryResults();
-    });
-
-    controls.push(el('div',{class:'basher-library-search'},tycheIcon('search'),queryInput,filterToggle('library')));
+    }
+    queryInput.addEventListener('input',updateQuery);
+    const search=el('div',{class:'basher-library-search',role:'search'},
+      el('button',{type:'button',class:'icon-button','aria-label':'Search your library',
+        onclick:()=>queryInput.focus({preventScroll:true})},tycheIcon('search')),queryInput,clear,filterToggle('library'));
 
     if(state.tab==='watchlist') {
       const decades=[...new Set(
@@ -1221,7 +1240,7 @@
       select('Rating','library-rating',ratingOptions,state.ratingFilter)));
     if(state.media==='tv'&&mediaItems.length)controls.push(tvArchiveTools());
     controls.push(libraryFilterChips());
-    set('library-controls',controls);
+    set('library-controls',search,el('div',{class:'ty-library-top'},tabs),controls);
     renderLibraryResults();
   }
 
@@ -1261,10 +1280,8 @@
     const filterRating=state.tab==='watched'&&state.ratingFilter!=='all';
     const caughtUp=filterRating&&state.ratingFilter==='unrated'&&items.length>0&&items.every(t=>t.rating!=null);
     if(filterRating)shown=shown.filter(t=>state.ratingFilter==='unrated'?t.rating==null:t.rating!=null);
-    if(filterRating){
-      const unit=state.media==='movie'?'movie':'TV show';
-      $('library-summary').textContent=shown.length+' '+unit+(shown.length===1?'':'s');
-    }
+    const unit=state.media==='movie'?'movie':'TV show';
+    $('library-summary').textContent=shown.length+' '+unit+(shown.length===1?'':'s');
     const warning=state.account && state.cloudStatus==='error'
       ? notice(
           state.cloudError||'Sync failed. Your local changes are safe.',
@@ -2028,26 +2045,40 @@
     return src.filter(item=>
       (id!=='recommended'||!findItem(item.key)||result.keep?.has(item.key)&&isNewAddition(findItem(item.key))));
   }
-  function pageControls(id,r){
-    const page=r.page||1,total=r.total||0;
-    if(r.status==='idle'||(!r.next&&page===1&&total<2))return null;
-    const locked=r.status==='loading';
-    const controls=el('nav',{class:'ty-pages','aria-label':(id==='search'?'Search':id)+' pages'});
-    function link(label,n,disabled=false,active=false){
-      const b=el('button',{type:'button','data-motion-selection':'true','data-focus-key':id+':page:'+(typeof label==='number'?n:label.toLowerCase()),disabled:locked||disabled,'aria-current':active?'page':null,
-        'aria-label':typeof label==='number'?'Page '+n:label,onclick:()=>{if(n!==page)void getPage(id,n,false,true)}},label);
-      controls.append(b);
+  function resultPages({id,label,page,total,next,locked=false,go}){
+    if(!next&&page===1&&total<2)return null;
+    const nav=el('nav',{class:(id==='credits'?'iq-pager':'ty-pages')+' result-pages','aria-label':label});
+    function link(caption,n,disabled=false){
+      const number=typeof caption==='number';
+      const name=number?'Page '+n:caption+' page';
+      const contents=number?n:[el('span',{},caption),el('span',{'aria-hidden':'true'},caption==='Previous'?'‹':'›')];
+      nav.append(el('button',{type:'button','data-motion-selection':'true',
+        'data-focus-key':id+':page:'+String(caption).toLowerCase(),disabled:locked||disabled,
+        'aria-current':number&&n===page?'page':null,'aria-label':name,
+        onclick:()=>{if(n!==page)void perform(()=>go(n))}},contents));
     }
+    const jump=()=>{
+      const input=el('input',{type:'number',min:1,max:total,value:page,'aria-label':'Page number',inputmode:'numeric',required:true});
+      openQuickModal('Jump to page',el('form',{class:'iq-jump',onsubmit:e=>{
+        e.preventDefault();const n=Number(input.value);if(!Number.isInteger(n)||n<1||n>total)return;
+        modalScroll=null;closeModal();if(n!==page&&nav.isConnected)void perform(()=>go(n));
+      }},input,' of '+total,el('button',{type:'submit',class:'primary'},'Go')));
+      input.focus();input.select();
+    };
     link('Previous',page-1,page===1);
     if(total){
-      let last=0;
-      for(const n of [...new Set([1,page-1,page,page+1,total])].filter(i=>i>0&&i<=total).sort((a,b)=>a-b)){
-        if(n-last>1)controls.append(el('span',{'aria-hidden':'true'},'…'));
-        link(n,n,false,n===page);last=n;
-      }
-    }else controls.append(el('span',{},'Page '+page));
-    link('Next',page+1,!r.next);
-    return controls;
+      const start=Math.min(Math.max(1,page-1),Math.max(1,total-2));
+      for(let n=start;n<=Math.min(start+2,total);n++)link(n,n);
+      if(total>3)nav.append(el('button',{type:'button',disabled:locked,onclick:jump,
+        'aria-label':'Jump to page',title:'Jump to page'},'…'));
+    }else nav.append(el('span',{},'Page '+page));
+    link('Next',page+1,!next);
+    return nav;
+  }
+  function pageControls(id,r){
+    if(r.status==='idle')return null;
+    return resultPages({id,label:(id==='search'?'Search':id)+' pages',page:r.page||1,total:r.total||0,
+      next:r.next,locked:r.status==='loading',go:n=>getPage(id,n,false,true)});
   }
   function discoveryLoading(mode){
     return el('div',{},loading('Finding titles…'),
@@ -2057,9 +2088,10 @@
   function resultSection(r,id,mode){
     if(r.status==='idle')return null;
     const busy=r.status==='loading',items=shownResults(id,r);
-    const head=el('div',{class:'ty-results-heading'},el('span',{class:'muted basher-page-count',hidden:!r.page||(!r.next&&r.page===1&&r.total<2)},r.page?'Page '+r.page+(r.total?' of '+r.total:''):''),
-      el('button',{type:'button',class:'ty-refresh','data-focus-key':'refresh:'+id,'aria-label':'Refresh '+id,disabled:busy,
-        onclick:()=>void getPage(id,r.page||1,true)},tycheIcon('refresh'),busy?'Loading…':'Refresh'));
+    const count=el('span',{class:'muted basher-page-count',hidden:!r.page||(!r.next&&r.page===1&&r.total<2)},
+      r.page?'Page '+r.page+(r.total?' of '+r.total:''):'');
+    const head=resultTools(viewControl(id),count,
+      refreshResults(id,()=>void getPage(id,r.page||1,true),busy),'ty-results-heading');
     let main;
     if(items.length)main=cards(items,'discovery',mode);
     else if(busy)main=discoveryLoading(mode);
@@ -2069,18 +2101,8 @@
     else main=empty('No matches',r.next?'Try the next page or change your filters.':'Try a different search or refresh.');
     return el('div',{class:'ty-results','aria-busy':String(busy)},head,r.note?notice(r.note):null,main,pageControls(id,r));
   }
-  function renderSearchViewControls(){
-    const active=state.search.status!=='idle';
-    const discovery=state.searchTab;
-    const available=discovery!=='ask'||can('ask');
-    const secondary=$('basher-discovery-view');
-    const scope=active?'search':discovery;
-    set('search-view',active||available?viewControl(scope):null);
-    secondary.hidden=!active||!available;
-    set('basher-discovery-view',active&&available?viewControl(discovery):null);
-  }
   function renderSearchResults(){
-    renderSearchViewControls();renderJournalBar();
+    renderJournalBar();
     if(iqRender())return;
     const result=state.search,n=shownResults('search',result).length;
     $('search-results-section').hidden=result.status==='idle';
@@ -2539,7 +2561,6 @@
     tabs.forEach(([value]) => {
       $(value+'-panel').hidden=state.searchTab!==value;
     });
-    renderSearchViewControls();
   }
 
   function syncClearQuery(){$('clear-query').hidden=!$('query').value;}
@@ -2631,7 +2652,7 @@
   }
   function refreshOwnerViews(){
     if(state.page==='profile')renderProfile();
-    if(state.page==='search'){renderAsk();renderSearchViewControls();}
+    if(state.page==='search')renderAsk();
   }
   async function askRequest(body,id){
     if(!navigator.onLine)throw Error('Connect to the internet to use Ask.');
@@ -2718,12 +2739,22 @@
     input.addEventListener('input',()=>{askDraft=input.value;});
     const form=el('form',{class:'ask-form'},input,el('button',{class:'button primary',type:'submit',disabled:state.askBusy},'Send'));
     form.addEventListener('submit',e=>{e.preventDefault();const text=input.value.trim();if(text)void sendAsk(text);});
-    set('ask-content',el('div',{class:'panel'},currentChat.length?chat:el('p',{class:'muted'},'Ask for recommendations, themes, or your next watch.'),
+    set('ask-content',el('div',{class:'panel'},resultTools(viewControl('ask')),currentChat.length?chat:el('p',{class:'muted'},'Ask for recommendations, themes, or your next watch.'),
       state.askBusy?loading('Thinking…'):null,state.askError?notice(state.askError,'error',btn('Retry message','retry-ask',{compact:true})):null,form,
       el('p',{class:'fine ask-privacy'},'Ask sends your recent messages to xAI.'),
       currentChat.length?btn('Clear conversation','clear-chat',{variant:'quiet',compact:true,attrs:{disabled:state.askBusy}}):null));
-    if(chat.lastElementChild)chat.scrollTop=Math.min(chat.scrollHeight-chat.clientHeight,chat.lastElementChild.offsetTop-chat.firstElementChild.offsetTop);
     if(selection&&!input.disabled){input.focus({preventScroll:true});input.setSelectionRange(...selection);}
+    return form;
+  }
+  // The document owns the whole conversation. Reveal the next prompt for
+  // short answers, but stop at the first line of a long answer or poster list.
+  function revealAskTurn(form) {
+    const reply=$('ask-content').querySelector(state.askError?'.notice':'.ask-chat > :last-child');
+    if(!form||!reply||!form.getClientRects().length)return;
+    const top=$('shell').querySelector('header').getBoundingClientRect().bottom+12;
+    const bottom=$('shell').querySelector('.bottom-nav').getBoundingClientRect().top-12;
+    const distance=Math.min(form.getBoundingClientRect().bottom-bottom,reply.getBoundingClientRect().top-top);
+    if(distance>0)window.scrollBy({top:distance,behavior:reducedMotion()?'instant':'smooth'});
   }
   async function sendAsk(text,retry=false) {
     if(!can('ask')||state.askBusy)return;
@@ -2731,7 +2762,10 @@
     const active=()=>version===askVersion&&generation===state.generation&&state.account?.id===id&&can('ask');
     const media=retry?state.chat.at(-1)?.media||state.media:state.media;
     if(!retry){state.chat.push({role:'user',content:text,media});askDraft='';}
-    state.askBusy=true;state.askError='';renderAsk();
+    state.askBusy=true;state.askError='';
+    const pending=renderAsk();
+    pending?.scrollIntoView({block:'nearest',behavior:'instant'});
+    const sentAt=window.scrollY;
     try {
       const messages=state.chat.filter(m=>m.media===media).slice(-12).map(({role,content})=>({role,content}));
       const payload=await askRequest({action:'ask',media,messages},id);
@@ -2761,7 +2795,16 @@
         resetOwner();accessState=error.status===403?'standard':'failed';refreshOwnerViews();return;
       }
       state.askError=safeError(error);
-    }finally{if(active()){state.askBusy=false;renderAsk();}}
+    }finally{
+      if(active()){
+        // A different screen, a modal or a reader scrolling back owns the position.
+        const follow=pending?.isConnected&&state.page==='search'&&state.searchTab==='ask'&&
+          state.media===media&&!$('modal').open&&!document.hidden&&window.scrollY>=sentAt-12;
+        state.askBusy=false;
+        const form=renderAsk();
+        if(follow)revealAskTurn(form);
+      }
+    }
   }
   function renderProfile() {
     void ensureAvatar();
@@ -3010,11 +3053,10 @@
       return el('article',{class:'ty-ranked-title'+(mode==='posters'&&featured?' basher-medal-card':''), 'data-rank':i+1,'data-motion-rank':item.key},el('div',{class:'ty-rank-line'},rankLabel(item,i),rankControls(item,i,items,filtered)),card(item,'library',mode));
     });
     const watchedCount=state.data.items.filter(item=>item.type===state.media&&item.status==='watched').length;
-    const editBar=el('div',{class:'basher-ranking-editbar'},
-      el('div',{class:'basher-ranking-edit-actions'},
-        el('button',{type:'button',class:'button primary compact',disabled:!items.length||filtered||transition,onclick:showRankingEditor},'Edit ranking'),
-        el('button',{type:'button',class:'button secondary compact',onclick:showWatchedLibrary},'Watched ('+watchedCount+')')),
-      viewControl(rankingViewScope()));
+    const editBar=resultTools(viewControl(rankingViewScope()),
+      el('button',{type:'button',class:'button secondary compact',onclick:showWatchedLibrary},'Watched ('+watchedCount+')'),
+      el('button',{type:'button',class:'button primary compact',disabled:!items.length||filtered||transition,onclick:showRankingEditor,'aria-label':'Edit ranking'},'Edit',el('span',{},' ranking')),
+      'basher-ranking-editbar');
     return el('div',{class:'ty-rankings'},toolbar,editBar,
       items.length?el('div',{},leaders,rows.length?el('div',{class:'ty-ranked-grid '+(mode==='posters'?'ty-ranked-posters':'ty-ranked-list')},rows):null):empty('Your rankings begin with a rating',filtered?'No rated titles in this folder.':'Rate movies and series in your library to build a personal ranking.'),
       items.length&&!filtered?el('div',{class:'ty-rank-footer'},state.data.ranks[scope]?btn('Reset to rating order','reset-ranking',{variant:'quiet',compact:true}):null):null,
@@ -3387,7 +3429,7 @@
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
       setting('Metadata','Film Ledger uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data is supplied via TMDB / JustWatch.'),
       setting('Academy Awards','Individual credits indexed through the 98th ceremony. Coverage varies by film.',el('a',{href:'https://github.com/mattgrosso/film-awards-api',target:'_blank',rel:'noopener noreferrer',class:'dl-gold'},'Film Awards API ↗')),
-      setting('Version','Basher 2.0.7'));
+      setting('Version','Basher 2.0.8'));
     if(isLean()){
       for(const row of appearancePanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="size"],[data-action="interface"]'))row.remove();
     }
@@ -3645,11 +3687,6 @@
     $('basher-search-filter-slot')?.replaceWith(filterToggle('search'));
     document.querySelectorAll('[data-bash-icon]').forEach(n=>n.replaceChildren(tycheIcon(n.dataset.bashIcon)));
     document.querySelectorAll('[data-action="refresh-discovery"]').forEach(b=>b.hidden=true);
-    const tabs=$('library-tabs'),headerRow=$('library-summary')?.closest('.library-header-row');
-    if(tabs&&headerRow&&tabs.parentElement===headerRow.parentElement){
-      const wrap=el('div',{class:'ty-library-top'});
-      tabs.before(wrap);wrap.append(tabs,headerRow);
-    }
   }
   function themeBrand(r,color){
     const light=r.dataset.theme==='light',target=light?0:255;
@@ -3750,7 +3787,7 @@
     };
     main.addEventListener('touchstart',event=>{
       if(start)reset();
-      if(blocked()||event.touches.length!==1||window.scrollY>1||event.target.closest('input,textarea,select,[contenteditable="true"],.ask-chat,.iq-options,[role="listbox"]'))return;
+      if(blocked()||event.touches.length!==1||window.scrollY>1||event.target.closest('input,textarea,select,[contenteditable="true"],.iq-options,[role="listbox"]'))return;
       const finger=event.touches[0];start={x:finger.clientX,y:finger.clientY,id:finger.identifier,page:state.page,media:state.media,generation:state.generation};
       // Only top-edge gestures can trigger pull to refresh.
       main.addEventListener('touchmove',drag,{passive:false});
@@ -4931,26 +4968,8 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   }
   function iqPager(q,pages){
     if(pages<2)return null;
-    const page=q.page;
-    const nav=el('nav',{class:'iq-pager','aria-label':'Results pages'});
-    const add=(caption,n,disabled=false)=>nav.append(iqButton(caption,()=>iqPage(q,n),{
-      disabled,'aria-label':typeof caption==='number'?'Page '+n:caption.startsWith('‹')?'Previous page':'Next page',
-      'aria-current':n===page?'page':null,'data-motion-selection':'true','data-focus-key':'credits-page:'+caption
-    }));
-    const jump=()=>{
-      const input=el('input',{type:'number',min:1,max:pages,value:page,'aria-label':'Page number',inputmode:'numeric',required:true});
-      openQuickModal('Jump to page',el('form',{class:'iq-jump',onsubmit:e=>{
-        e.preventDefault();const n=Number(input.value);if(!Number.isInteger(n)||n<1||n>pages)return;
-        modalScroll=null;closeModal();if(iqActive(q))void iqPage(q,n);
-      }},input,' of '+pages,el('button',{type:'submit',class:'primary'},'Go')));
-      input.focus();input.select();
-    };
-    const start=Math.min(Math.max(1,page-1),Math.max(1,pages-2));
-    add('‹ Prev',page-1,page===1);
-    for(let n=start;n<=Math.min(start+2,pages);n++)add(n,n);
-    if(pages>3)nav.append(iqButton('…',jump,{'aria-label':'Jump to page',title:'Jump to page'}));
-    add('Next ›',page+1,page===pages);
-    return nav;
+    return resultPages({id:'credits',label:'Results pages',page:q.page,total:pages,
+      next:q.page<pages,go:n=>{if(iqActive(q))return iqPage(q,n)}});
   }
   function iqOptions(q){
     const genre=genres.filter(g=>g[q.media==='movie'?1:2]).map(g=>[g[0],g[0]]);
@@ -5136,9 +5155,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     if(q.mode)return q.mode;
     return matchMedia('(max-width: 700px)').matches||isLean()?'list':viewMode('search');
   }
-  function iqHeader(q){
-    const info=q.info||q.entity,prev=iqTrail.at(-1);
-    const label=prev?.detail?'Back to title':prev?.profile?'Back to profile':prev?.page==='library'?'Archive':prev?.page==='profile'?'Persona':state.search.iq?'Search results':'Inquire';
+  function creditViews(q){
     const views=viewControl('search');
     views.setAttribute('aria-label','Credits view mode');
     for(const btn of views.children){
@@ -5148,7 +5165,12 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       btn.setAttribute('aria-pressed',String(iqMode(q)===mode));
       btn.addEventListener('click',()=>{q.mode=mode;renderSearchResults();});
     }
-    const top=el('div',{class:'iq-top'},iqButton('‹ '+label,iqBack,{class:'primary'}),views);
+    return views;
+  }
+  function iqHeader(q){
+    const info=q.info||q.entity,prev=iqTrail.at(-1);
+    const label=prev?.detail?'Back to title':prev?.profile?'Back to profile':prev?.page==='library'?'Archive':prev?.page==='profile'?'Persona':state.search.iq?'Search results':'Inquire';
+    const top=el('div',{class:'iq-top'},iqButton('‹ '+label,iqBack,{class:'primary'}));
     const jobs={Editing:'Editor',Sound:'Sound',Casting:'Casting',Makeup:'Makeup',Costume:'Costume',Design:'Production design',Effects:'Visual effects',Acting:'Actor',Directing:'Director',Writing:'Writer',Producing:'Producer',Cinematography:'Cinematographer',Music:'Composer'};
     const credits=stringList([info.known_for_department,...q.roles]).map(r=>jobs[r]).filter(Boolean).slice(0,3);
     const subtitle=iqIsPerson(q)?credits.join(' · ')||str(info.known_for_department)||'Person':iqIsCollection(q)?'Film collection':stringList(['Studio',countryName(str(info.origin_country))]).join(' · ');
@@ -5225,7 +5247,10 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const progress=scope.length?iqButton(watched+' of '+scope.length+' watched · '+Math.round(100*watched/scope.length)+'%',()=>iqApply(q,{...q.f,status:q.f.status==='unseen'?'':'unseen'}),{'aria-pressed':String(q.f.status==='unseen'),'data-focus-key':'credit-progress',title:'Toggle unwatched titles'}):null;
     const pageText=pages>1?' · Page '+q.page+' of '+pages:'';
     const caption=q.entities?'match'+(count===1?'':'es'):(q.media==='movie'?'movie':'TV show')+(count===1?'':'s');
-    nodes.push(el('div',{class:'iq-summary'},el('span',{},count+' '+caption+pageText),progress,iqButton(tycheIcon('refresh'),iqRefresh,{'aria-label':'Refresh results'})));
+    if(progress)nodes.push(el('div',{class:'iq-progress'},progress));
+    const views=q.entities?null:q.entity?creditViews(q):viewControl('search');
+    nodes.push(resultTools(views,el('span',{},count+' '+caption+pageText),
+      refreshResults('results',()=>void perform(iqRefresh)),'iq-summary'));
     if(!visible.length){
       const reset=q.entities||!q.entity&&!Object.keys(q.groups).length?null:iqButton('Reset filters',()=>{
         if(!q.entity){q.searchGenres=[];state.genres.clear();state.searchDecade='all';renderSearchFilters();}
