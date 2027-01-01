@@ -320,7 +320,12 @@ html body :is(input[type=search],input[type=email],input[type=text],input[type=p
   font:inherit;min-width:0;max-width:100%;font-size:max(.91rem,16px);padding:.6em .18em;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;color:var(--text)
 }
 select option{background:var(--surface);color:var(--text)}
-html body input[type=search]:focus{border-color:var(--ty-ink)!important}
+/* Search has an accent underline, including when iOS matches :focus-visible
+   on touch. Inquire and Archive draw that line on the whole search row. */
+html body input[type=search]:focus{border-color:var(--ty-ink)!important;outline:none!important}
+@media(forced-colors:active){
+  html body input[type=search]:focus-visible{outline:2px dotted Highlight!important}
+}
 html body :is(.panel,.settings-group,.metric,.rank-row,.empty,.profile-card,.community-grid article){background:none!important;box-shadow:none!important;border:0!important;border-radius:0!important;padding-inline:0}
 html body .community-grid article,.settings-group+.settings-group,.metric,.rank-row+.rank-row{border-top:1px solid var(--ty-rule)!important}
 .community-grid{gap:clamp(16px,3vw,32px)}
@@ -601,8 +606,6 @@ html body #search-form .search-field{display:flex!important;width:100%!important
 html body #search-form .search-field:focus-within{border-bottom-color:var(--ty-ink)!important}
 html body #search-form .search-field>span{font:1.4rem system-ui;color:var(--ty-ink);flex:0 0 auto}
 html body #search-form #query{flex:1 1 0!important;min-width:0!important;max-width:none!important;width:100%!important;padding:8px 0!important;border:0!important;font-size:max(16px,1rem)!important}
-html body #search-form #query:focus{border:0!important;outline:0!important}
-html body #search-form #query:focus-visible{outline:2px solid var(--ty-ink)!important;outline-offset:1px}
 html body #search-form button{flex:0 0 auto!important;margin:0!important;padding-inline:10px!important}
 /* The JS arranges rows with counts differing by at most one; fixed equal cells and centered rows retain symmetry. */
 html body #search-filters .genre-grid.ty-balanced-genres{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:center!important;gap:0!important;width:100%!important;min-width:0!important;max-width:100%!important}

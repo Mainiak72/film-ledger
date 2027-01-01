@@ -309,11 +309,22 @@
             select,'ho-choice ho-'+id,attrs);
         }),selected?mk('Hide title',()=>{choose({title:''});closeModal();}):null));
     }
+    function showcaseDetails(id){
+      const award=report.byId[id];
+      if(!level(id)||award?.private)return;
+      // Sibyl and Imperator normally link into the Arcana checklist. Keep
+      // those paths and earned secrets' full details inside Honores.
+      if(award?.category!=='Arcana'&&award?.category!=='Rarities'&&+id!==33)return details(id);
+      showModal(name(id),el('div',{class:'ho-dialog'},
+        el('div',{class:'ho-focus'},medal(id)),
+        singleMedal(id)?null:heading(tierNames[level(id)]),
+        small('Yours to discover.')));
+    }
     function showcase(){
       const list=book().featured.filter(level).slice(0,slots());
       if(isLean()||!list.length)return null;
       return el('section',{class:'ho-show'},el('div',{class:'ho-show-head'},heading('Medal showcase'),mk('Edit',()=>editor())),
-        row(list.map(id=>mk(medal(id),()=>details(id),'ho-badge',{'aria-label':name(id)+(singleMedal(id)?'':' · '+tierNames[level(id)])}))));
+        row(list.map(id=>mk(medal(id),()=>showcaseDetails(id),'ho-badge',{'aria-label':name(id)+(singleMedal(id)?'':' · '+tierNames[level(id)])}))));
     }
     function profile(){
       evaluate();

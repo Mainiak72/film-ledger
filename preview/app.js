@@ -150,6 +150,7 @@
   // Important account notices are independent of short-lived action toasts.
   let accountNoticeInline=null;
   function dismissAccountNotice(){
+    delete $('account-notice').dataset.syncError;
     $('account-notice').hidden=true;$('account-notice-message').textContent='';
     if(accountNoticeInline){
       accountNoticeInline.replaceChildren();accountNoticeInline.classList.remove('basher-auth-status-sticky');
@@ -157,6 +158,7 @@
     }
   }
   function showAccountNotice(message,inlineStatus=null){
+    delete $('account-notice').dataset.syncError;
     if(accountNoticeInline&&accountNoticeInline!==inlineStatus){
       accountNoticeInline.replaceChildren();accountNoticeInline.classList.remove('basher-auth-status-sticky');
     }
@@ -416,6 +418,39 @@
       honores:FilmHonores.merge(base.honores,local.honores,remote.honores)});
   }
   const syncRevision=value=>Number.isSafeInteger(value)&&value>0&&value<Number.MAX_SAFE_INTEGER?value:null;
+  // Earlier signups can lack the initial legacy JSON. A failed request and
+  // an absent record produce the same adapter error. Verify absence separately.
+  async function loadAccountLibrary(id){
+    const generation=state.generation;
+    try{return await cloud.loadLibrary(id);}
+    catch(error){
+      const current=()=>state.generation===generation&&state.account?.id===id&&state.cloudVersion===null;
+      if(!current()||!navigator.onLine||![
+        'Could not read your original saved library. No cloud data was changed.',
+        'The saved library could not be decoded. No cloud data was changed.',
+        'The original library snapshot was not found. No cloud data was changed.'
+      ].includes(error?.message))throw error;
+      const token=await accountToken(id), key=encodeURIComponent(id);
+      const rows=await authCall('/rest/v1/profiles?select=id,library&id=eq.'+key,'GET',undefined,token);
+      if(!current()||!Array.isArray(rows)||rows.length>1)throw error;
+      if(rows.length){
+        const entry=rows[0];
+        if(entry?.id!==id||!Object.hasOwn(entry,'library'))throw error;
+        const raw=entry.library;
+        if(raw!==null&&!(typeof raw==='string'&&['','null'].includes(raw.trim()))){
+          // A transient failure cleared. Only the original converter may
+          // interpret nonempty legacy data, including folders and rankings.
+          return cloud.loadLibrary(id);
+        }
+      }
+      const older=await authCall('/rest/v1/movies?select=id&user_id=eq.'+key+'&limit=1','GET',undefined,token);
+      if(!current()||!Array.isArray(older)||older.length)throw error;
+      const verified=await cloud.verifiedUser();
+      if(!current()||verified?.id!==id)throw error;
+      return {...emptySnapshot(),cloudRevision:null};
+    }
+  }
+  const blankInitialLibrary=(loaded,remote)=>loaded.cloudRevision===null&&!remote.items.length&&!remote.folders.length;
   function readSyncSnapshot(loaded) {
     if(!isObject(loaded)||loaded.version!==2||!Array.isArray(loaded.items)||!Array.isArray(loaded.folders)||!isObject(loaded.ranks)||
       !(loaded.cloudRevision===null||syncRevision(loaded.cloudRevision)!==null)) {
@@ -428,6 +463,10 @@
     }
     if(state.cloudVersion!==null&&(loaded.cloudRevision===null||loaded.cloudRevision<state.cloudVersion)){
       throw new Error('The secure cloud library is missing or older than your local copy. Saving has stopped.');
+    }
+    if(blankInitialLibrary(loaded,remote)&&(state.base.items.length||state.base.folders.length||
+      (!state.dirty&&(state.data.items.length||state.data.folders.length)))){
+      throw new Error('The original library is missing. Your saved copy has been kept on this device.');
     }
     return remote;
   }
@@ -446,12 +485,12 @@
       let remote,merged,cloudRevision,saved=false;
       // Optimistic concurrency: re-read and reconcile distinct changes on a collision.
       for(let attempt=0;attempt<3;attempt++) {
-        const loaded=await cloud.loadLibrary(accountId);
+        const loaded=await loadAccountLibrary(accountId);
         if(generation!==state.generation)return;
         remote=readSyncSnapshot(loaded);
         cloudRevision=loaded.cloudRevision;
         merged=wasDirty?reconcile(base,local,remote):remote;
-        const shouldWrite=cloudRevision===null?allowInitialize:wasDirty;
+        const shouldWrite=cloudRevision===null?allowInitialize||blankInitialLibrary(loaded,remote):wasDirty;
         if(!shouldWrite)break;
         try {
           if(generation!==state.generation)return;
@@ -475,6 +514,7 @@
       state.cloudVersion=cloudRevision;
       state.dirty=changed||(!saved&&wasDirty);
       state.cloudStatus=cloudRevision===null?'ready':state.dirty?'pending':'synced';
+      if(cloudRevision!==null&&$('account-notice').dataset.syncError==='true')dismissAccountNotice();
       rememberAccount();
       if(!acknowledged){honorUI.schedule();if(!state.detail&&state.page!=='search')renderPage();}
     } catch(error) {
@@ -555,32 +595,43 @@
     dismissAccountNotice();resetAvatar();
     dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
     transition=true;clearTimeout(syncTimer);stopReleaseJob();state.ratingFilter='all';state.generation++;iqReset();state.syncing=false;state.revision=0;
+    const generation=state.generation;
+    const current=()=>state.generation===generation&&state.account?.id===user.id;
     resetOwner();state.account=cloud.entitlements.fromUser(user,verified);
     const cache=cachedAccount(user.id);
     state.data=cache?.data||emptySnapshot();state.base=cache?.base||emptySnapshot();state.dirty=cache?.dirty||false;state.cloudVersion=cache?.cloudVersion??null;
     state.cloudStatus='syncing';state.cloudError='';state.chat=[];state.askError='';state.askBusy=false;state.discoveryStarted=false;
     rememberAccount();closeModal();renderShell();void checkOwner();
+    let initialize=false;
     try {
       if(!navigator.onLine)throw new Error('No network connection.');
-      const loaded=await cloud.loadLibrary(user.id);
+      const loaded=await loadAccountLibrary(user.id);
+      if(!current())return;
       const remote=readSyncSnapshot(loaded);
       state.data=state.dirty?reconcile(state.base,state.data,remote):remote;
       state.base=clone(remote);state.cloudVersion=loaded.cloudRevision;
       state.cloudStatus=state.cloudVersion===null?'ready':state.dirty?'pending':'synced';
       rememberAccount();
-      if(state.cloudVersion===null)showAccountNotice(remote.items.length||remote.folders.length?'Recovered '+remote.items.length+' titles and '+remote.folders.length+' folders. Open Modus and press Sync now to initialize cloud storage.':'Your account library is ready. Open Modus and press Sync now to start cloud synchronization.');
+      initialize=blankInitialLibrary(loaded,remote);
+      if(state.cloudVersion===null&&!initialize)showAccountNotice('Recovered '+remote.items.length+' titles and '+remote.folders.length+' folders. Open Modus and press Sync now to initialize cloud storage.');
     } catch(error) {
+      if(!current())return;
       state.cloudStatus=navigator.onLine?'error':'offline';state.cloudError=safeError(error);rememberAccount();
       showAccountNotice(cache?'Using the cached account library. Sync now in Modus to retry.':'Could not load cloud library. Retry Sync now in Modus before editing.');
+      $('account-notice').dataset.syncError='true';
     } finally {
-      transition=false;renderShell();honorUI.schedule();if(state.dirty)queueSync();
+      if(!current())return;
+      transition=false;
+      if(initialize)await sync({force:true});
+      if(!current())return;
+      renderShell();honorUI.schedule();if(state.dirty)queueSync();
       if(state.cloudStatus!=='error'){void tvCheckReleases();void checkFollowing();}
       if(state.page==='search')void loadDiscovery();
       // Explore remains separate until the user explicitly chooses to merge it from Modus.
     }
   }
   function exitAccount() {
-    dismissAccountNotice();resetAvatar();
+    transition=false;dismissAccountNotice();resetAvatar();
     dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
     clearTimeout(syncTimer);stopReleaseJob();state.generation++;iqReset();resetOwner();state.account=null;state.base=emptySnapshot();state.cloudVersion=null;state.dirty=false;state.syncing=false;state.cloudStatus='local';state.cloudError='';
     state.data=state.explore;state.chat=[];state.askBusy=false;state.askError='';state.discoveryStarted=false;removeKey(KEYS.active);
