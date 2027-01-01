@@ -63,28 +63,29 @@
   }));
 
   // The ledger stores medal IDs, not presentation order. Genre IDs are TMDB's.
-  const genreTargets=[2,5,15];
+  const genreTargets=[2,5,15,25,50];
+  const genreGoldTier=3;
   const genera=[
-    [41,28,'Action','Bellator','The Warrior','Carmine','#F46B78'],
-    [42,12,'Adventure','Viator','The Voyager','Aegean blue','#81C5D3'],
-    [43,16,'Animation','Somnium','The Dreamer','Wisteria','#CDA7F5'],
+    [41,28,'Action','Bellator','Warrior','Carmine','#F46B78'],
+    [42,12,'Adventure','Viator','Voyager','Aegean blue','#81C5D3'],
+    [43,16,'Animation','Somnium','Dreamer','Wisteria','#CDA7F5'],
     [44,35,'Comedy','Thalia','The Jester','Honey','#EFC669'],
-    [45,80,'Crime','Sicarius','The Underboss','Brushed steel','#B3C0D1'],
+    [45,80,'Crime','Sicarius','Underboss','Brushed steel','#B3C0D1'],
     [46,99,'Documentary','Veritas','Truth Seeker','Verdigris','#72CBB3'],
-    [47,18,'Drama','Tragoedia','The Dramatist','Dusty mauve','#D99DB3'],
-    [48,10751,'Family','Familia','The Guardian','Olive leaf','#B3CA8E'],
-    [49,14,'Fantasy','Arcanum','The Enchanter','Amethyst','#B38DFA'],
-    [50,36,'History','Antiquitas','The Antiquarian','Parchment','#E5CFA2'],
+    [47,18,'Drama','Tragoedia','Dramatist','Dusty mauve','#D99DB3'],
+    [48,10751,'Family','Familia','Guardian','Olive leaf','#B3CA8E'],
+    [49,14,'Fantasy','Arcanum','Enchanter','Amethyst','#B38DFA'],
+    [50,36,'History','Antiquitas','Antiquarian','Parchment','#E5CFA2'],
     [51,27,'Horror','Mortis','The Undying','Ghost green','#B4DFC4'],
-    [52,10402,'Music','Apollo','The Maestro','Champagne','#F3DE97'],
-    [53,9648,'Mystery','Aenigma','The Inquisitor','Peacock blue','#6FB6DB'],
+    [52,10402,'Music','Apollo','Maestro','Champagne','#F3DE97'],
+    [53,9648,'Mystery','Aenigma','Inquisitor','Peacock blue','#6FB6DB'],
     [54,10749,'Romance','Venus','The Romantic','Rose','#F18CA2'],
-    [55,878,'Science fiction','Astra','The Stargazer','Periwinkle','#A7AEFF'],
+    [55,878,'Science fiction','Astra','Stargazer','Periwinkle','#A7AEFF'],
     [56,53,'Thriller','Suspicio','The Unseen','Smoke','#B6B3C5'],
-    [57,10752,'War','Mars','The Warlord','Red ochre','#D98060'],
+    [57,10752,'War','Mars','Warlord','Red ochre','#D98060'],
     [58,37,'Western','Occidens','Gunslinger','Iron','#ABB6C1']
   ].map(([id,genreId,genre,name,title,colorName,color])=>({
-    id,genreId,genre,name,title,colorName,color,category:'Genera',targets:genreTargets,
+    id,genreId,genre,name,title,colorName,color,category:'Genera',targets:genreTargets,goldTier:genreGoldTier,
     goals:counts(genreTargets,genreId===37?'Westerns':'films'),
     description:'Watch and rate different films in '+genre+'. Each film counts once toward every genre it belongs to.'
   }));
@@ -475,9 +476,16 @@
       if(id===33 && previous && !core.every(d=>d.id===33 ||
           savedTier(d)>=(d.category==='Arcana'?1:d.targets.length))) previous=0;
       if(id===caesar.id && !currentTier)previous=0;
-      const tier=Math.max(currentTier,previous), index=Math.min(tier,targets.length-1);
-      const at=scores[index];
-      byId[id]={...definition,...at,percent:tier===targets.length?100:at.percent,currentTier,tier};
+      const tier=Math.max(currentTier,previous);
+      // Only expose a hidden tier once earned. Progress, the picker and medal
+      // details all use the same visible goals, including on an offline reload.
+      const visible=definition.genreId?Math.max(definition.goldTier,tier):targets.length;
+      const at=scores[Math.min(tier,visible-1)];
+      byId[id]={...definition,...at,percent:tier===visible?100:at.percent,currentTier,tier};
+      if(visible<targets.length){
+        byId[id].targets=targets.slice(0,visible);
+        byId[id].goals=definition.goals.slice(0,visible);
+      }
     }
     for(const definition of core.slice(0,31)) award(definition);
     const goldCinema=gold(1,12),goldSeries=gold(13,24);
@@ -492,7 +500,7 @@
       values[definition.id]=f.genreFilms.get(definition.genreId)||0;
       award(definition);
     }
-    const goldGenres=genera.filter(d=>byId[d.id].tier===d.targets.length).length;
+    const goldGenres=genera.filter(d=>byId[d.id].tier>=d.goldTier).length;
     values[caesar.id]=goldGenres;
     award(caesar);
     return {awards:definitions.map(d=>byId[d.id]),byId,countries:Object.fromEntries(f.countries),films:f.count,total,goldCinema,goldSeries,arcana,goldGenres};

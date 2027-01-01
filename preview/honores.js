@@ -4,8 +4,8 @@
   const stamp=value=>typeof value==='string'&&/^\d{4}-\d\d-\d\dT/.test(value)&&Number.isFinite(Date.parse(value))?new Date(value).toISOString():'';
   const earlier=(a,b)=>!a?b:!b?a:a<b?a:b;
   const validKey=k=>/^(movie|tv):[1-9]\d{0,12}$/.test(k);
-  const awardKey=k=>/^(?:[1-9]|[1-5]\d|[A-Z]{2})$/.test(k);
-  const titleIds=['imperator','archive','exile','secrets','orbis',...Array.from({length:19},(_,i)=>'genera-'+(41+i))];
+  const awardKey=k=>/^(?:[1-9]|[1-5]\d|60|[A-Z]{2})$/.test(k);
+  const titleIds=['imperator','archive','exile','secrets','orbis','atlas',...Array.from({length:19},(_,i)=>'genera-'+(41+i))];
   function clean(raw){
     const b={events:[],picks:{},dates:{},featured:[],title:'',since:'',chosenAt:''};
     if(!raw||typeof raw!=='object')return b;
@@ -17,7 +17,8 @@
     for(const [id,row] of Object.entries(raw.dates||{})){
       if(!awardKey(id)||!Array.isArray(row))continue;
       const dates=[];
-      for(const v of row.slice(0,[33,59].includes(+id)?1:3)){
+      const limit=id==='60'?1:globalThis.LedgerAwards.definitions[Number(id)-1]?.targets.length??3;
+      for(const v of row.slice(0,limit)){
         const at=stamp(v);if(!at)break;dates.push(at);
       }
       if(dates.length)b.dates[id]=dates;
@@ -166,6 +167,8 @@
       const earned=Object.fromEntries(Object.entries(b.dates).map(([id,row])=>[id,row.length]));
       const meta=Object.fromEntries(state.data.items.map(t=>[t.key,getMeta(t)]));
       report=awards.evaluate(state.data,{meta,earned,events:b.events,joinedAt:b.since||date,now:new Date()});
+      // Keep Orbis and Genera out of the core achievement total.
+      report.byId[60]=orbis.atlasProgress(report.countries,earned);
       if(!transition()){
         const log=(id,n)=>{
           if(!n)return;
@@ -174,6 +177,7 @@
         };
         for(const a of report.awards)log(a.id,a.tier);
         for(const [code,n] of Object.entries(report.countries))if(orbis.codes.includes(code))log(code,orbis.level(code,n));
+        log(60,report.byId[60].tier);
         if(dirty)persist();
         evaluated={data:state.data,day,facts:factsRevision,dates:b.dates,since:b.since};
       }
@@ -198,12 +202,17 @@
     const heading=text=>el('h3',{class:'ho-heading'},text);
     const row=(...parts)=>el('div',{class:'ho-row'},parts);
     const note=(...parts)=>el('div',{class:'ho-note'},parts);
-    const tierNames=['Locked','Bronze','Silver','Gold'];
+    const tierNames=['Locked','Bronze','Silver','Gold','Crimson','Tyrian'];
+    const finish=n=>n>3?' ho-glimmer-'+n:'';
     const name=id=>report.byId[id]?.name||orbis.title(id);
     const level=id=>book().dates[id]?.length||0;
     const medal=(id,n=level(id),locked=false)=>{
-      const shape=el('span',{class:'ho-art'+(locked?' ho-locked':''),'aria-hidden':'true'});
+      const shape=el('span',{class:'ho-art'+finish(n)+(locked?' ho-locked':'')+(isLean()?' ho-still':''),'aria-hidden':'true'});
       if(orbis.codes.includes(String(id)))shape.append(orbis.icon(id,n||1));
+      else if(+id===60){
+        shape.classList.add('ho-atlas-art');
+        shape.append(el('img',{src:'honors/atlas.webp',alt:''}));
+      }
       else if(+id===33)shape.append(el('img',{src:'honors/imperator.webp',alt:''}));
       else if(+id>=34&&+id<=40){
         const idx=locked?7:+id-34;
@@ -213,14 +222,15 @@
       return shape;
     };
     function titleInfo(){
-      const gold=a=>a.tier===a.targets.length;
+      const gold=a=>a.tier>=(a.goldTier??a.targets.length);
       const arcana=report.awards.filter(a=>a.category==='Arcana');
-      const goldCountries=orbis.codes.filter(code=>level(code)===orbis.thresholds(code).length).length;
+      const {goldCountries,tier:atlasTier,target}=report.byId[60];
       return [
         ['imperator','Imperator',report.total===report.byId[33].target,'Earn all '+report.byId[33].target+' required achievements.'],
         ['archive','The Living Archive',gold(report.byId[4])&&report.films>=5000,'Reach Consul Gold and rate 5,000 different films.'],
         ['exile','The Exiled',gold(report.byId[37]),'Reach Gold on The Exile in Arcana.'],
         ['secrets','Keeper of Secrets',arcana.every(gold),'Reach Gold on all seven Arcana medals.'],
+        ['atlas','Atlas',!!atlasTier,'Earn country medals in '+target+' countries, including a Gold in each of the six continents.'],
         ['orbis','Orbis Dominus',goldCountries>=100,'Earn 100 Gold country medals in Orbis.'],
         ...report.awards.filter(a=>a.category==='Genera').map(a=>[
           'genera-'+a.id,a.title,gold(a),a.genre?'Reach Gold in '+a.genre+'.':a.description,a
@@ -230,7 +240,7 @@
     const alphabetical=(a,b)=>a.localeCompare(b,'en',{sensitivity:'base'});
     const sortTitle=label=>label.replace(/^(?:The|An|A) /i,'');
     function glint([id,label,,,a],still=false){
-      return el('span',{class:'ho-title ho-'+id+(isLean()||still?' ho-still':''),
+      return el('span',{class:'ho-title ho-'+id+finish(a?.tier)+(isLean()||still?' ho-still':''),
         style:a?{'--ho-tone':a.color}:undefined},el('span',{},label));
     }
     function tabs(labels,active,change,description,cls){
@@ -241,7 +251,7 @@
       if(typeof scope!=='string')scope='All';
       const options=titleInfo().sort((a,b)=>alphabetical(sortTitle(a[1]),sortTitle(b[1])));
       const selected=options.some(([id,,open])=>open&&book().title===id);
-      const category=([id,,,,a])=>a?'Genera':id==='orbis'?'Orbis':'Imperial';
+      const category=([id,,,,a])=>a?'Genera':(id==='orbis'||id==='atlas')?'Orbis':'Imperial';
       const choices=options.filter(info=>scope==='All'||scope===category(info));
       showModal('Distinguished titles',el('div',{class:'ho-dialog ho-titles'},
         tabs(['All','Genera','Imperial','Orbis'],scope,titles,'Title categories','ho-scopes'),
@@ -252,8 +262,9 @@
           const attrs={'aria-pressed':String(active),disabled:!open};
           if(!a)return mk([glint(info,!active),small(open?active?'Selected':'Select title':goal)],
             select,'ho-choice ho-classic',attrs);
-          return mk([medal(a.id,3,!open),el('span',{},glint(info,!active),
-            small((a.genre||'Genera')+' · '+a.colorName),!open?small(goal):null),
+          const caption=(a.genre||'Genera')+' · '+a.colorName+(a.tier>3?' · '+tierNames[a.tier]+' glimmer':'');
+          return mk([medal(a.id,open?a.tier:3,!open),el('span',{},glint(info,!active),
+            small(caption),!open?small(goal):null),
             el('span',{class:'ho-indicator','aria-hidden':'true'},active?'✓':open?'›':'')],
             select,'ho-choice ho-'+id,attrs);
         }),selected?mk('Hide title',()=>{choose({title:''});closeModal();}):null));
@@ -262,12 +273,15 @@
       const list=book().featured.filter(level).slice(0,slots());
       if(isLean()||!list.length)return null;
       return el('section',{class:'ho-show'},el('div',{class:'ho-show-head'},heading('Medal showcase'),mk('Edit',()=>editor())),
-        row(list.map(id=>mk(medal(id),()=>details(id),'ho-badge',{'aria-label':name(id)+([33,59].includes(+id)?'':' · '+tierNames[level(id)])}))));
+        row(list.map(id=>mk(medal(id),()=>details(id),'ho-badge',{'aria-label':name(id)+([33,59,60].includes(+id)?'':' · '+tierNames[level(id)])}))));
     }
     function profile(){
       evaluate();
-      const info=titleInfo().find(([id,,open])=>open&&book().title===id);
-      return {title:info?mk(glint(info),titles,'ho-title-button',{'aria-label':'Distinguished titles · '+info[1]}):null,case:showcase()};
+      const options=titleInfo();
+      const triple=['imperator','genera-59','atlas'].every(key=>options.some(([id,,open])=>id===key&&open));
+      const info=options.find(([id,,open])=>open&&book().title===id);
+      const n=info?.[4]?.tier;
+      return {triple,title:info?mk(glint(info),titles,'ho-title-button',{'aria-label':'Distinguished titles · '+info[1]+(n>3?' · '+tierNames[n]+' glimmer':'')}):null,case:showcase()};
     }
     function editor(){
       let selected=book().featured.filter(level).slice(0,slots());
@@ -303,7 +317,7 @@
       const rows=Object.entries(book().dates).flatMap(([id,dates])=>dates.map((date,i)=>({id,date,n:i+1}))).filter(r=>report.byId[r.id]||orbis.codes.includes(r.id));
       rows.sort((a,b)=>b.date.localeCompare(a.date)||(+b.id===33)-(+a.id===33)||b.n-a.n);
       showModal('Achievement history',el('div',{class:'ho-dialog'},rows.length?rows.map(({id,date,n})=>
-        mk([medal(id,n),el('span',{},name(id),small([33,59].includes(+id)?'Unlocked':tierNames[n])),el('time',{},pretty(date))],()=>details(id),'ho-history')):small('Your medal unlocks and dates will appear here.')));
+        mk([medal(id,n),el('span',{},name(id),small([33,59,60].includes(+id)?'Unlocked':tierNames[n])),el('time',{},pretty(date))],()=>details(id),'ho-history')):small('Your medal unlocks and dates will appear here.')));
     }
 
     function renderGenera(root){
@@ -313,17 +327,17 @@
         small(apex.tier?'Gold in all '+apex.target+' genres':report.goldGenres+' of '+apex.target+' genres at Gold'),
         !apex.tier?bar(apex):null)],()=>details(apex.id),'ho-apex'+(apex.tier?'':' ho-compact')),
         tabs(['All','Earned','In progress'],genreScope,k=>{genreScope=k;renderProfile();},'Filter genres','ho-scopes'));
-      const visible=members.filter(a=>genreScope==='All'||(genreScope==='Earned'?a.tier>0:a.value>0&&a.tier<a.targets.length));
+      const visible=members.filter(a=>genreScope==='All'||(genreScope==='Earned'?a.tier>0:a.value>0&&a.tier<a.goldTier));
       if(!visible.length){
         root.append(small(genreScope==='Earned'?'Watch and rate two films in a genre to earn Bronze.':
           apex.tier?'You’ve earned Gold in every genre.':'Genres you’ve started will appear here.'));
         return;
       }
       root.append(el('div',{class:'ho-grid ho-genre-grid'},visible.map(a=>{
-        const max=a.tier===a.targets.length;
+        const max=a.tier>=a.goldTier;
         return mk([medal(a.id,a.tier||1,!a.tier),el('span',{},a.genre),small(a.name),
-          small(max?'Gold':a.progress),!max?bar(a):null],()=>details(a.id),
-          'ho-tile ho-genre'+(a.tier?' ho-earned':''),{'data-genre-id':a.genreId,'data-award-id':a.id,
+          small(max?tierNames[a.tier]:a.progress),!max?bar(a):null],()=>details(a.id),
+          'ho-tile ho-genre'+finish(a.tier)+(a.tier?' ho-earned':''),{'data-genre-id':a.genreId,'data-award-id':a.id,
           'aria-label':a.genre+' · '+a.name+' · '+tierNames[a.tier]+(max?'':' · '+a.progress)});
       })));
     }
@@ -332,10 +346,10 @@
       const [id,,open]=info,capstone=!a.genreId;
       const films=capstone?[]:state.data.items.filter(t=>t.type==='movie'&&t.status==='watched'&&
         t.rating!=null&&awards.genreIds(t,getMeta(t)).includes(a.genreId));
-      const gold=a.targets[a.targets.length-1],left=gold-a.value;
+      const gold=a.targets[(a.goldTier??1)-1],left=gold-a.value;
       const western=a.genreId===37;
       const next=western?(left===1?'Western':'Westerns'):(left===1?'film':'films')+' in '+a.genre;
-      const message=open?el('div',{},small('Title unlocked'),glint(info)):
+      const message=open?el('div',{},small(a.tier>3?tierNames[a.tier]+' glimmer unlocked':'Title unlocked'),glint(info)):
         el('p',{},capstone?'Earn Gold in all '+gold+' genres':'Watch and rate '+left+' more '+next,
           ' to unlock ',glint(info),'.');
       showModal(a.name,el('div',{class:'ho-dialog ho-genre-detail'},graphic,change,message,
@@ -348,10 +362,52 @@
           mk(western?'Find Westerns':'Find films',()=>suggest(a.id),'ho-accent')):
           mk('View all medals',()=>{genreScope='All';group='Genera';state.profileTab='honores';closeModal();renderProfile();})));
     }
-    function details(id,reveal=false){
+    function viewMap(){
+      group='Orbis';
+      state.profileTab='honores';
+      closeModal();
+      renderProfile();
+      requestAnimationFrame(()=>document.querySelector('.ho-root .orbis-summary')?.scrollIntoView({block:'start'}));
+    }
+    const countryProgress=(n,target)=>n>target?n+' countries':n+' of '+target+' countries';
+    function renderAtlas(root){
+      const {tier,gold,countries,target,regions}=report.byId[60];
+      root.append(mk([medal(60,1,!tier),el('div',{},heading('Atlas'),
+        small(gold+' of '+regions.length+' continents at Gold · '+countryProgress(countries,target)))],
+        ()=>details(60),'ho-apex'+(tier&&!isLean()?'':' ho-compact'),{'data-award-id':'60'}),
+        mk('View world map ↗',viewMap,'ho-accent ho-map-link'));
+    }
+    function atlasDetails(){
+      const {tier,gold,countries,target,regions}=report.byId[60];
+      const info=titleInfo().find(([id])=>id==='atlas');
+      const wear=book().title==='atlas';
+      showModal('Atlas',el('div',{class:'ho-dialog'},
+        el('div',{class:'ho-focus'},medal(60,1,!tier)),
+        tier?[glint(info),small('Unlocked '+pretty(book().dates[60][0]))]:null,
+        el('p',{},'Earn a medal in '+target+' countries and at least one Gold country medal on each inhabited continent.'),
+        small(countryProgress(countries,target)+' · '+gold+' of '+regions.length+' continents at Gold'),
+        el('div',{class:'ho-steps'},regions.map(r=>
+          mk([el('span',{},r.name),el('span',{class:'orbis-t'+r.rank},tierNames[r.rank]+' ›')],
+            ()=>regionMedals(r),'ho-pair'))),
+        row(feature(60,tier),tier?wear?mk('Distinguished titles',()=>titles('Orbis')):
+          mk('Wear title',()=>{choose({title:'atlas'});closeModal();},'ho-accent'):null),
+        mk('View world map ↗',viewMap,'ho-accent')));
+    }
+    function regionMedals(region){
+      const codes=region.codes.slice().sort((a,b)=>level(b)-level(a)||alphabetical(orbis.name(a),orbis.name(b)));
+      showModal(region.name,el('div',{class:'ho-dialog'},
+        mk('‹ Atlas',atlasDetails,'ho-accent'),small('Earn Gold in any one of these countries.'),
+        el('div',{class:'ho-steps'},codes.map(code=>{
+          const rank=level(code),count=report.countries[code]||0;
+          return mk([el('span',{},orbis.name(code)),el('span',{class:'orbis-t'+rank},
+            rank===3?'Gold ›':count+' / '+orbis.thresholds(code)[2]+' ›')],()=>details(code,false,region),'ho-pair');
+        }))));
+    }
+    function details(id,reveal=false,region=null){
+      if(+id===60)return atlasDetails();
       if(orbis.codes.includes(String(id))){
         const n=level(id),count=report.countries[id]||0;
-        showModal(name(id),el('div',{class:'ho-dialog'},medal(id,n,!n),
+        showModal(name(id),el('div',{class:'ho-dialog'},region?mk('‹ '+region.name,()=>regionMedals(region),'ho-accent'):null,medal(id,n,!n),
           small(n?tierNames[n]+' · '+pretty(book().dates[id][n-1]):'Orbis'),
           el('p',{},count+' rated '+(count===1?'film':'films')+' from '+orbis.name(id)),
           tierRows(id,orbis.thresholds(id).map(c=>c+(c===1?' film':' films'))),
@@ -372,8 +428,8 @@
         const label=+id===27?'Surprise me':(+id===11||+id===12)?'Choose a film':(+id>=13&&+id<=24||+id===38||+id===39)?'Explore series':'Find films';
         next=mk(label,()=>suggest(+id),'ho-accent');
       }
-      const change=tiered?el('div',{class:'ho-tiers','aria-label':'Preview a medal tier'},
-        tierNames.slice(1).map((text,i)=>mk(text,e=>{
+      const change=tiered?el('div',{class:'ho-tiers'+(a.goals.length>3?' ho-extra-tiers':''),'aria-label':'Preview a medal tier'},
+        tierNames.slice(1,1+a.goals.length).map((text,i)=>mk(text,e=>{
           graphic.replaceChildren(medal(id,i+1));
           for(const b of e.currentTarget.parentNode.children)b.setAttribute('aria-pressed',String(b===e.currentTarget));
         },'ho-tab',{'aria-pressed':String(i+1===(a.tier||1))}))):null;
@@ -665,6 +721,7 @@
       const pending=creditInfo();
       if(group==='Genera')renderGenera(root);
       else if(group==='Orbis'){
+        renderAtlas(root);
         const world=orbis.render({counts:report.countries,find:code=>suggest(6,code),view:viewCountry,lean:isLean(),featureButton:feature,dates:book().dates});
         if(pending)root.append(pending);
         root.append(world);
@@ -693,6 +750,8 @@
         heading('An encore'),small('Log a rewatch after you finish. Each film or episode can earn one rewatch per day. Wait ten minutes between different rewatches.'),
         heading('Arcana'),small('Unlock each secret at Bronze, then keep going for Silver and Gold. Each tier has its own unlock date. You can showcase any earned tier. Distinguished titles require Gold.'),
         heading('Genera'),small('Each watched and rated film in your archive counts once for every genre it belongs to. Bronze takes 2 films, Silver takes 5 and Gold takes 15. Gold unlocks a title. Earn all 18 Gold medals for Caesar.'),
+        heading('Atlas'),small('Earn 30 country medals, with at least one Gold medal on each of the six inhabited continents.'),
+        heading('The Imperial Three'),small('Earn Imperator, Caesar and Atlas to add a glimmer to your profile name. Lean mode and reduced motion keep it still.'),
         heading('Imperator'),small('Reach Gold on all '+report.awards.filter(a=>a.category!=='Genera'&&a.id!==33).length+' core medals. Genera and Orbis are separate collections.'))),'ho-about'));
       return root;
     }

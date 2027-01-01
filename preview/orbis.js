@@ -290,6 +290,37 @@
     AQ:"A_hO"
   };
   const codes = Object.freeze(Object.keys(atlas).sort((a,b)=>name(a).localeCompare(name(b),'en')));
+  // One continent per origin. Central America and the Caribbean count with North
+  // America. Antarctic and subantarctic origins (AQ, BV, GS, HM, TF) are excluded here.
+  const continents = Object.freeze([
+    ['Africa', 'AO BF BI BJ BW CD CF CG CI CM CV DJ DZ EG EH ER ET GA GH GM GN GQ GW IO KE KM LR LS LY MA MG ML MR MU MW MZ NA NE NG RE RW SC SD SH SL SN SO SS ST SZ TD TG TN TZ UG YT ZA ZM ZW'],
+    ['Asia', 'AE AF AM AZ BD BH BN BT CN CY GE HK ID IL IN IQ IR JO JP KG KH KP KR KW KZ LA LB LK MM MN MO MV MY NP OM PH PK PS QA SA SG SY TH TJ TL TM TR TW UZ VN YE'],
+    ['Europe', 'AD AL AT AX BA BE BG BY CH CZ DE DK EE ES FI FO FR GB GG GI GR HR HU IE IM IS IT JE LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SJ SK SM UA VA XK'],
+    ['North America', 'AG AI AW BB BL BM BQ BS BZ CA CR CU CW DM DO GD GL GP GT HN HT JM KN KY LC MF MQ MS MX NI PA PM PR SV SX TC TT US VC VG VI'],
+    ['Oceania', 'AS AU CC CK CX FJ FM GU KI MH MP NC NF NR NU NZ PF PG PN PW SB TK TO TV UM VU WF WS'],
+    ['South America', 'AR BO BR CL CO EC FK GF GY PE PY SR UY VE']
+  ].map(([name,group]) => Object.freeze({name,codes:Object.freeze(group.split(' '))})));
+
+  // An origin keeps its highest earned rank, including when a device has not
+  // yet restored all the film metadata. Each country counts only once.
+  const atlasGoal = 30;
+  function atlasProgress(counts, earned) {
+    const ranks = new Map();
+    let countries = 0, goldCountries = 0;
+    for (const code of codes) {
+      const rank = Math.max(level(code,counts[code]||0), earned[code]||0);
+      ranks.set(code,rank);
+      if (rank>0) countries++;
+      if (rank===3) goldCountries++;
+    }
+    const regions = continents.map(({name,codes})=>({
+      name,codes,rank:Math.max(...codes.map(code=>ranks.get(code)))
+    }));
+    const gold = regions.filter(r=>r.rank===3).length;
+    const complete = gold===regions.length && countries>=atlasGoal;
+    return {id:60,name:'Atlas',category:'Orbis',regions,countries,goldCountries,gold,
+      target:atlasGoal,tier:complete?1:0};
+  }
   const shapes = new Map(), alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
   function rings(code) {
     if (!shapes.has(code)) {
@@ -650,5 +681,5 @@
     if (rows.byCode.has(selected)) details(selected);
     return root;
   }
-  globalThis.LedgerOrbis = Object.freeze({render,name,thresholds,icon,level,title,codes});
+  globalThis.LedgerOrbis = Object.freeze({render,name,thresholds,icon,level,title,codes,atlasProgress});
 })();

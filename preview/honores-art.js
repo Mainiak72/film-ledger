@@ -3,9 +3,12 @@
   'use strict';
   const hourglass = `<path d="M31 21H65M31 63H65M35 21C35 36 44 36 46 42C44 48 35 48 35 63M61 21C61 36 52 36 50 42C52 48 61 48 61 63"/>
       <path fill="currentColor" stroke="none" d="M41 29H55Q54 32 48 37Q42 32 41 29M40 58Q41 55 48 51Q55 55 56 58Z"/>`;
-  function medalFrame(level,glyph) {
-    const n = Math.min(3, Math.max(1, Math.trunc(level) || 1));
-    const numeral = Array.from({ length: n }, (_, i) => {
+  function medalFrame(level,glyph,isGenre) {
+    const n = Math.min(3,level);
+    const ink = isGenre ? ' class="ho-genre-glyph" stroke="currentColor"' : '';
+    const numeral = level===5?'M43 72l5 10 5-10M41.5 72h3M51.5 72h3':
+      level===4?'M41 72v10m-1.5 0h3m-3-10h3M45 72l4.8 10 4.8-10M43.5 72h3M53.1 72h3':
+      Array.from({ length: n }, (_, i) => {
       const x = 48 + (i - (n - 1) / 2) * 6;
       return 'M' + x + ' 72v10m-1.5 0h3m-3-10h3';
     }).join('');
@@ -17,8 +20,11 @@
         ${n === 3 ? 'M16 58Q22 54 21 48Q15 51 16 58M15 56Q15 50 9 46Q8 53 15 56M15 46Q21 43 22 36Q15 38 15 46M16 40Q18 35 14 29Q10 35 16 40' : 'M16 60Q17 54 12 49Q10 55 16 60'}"/>`;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
       <circle cx="48" cy="48" r="44.5" stroke-width="2"/>
-      ${glyph ? '<g>'+glyph+'</g>' : hourglass}
-      <path d="${numeral}" stroke-width="1.85"/>
+      ${level>3?'<circle class="ho-rim" cx="48" cy="48" r="44.5" stroke-width="1.85" stroke-dasharray="14 266" stroke-dashoffset="-190" opacity=".45" stroke="var(--ho-gleam, #fff)"/>':''}
+      <g${level>3?' color="#e0c181"':''}>
+        ${glyph ? '<g'+ink+'>'+glyph+'</g>' : hourglass}
+        <path d="${numeral}" stroke-width="1.85"/>
+      </g>
       ${sprig}${sprig ? '<g transform="translate(96 0) scale(-1 1)">' + sprig + '</g>' : ''}
     </svg>`;
   }
@@ -336,18 +342,28 @@
       <path d="M33 23L37 29M42.5 17L44 25M53.5 17L52 25M63 23L59 29M32.5 39.5Q40 38.5 48 43Q56 38.5 63.5 39.5M48 30V38" stroke="var(--bg)" stroke-width="2"/>`,
     Occidens: `
       <defs><linearGradient id="ho-iron" x1="0%" y1="10%" x2="100%" y2="50%"><stop stop-color="#83909b"/><stop offset=".23" stop-color="#cbd4dc"/><stop offset=".34" stop-color="#9ca9b8"/><stop offset=".59" stop-color="#828f9d"/><stop offset=".72" stop-color="#c7d2dd"/><stop offset="1" stop-color="#8b99a5"/></linearGradient></defs>
-      <g color="#acbac6">${sidearm}<g transform="translate(96 0) scale(-1 1)">${sidearm}</g></g>
+      <g>${sidearm}<g transform="translate(96 0) scale(-1 1)">${sidearm}</g></g>
       <path fill="currentColor" stroke="none" d="M48 14l1.91 4.95 5.3.24-4.16 3.32 1.4 5.12L48 24.75l-4.45 2.88 1.4-5.12-4.16-3.32 5.3-.24Z"/>`
   };
 
   const glyphs = {...cinemaGlyphs,...seriesGlyphs,...imperialGlyphs,...discoveryGlyphs,...genreGlyphs};
-  const colors = ['#cc946e','#bfc7ce','#d9b976'];
+  // Use the genre's title ink unless it would resemble a tier metal.
+  // These alternatives are confined to the emblem, at every rank.
+  const iconInks = {
+    Thalia: '#C2DC75',     // citron
+    Sicarius: '#819BCD',   // ink blue
+    Antiquitas: '#65B6AB', // patina
+    Apollo: '#DA90E6',     // orchid
+    Suspicio: '#958CCB',   // twilight
+    Mars: '#DA5650'        // lacquer red
+  };
+  const colors = ['#cc946e','#bfc7ce','#d9b976','#df506c','#c875c3'];
   const templates = new Map();
   let ironSerial = 0;
 
   globalThis.LedgerArt = (id,level=1) => {
     const medal = Number(id);
-    const rank = Math.min(3, Math.max(1, Math.trunc(level) || 1));
+    const rank = Math.min(medal>=41&&medal<=58?5:3, Math.max(1, Math.trunc(level) || 1));
     if (medal===59) {
       const image = document.createElement('img');
       image.alt = '';
@@ -357,13 +373,17 @@
     if (!Number.isInteger(medal) || medal<1 || (medal>32 && medal<41) || medal>58) throw new RangeError('Unknown tiered medal');
     const key = medal+':'+rank;
     if (!templates.has(key)) {
-      const {name} = globalThis.LedgerAwards.definitions[medal-1];
+      const {name,genreId,color} = globalThis.LedgerAwards.definitions[medal-1];
       const glyph = glyphs[name];
       if (!glyph && name!=='Historian') throw new Error('Missing medal artwork');
-      const parsed = new DOMParser().parseFromString(medalFrame(rank,glyph),'image/svg+xml');
+      const parsed = new DOMParser().parseFromString(medalFrame(rank,glyph,!!genreId),'image/svg+xml');
       if (parsed.documentElement.localName!=='svg' || parsed.querySelector('parsererror')) throw new Error('Invalid medal artwork');
       const svg = document.importNode(parsed.documentElement,true);
-      svg.style.color = colors[rank-1];
+      if (genreId) {
+        svg.classList.add('ho-genre-art');
+        svg.style.setProperty('--ho-metal',colors[rank-1]);
+        svg.style.setProperty('--ho-emblem',iconInks[name] || color);
+      } else svg.style.color = colors[rank-1];
       templates.set(key,svg);
     }
     const result = templates.get(key).cloneNode(true);

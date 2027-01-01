@@ -3,19 +3,20 @@
 const scope = new URL(self.registration.scope);
 const PREFIX = 'film-ledger-preview-static-';
 const SCOPE_PREFIX = PREFIX + encodeURIComponent(scope.pathname) + ':';
-const CACHE = SCOPE_PREFIX + 'genera-1';
+const CACHE = SCOPE_PREFIX + 'atlas-1';
 const CORE = [
   './index.html', './styles.css?v=210-inline', './tyche-wordmark.css?v=210-final',
   './cloud.js?v=210-final', './lines.css?v=basher-final-1',
-  './honores.css?v=genera-1',
+  './honores.css?v=atlas-1',
   './orbis.css?v=basher-final',
-  './honores-engine.js?v=genera-1',
-  './honores-art.js?v=genera-1',
-  './orbis.js?v=basher-final',
-  './honores.js?v=genera-1',
-  './app.js?v=basher-final-3', './manifest.webmanifest',
+  './honores-engine.js?v=atlas-1',
+  './honores-art.js?v=atlas-1',
+  './orbis.js?v=atlas-1',
+  './honores.js?v=atlas-1',
+  './app.js?v=atlas-1', './manifest.webmanifest',
   './imperial-cinema.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
   './honors/agrippa.webp',
+  './honors/atlas.webp',
   './honors/arcana.webp',
   './honors/augustus.webp',
   './honors/aurelius.webp',

@@ -3367,8 +3367,12 @@
   function renderProfile() {
     void ensureAvatar();
     const honors=honorUI.profile();
+    const username=state.account?.username||'Explore';
+    // Keep the sweep in phase when a background credit check redraws Persona.
+    const name=honors.triple&&!isLean()?el('span',{class:'ho-prism',style:{'--ho-phase':-(performance.now()%8000)+'ms'}},
+      username,el('span',{'aria-hidden':'true','data-reflection':username})):username;
     set('profile-account',el('div',{class:'panel profile-card'},el('div',{class:'profile-left'},avatarButton(),
-      el('div',{},el('h2',{class:'ho-name'},state.account?.username||'Explore',can('ask')?tycheIcon('owner'):null),honors.title||el('p',{class:'fine'},state.account?'Account · '+(can('ask')?'Owner':state.account.plan==='full'?'Full access':state.account.plan):'Local collection · No account'),state.account?.bio?el('p',{class:'muted profile-bio'},state.account.bio):null)),
+      el('div',{},el('h2',{class:'ho-name'},name,can('ask')?tycheIcon('owner'):null),honors.title||el('p',{class:'fine'},state.account?'Account · '+(can('ask')?'Owner':state.account.plan==='full'?'Full access':state.account.plan):'Local collection · No account'),state.account?.bio?el('p',{class:'muted profile-bio'},state.account.bio):null)),
       state.account?btn('Account','go-account',{compact:true}):btn('Sign in','auth',{compact:true,attrs:{'data-mode':'signin'}})),honors.case);
     set('profile-tabs',[['rankings','Rankings'],['statistics','Statistics'],['honores','Honores']].map(([id,name])=>pressed(name,'profile-tab',id,state.profileTab===id,'tab')));
     set('profile-content',
