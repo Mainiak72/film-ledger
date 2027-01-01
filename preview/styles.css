@@ -1271,7 +1271,7 @@ html body .basher-sheet-actions>.primary{background:var(--accent)!important;colo
 @media(max-width:429px){
   html body .basher-sheet-genres>button.basher-sheet-chip{flex-basis:calc((100% - 5px)/2)}
 }
-@media(max-width:700px),(max-width:1000px) and (max-height:500px) and (pointer:coarse){
+@media(max-width:700px),(any-pointer:coarse){
   html body #shell .ty-header .ty-head-grid,
   html body #shell .ty-header .ty-head-grid:not(:has(>.ty-head-status)){grid-template-columns:minmax(0,1fr)!important;gap:0!important;padding-top:4px!important}
   html body #shell .ty-header .ty-head-grid>.ty-head-brand{
@@ -1836,7 +1836,7 @@ html body #shell #main:focus{outline:none!important}
 /* Only the content underneath the header moves on the pull gesture.
    No document reload or second native pull-to-refresh. */
 #basher-pull-refresh{display:none;height:0;overflow:hidden;pointer-events:none}
-@media(pointer:coarse) and (max-width:900px){
+@media(any-pointer:coarse){
   html,body{overscroll-behavior-y:none}
   #basher-pull-refresh{
     display:flex;justify-content:center;align-items:center;height:var(--pull-height,0px);
@@ -2003,7 +2003,7 @@ html body :is(.basher-hero-name,.ty-podium-name,.ty-related-name,.ty-provider){m
 
 /* Balance the optical gap facing each engraved divider. Preserve the 44/50px
    targets and the original safe-area padding; shift content, not the bars. */
-@media(max-width:700px),(max-width:1000px) and (max-height:500px) and (pointer:coarse){
+@media(max-width:700px),(any-pointer:coarse){
   html body #shell .ty-header #media-switch>button{padding-block:10px 2px!important}
   html body #shell .bottom-nav .ty-nav-items button{padding-block:8px 2px!important}
   html body .bottom-nav .ty-nav-items button[aria-current=page] .ty-icon{transform:none}
@@ -2048,7 +2048,7 @@ html body #main .list-card .basher-archive-actions{gap:0 10px}
 
 /* Basher 1.5.10 — keep the two engraved rules equally close to their
    controls. Account for the label's descender space and the icon inset. */
-@media(max-width:700px),(max-width:1000px) and (max-height:500px) and (pointer:coarse){
+@media(max-width:700px),(any-pointer:coarse){
   html{
     scroll-padding-block-start:calc(110px + env(safe-area-inset-top,0px));
     scroll-padding-block-end:calc(72px + env(safe-area-inset-bottom,0px));
@@ -2246,3 +2246,251 @@ html body #main .basher-release-overview td button{
   html body #main button.basher-stat-link{gap:7px}
   .basher-release-stats .basher-stat-bar>span:first-child{font-size:.94em}
 }
+
+/* Basher 2 · Series, seasons and episodes */
+html body #modal .tv-ledger{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+html body :is(#modal,#main) .tv-btn{
+  font:inherit!important;line-height:1.32!important;color:var(--muted)!important;
+  border:0!important;box-shadow:none!important;background-color:transparent!important;
+  border-radius:0!important;min-height:44px!important;min-width:0;white-space:normal!important;
+  padding:4px 2px!important;overflow-wrap:anywhere;cursor:pointer;
+}
+html body :is(#modal,#main) .tv-btn:is(.tv-accent,:hover,[aria-pressed=true]),
+html body #modal :is(.tv-ledger,.tv-detail) strong{color:var(--ty-ink,var(--accent))!important}
+html body #modal .tv-btn.tv-detail{width:100%;border-block:1px solid var(--ty-rule,var(--line))!important;padding:9px 0!important}
+html body #main .tv-btn.tv-card{font-size:.83rem!important;color:var(--ty-ink,var(--accent))!important;padding:2px 0!important}
+html body #main .tv-archive{display:flex;align-items:center;justify-content:center;min-width:0}
+html body #main .tv-archive .tv-btn{font-size:.88rem!important}
+html body #modal :is(.tv-line,.tv-detail,.tv-small){
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:3px 10px;min-width:0;
+}
+html body #modal .tv-line.tv-end{justify-content:flex-end;gap:20px}
+html body #modal .tv-ledger .tv-line>*{max-width:100%;min-width:0}
+html body #modal .tv-ledger .tv-small{display:inline-flex;justify-content:center;font-size:.86rem!important}
+html body #modal .tv-small .ty-icon{width:17px;height:17px}
+html body #modal .tv-progress{display:grid;gap:8px}
+html body #modal .tv-progress progress{width:100%;height:5px;accent-color:var(--ty-ink,var(--accent));appearance:none;border:0}
+html body #modal .tv-progress progress::-webkit-progress-bar{background:var(--ty-rule,var(--line))}
+html body #modal .tv-progress progress::-webkit-progress-value{background:var(--ty-ink,var(--accent))}
+html body #modal .tv-ledger .tv-select{min-height:44px;width:auto;max-width:100%;font-size:max(16px,1rem)!important}
+html body #modal .tv-options summary{cursor:pointer;min-height:44px;line-height:44px;color:var(--muted)}
+html body #modal .tv-episode,html body #modal .tv-event{border-top:1px solid var(--ty-rule,var(--line));padding-block:6px}
+html body #modal .tv-episode-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+html body #modal .tv-episode-row>.tv-btn:last-child:not(.tv-title){font-size:.85rem!important}
+html body #modal .tv-ledger .tv-title,html body #modal .tv-ledger .tv-target{display:grid;gap:6px;text-align:left;justify-content:start;justify-items:start}
+html body #modal .tv-ledger .tv-title{grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:11px}
+html body #modal .tv-ledger .tv-title strong{font-size:.96rem;color:var(--text,var(--muted))!important}
+html body #modal .tv-ledger .tv-title small,html body #modal .tv-target small{display:block;font-size:.82rem;color:var(--muted);line-height:1.45}
+html body #modal .tv-num{font-size:.83rem;color:var(--ty-ink,var(--accent))}
+html body #modal .tv-edit{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px 0}
+html body #modal .tv-edit .tv-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,152px),1fr));gap:10px}
+html body #modal .tv-edit :is(input,textarea){font-size:max(16px,1rem)!important;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+html body #modal .tv-edit .tv-error:empty{display:none}
+html body #modal .tv-edit .tv-error{color:var(--danger,var(--ty-ink))}
+html body #main .tv-rank-tabs{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:0 24px;margin-block:4px}
+html body #main .tv-rank-tabs .tv-btn[aria-pressed=true]{background:linear-gradient(currentColor,currentColor) center bottom/100% 1.5px no-repeat!important}
+html:is([data-interface=lean],[data-interface=compact]) body #modal .tv-ledger{gap:5px}
+html:is([data-interface=lean],[data-interface=compact]) body #modal .tv-episode{padding-block:1px}
+
+/* Inquire · Profile navigation uses the same title and content column as Archive. */
+html body #main #search.iq-profile>:not(#iq-screen),
+html body #main #search.iq-results:not(.iq-profile)>:is(#discovery-tabs,#recommended-panel,#seasonal-panel,#ask-panel,#basher-discovery-view),
+html body #main #search.iq-results #search-results-section>.section-heading{display:none!important}
+#search.iq-results #search-results-section{margin-top:6px}
+#iq-screen,#search-results,.iq-candidates{min-width:0;overflow-wrap:anywhere}
+.iq-head{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.iq-top,.iq-pager,.iq-links,.iq-summary,.iq-groups,.iq-roles,.iq-shared,.iq-jump,.iq-find{display:flex;align-items:center;min-width:0;flex-wrap:wrap;gap:0 12px}
+.iq-top,.iq-summary,.iq-links,.iq-groups,.iq-roles{justify-content:space-between}
+.iq-top{grid-row:1}
+.iq-top>.primary{font-size:var(--ty-control-size)}
+.iq-links{justify-content:center;column-gap:clamp(12px,5vw,36px)}
+.iq-shared{justify-content:center;grid-column:1/-1}
+.iq-summary{font-size:var(--ty-caption-size);color:var(--muted);gap:0 6px}
+.iq-summary button,.iq-links button{font-size:inherit}
+.iq-groups small{padding-left:.4em;opacity:.8}
+.iq-roles,.iq-groups{border-bottom:1px solid var(--ty-rule);gap:0 6px;justify-content:space-around}
+.iq-roles button,.iq-groups button,.iq-links button{font-size:var(--ty-control-size)}
+.iq-candidates{margin-top:10px}
+.iq-entities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,335px),1fr));gap:0 26px}
+html body button:is(.iq-entity,.iq-info,.iq-item){display:flex;align-items:center;gap:14px;text-align:left;width:100%;padding:10px 0;min-width:0;overflow-wrap:anywhere}
+html body button.iq-entity{border-bottom:1px solid var(--ty-rule)!important}
+.iq-art{flex:none;display:grid;place-items:center;position:relative;overflow:hidden;width:60px;aspect-ratio:1;border-radius:8px;color:var(--ty-ink);background:var(--surface)}
+.iq-art img{position:absolute;inset:0;height:100%;width:100%;object-fit:cover;object-position:center 25%}
+.iq-company img{object-fit:contain;background:#e6e4de;padding:7px}
+.iq-info .iq-art{width:clamp(76px,21vw,106px)}
+.iq-info-text,.iq-copy,.iq-entity-body{min-width:0;display:flex;flex-direction:column;gap:4px;font-size:var(--ty-control-size);color:var(--muted)}
+.iq-entity-body{flex:1}
+.iq-entity-body small,.iq-info-text small,.iq-copy small,.iq-award{font-size:var(--ty-caption-size);color:var(--muted)}
+.iq-entity-body strong,.iq-info-text strong,.iq-copy strong{font-size:1rem;font-weight:650;color:var(--ty-ink);line-height:1.25}
+.iq-info-text strong{font-size:clamp(1.4rem,4.5vw,1.8rem)}
+.iq-award{display:flex;gap:5px;align-items:center}
+.iq-award svg{width:1.07em;height:1.07em}
+.iq-wins{color:var(--ty-ink)!important}
+.iq-controls{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1.08fr) minmax(0,1fr) auto;align-items:center;gap:clamp(5px,2vw,14px);border-bottom:1px solid var(--ty-rule)}
+html body #main .iq-controls select{width:100%;min-width:0;padding-inline:0!important;min-height:44px;border:0!important;color:var(--muted);font-size:var(--ty-control-size);text-overflow:ellipsis}
+html body #main .iq-controls .iq-sort{color:var(--ty-ink)}
+html body #main .iq-filter{display:flex;align-items:center;justify-content:center;min-width:44px;gap:6px;color:var(--ty-ink)}
+.iq-filter .ty-icon,.iq-summary .ty-icon{width:21px;height:21px}
+.iq-controls :is(.iq-genre,.iq-status,.iq-filter span){display:none}
+.iq-titles{display:grid;min-width:0;grid-template-columns:minmax(0,1fr)}
+.iq-title{display:flex;align-items:center;min-width:0;gap:6px;border-bottom:1px solid var(--ty-rule)}
+.iq-title .iq-item{flex:1;min-width:0}
+.iq-title .poster{width:52px;flex:none;border-radius:5px}
+.iq-title .poster-fallback :is(span,small){display:none}
+.iq-title .dl-more{min-width:44px;flex:none}
+.iq-dots .iq-item::before{content:'';width:6px;height:6px;flex:none;border-radius:50%;background:var(--ty-ink)}
+.iq-dots :is(.iq-extra,.iq-award){display:none}
+.iq-posters{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.iq-posters .iq-title{flex-direction:column;align-items:center;gap:0;border-bottom:0}
+html body .iq-posters button.iq-item{flex-direction:column;align-items:center;text-align:center;justify-content:flex-start;gap:10px;padding:0;flex:0 0 auto}
+.iq-posters .iq-copy{align-items:center}
+.iq-posters .poster{width:100%}
+.iq-posters .poster-fallback :is(span,small){display:block}
+.iq-pager,.iq-jump,.iq-find{justify-content:center;gap:0 8px}
+.iq-pager{margin-top:16px}
+html body .iq-pager button{min-width:44px;font-size:var(--ty-control-size)}
+.iq-jump input,.iq-find input{flex:1;min-width:0;min-height:44px}
+.iq-about p{white-space:pre-line;color:var(--muted);margin-bottom:1em;line-height:1.55}
+.iq-about strong{color:var(--ty-ink)}
+html[data-interface=lean] #main .iq-info .iq-art{width:60px}
+html[data-interface=lean] #main :is(.iq-extra,.iq-copy .iq-award,.iq-info-text>span,.iq-info-text small){display:none}
+html[data-interface=lean] #main .iq-copy{gap:2px}
+html[data-interface=lean] #main .iq-item{padding-block:6px}
+html[data-interface=lean] #main .iq-list .poster{width:36px}
+@media(max-width:390px){
+ .iq-pager{gap:0}
+ .iq-groups,.iq-roles{gap:0 3px}
+ html body #main .iq-controls select{font-size:max(.78rem,13px)}
+}
+@media(max-width:348px){
+ .iq-controls{grid-template-columns:1fr 1fr auto}
+ .iq-controls .iq-rating{display:none}
+}
+@media(min-width:580px){
+ .iq-posters{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .iq-groups,.iq-roles{justify-content:center;gap:0 26px}
+ .iq-pager{gap:0 14px}
+}
+@media(min-width:734px){
+ .iq-head{grid-template-columns:1fr 1.15fr;column-gap:18px}
+ .iq-info{grid-column:1;grid-row:1/4}
+ .iq-top,.iq-links,.iq-roles{grid-column:2}
+ .iq-links,.iq-roles{justify-content:space-between;gap:0 8px}
+ .iq-roles{border:0}
+ .iq-head{border-bottom:1px solid var(--ty-rule)}
+ .iq-controls{grid-template-columns:repeat(5,minmax(0,1fr)) auto;gap:2.5vw}
+ .iq-controls :is(.iq-genre,.iq-status,.iq-filter span){display:inline}
+ .iq-posters{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .iq-list .poster{width:62px}
+}
+@media(min-width:960px){.iq-posters{grid-template-columns:repeat(5,minmax(0,1fr));gap:22px}.iq-posters .poster{max-width:190px}}
+@media(min-width:1240px){.iq-posters{grid-template-columns:repeat(6,minmax(0,1fr))}}
+
+html body #main #search.iq-results :is(#search-filters,#basher-search-filter),
+html body #main #search.iq-directory #search-view{display:none!important}
+html body #main .iq-roles,html body #main .iq-groups{flex-wrap:nowrap;overflow-x:auto;justify-content:safe center;scrollbar-width:none}
+html body #main :is(.iq-roles,.iq-groups) button{white-space:nowrap;flex-shrink:0}
+html body #main .iq-roles::-webkit-scrollbar,html body #main .iq-groups::-webkit-scrollbar{display:none}
+html body #main .iq-title .iq-copy,html body #main .iq-entity-body{max-width:100%}
+html body #main .iq-credit{line-height:1.4}
+html body #main .iq-summary .ty-icon{display:block}
+html body #main .iq-summary button{min-width:44px}
+html[data-interface=lean] #main .iq-controls{display:flex;justify-content:space-between;gap:12px}
+html[data-interface=lean] #main .iq-controls select:not(.iq-sort),
+html[data-interface=lean] #main .iq-head .view-symbols,
+html[data-interface=lean] #main .iq-links>button:first-child{display:none!important}
+html[data-interface=lean] #main .iq-controls .iq-sort{max-width:12em}
+html[data-interface=lean] #main .iq-controls .iq-filter span{display:inline}
+html[data-interface=lean] #main .iq-info{padding-block:3px}
+@media(max-width:579px){
+ html body #main .iq-groups,html body #main .iq-roles{column-gap:12px}
+ html body #main .iq-groups small{display:none}
+ html body #main .iq-summary{justify-content:flex-start}
+ html body #main .iq-summary>:last-child{margin-inline-start:auto}
+ html body #main .iq-roles,html body #main .iq-groups{justify-content:flex-start}
+ html body #main .iq-roles button:first-child,html body #main .iq-groups button:first-child{margin-inline-start:auto}
+ html body #main .iq-roles button:last-child,html body #main .iq-groups button:last-child{margin-inline-end:auto}
+}
+
+/* Basher 2.0. Allow the same controls to breathe across touch widths. */
+html body #shell .ty-header .ty-brand>.ty-icon{width:1.2em!important;height:1.2em!important;min-width:24px;min-height:24px}
+@media(any-pointer:coarse) and (min-width:701px){
+  html body #shell #main{width:100%!important;max-width:1520px!important;padding-inline:clamp(22px,3vw,46px)!important;padding-inline-start:max(env(safe-area-inset-left),clamp(22px,3vw,46px))!important;padding-inline-end:max(env(safe-area-inset-right),clamp(22px,3vw,46px))!important}
+  html body #shell .bottom-nav .ty-nav-items{width:100%!important;max-width:820px!important;gap:0!important}
+  html body #shell .bottom-nav{padding-bottom:env(safe-area-inset-bottom,0px)!important}
+  html body #shell #main .poster-grid{--dl-columns:4;gap:22px 16px!important}
+  html body #shell #main .poster-grid>.poster-card{flex:0 0 calc((100% + 16px)/var(--dl-columns) - 16px)!important;width:calc((100% + 16px)/var(--dl-columns) - 16px)!important;max-width:none!important}
+  html body #shell #main .ty-library-top{display:flex!important;flex-wrap:wrap;gap:4px 10px;justify-content:space-between;align-items:center}
+  html body #shell #main .ty-library-top .library-header-row{border-top:0!important;padding-top:0!important;flex:0 1 auto}
+  html body #shell #main .ty-library-top #library-tabs{flex:auto}
+  html body #shell #main .page-heading{margin-top:4px!important}
+  html body #shell #main #settings-content{width:100%!important;max-width:960px!important;margin-inline:auto}
+  html body #modal.ty-cinema-modal{width:min(94vw,1080px)!important;max-width:94vw!important}
+  html body #modal.ty-cinema-modal .ty-cinema-identity{grid-template-columns:clamp(138px,18vw,218px) minmax(0,1fr);padding:clamp(12px,2vw,26px);gap:clamp(18px,3vw,36px)}
+}
+@media(any-pointer:coarse) and (min-width:980px){html body #shell #main .poster-grid{--dl-columns:5}}
+@media(any-pointer:coarse) and (min-width:1280px){html body #shell #main .poster-grid{--dl-columns:6}}
+@media(any-pointer:coarse) and (min-width:701px) and (max-width:890px){
+  html[data-size=large] body #shell #main .poster-grid{--dl-columns:3}
+  html body #shell #main .ty-library-top .library-header-row #library-summary{display:none!important}
+}
+html body #shell #main #dl-journal{display:flex;align-items:center;justify-content:center;gap:20px;margin:0 auto}
+html body #shell #main #search:is(.iq-results,.iq-profile) #dl-journal{display:none!important}
+html body .dl-action{display:inline-flex;gap:8px;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:4px 7px!important;background:transparent!important;border:0!important;font:inherit;line-height:1.35;color:var(--muted);overflow-wrap:anywhere;white-space:normal}
+html body .dl-action.dl-gold,html body .dl-gold,html body .dl-action.dl-more,html body #main .dl-follow[aria-pressed=true],html body .dl-action:hover,html body .dl-action:focus-visible{color:var(--ty-ink,var(--accent-visible))!important}
+html body #shell #main .dl-more{font-family:system-ui,sans-serif!important;letter-spacing:1.5px!important;font-size:15px!important;flex:0 0 44px!important;width:44px!important;line-height:1!important;padding:0!important}
+html body #dl-journal .dl-action{font-size:var(--ty-caption-size,.89rem)!important}
+html body #modal .dl-stack{display:flex;flex-direction:column;min-width:0;gap:0;overflow-wrap:anywhere}
+html body #modal .dl-stack>.dl-action,html body #modal .dl-stack>.dl-row,html body #modal .dl-followed{border-bottom:1px solid var(--ty-rule,var(--line))!important;min-height:48px!important}
+html body #modal .dl-stack>:last-child{border-bottom:0!important}
+html body #modal .dl-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+html body #modal .dl-followed>.dl-action,html body #modal .dl-row>.dl-action:first-child{justify-content:space-between;flex:1;text-align:left;min-width:0;flex-wrap:wrap}
+html body #modal .dl-followed>.dl-action{display:flex;width:100%;padding-left:16px!important}
+html body #modal .dl-stack small{color:var(--muted);font-size:.82em}
+html body #modal .ty-cinema-fact dd .dl-credit{display:inline!important;min-height:0!important;min-width:0!important;line-height:1.85!important;font:inherit!important;padding:3px 0!important;color:inherit!important;border-radius:0!important;text-align:start!important}
+html body #modal .ty-cinema-fact dd .dl-credit:is(:hover,:focus-visible){color:var(--ty-ink)!important;text-decoration:underline;text-underline-offset:4px}
+.dl-extra summary{cursor:pointer;color:var(--ty-ink);padding-block:6px;font-size:.9em}
+#notification-stack #toast .dl-action{margin-left:10px}
+html[data-interface=lean] body #shell #main :is(.library-header-row,#search-view,#dl-journal,.view-symbols,.basher-discover-link,.ty-rec-bar,.ty-rank-toolbar,#discovery-tabs,.poster-card .title-meta,.ty-card-overview,.ty-folder-labels,.ty-rank-footer,#recommended-panel .section-heading .fine,#basher-discovery-view){display:none!important}
+html[data-interface=lean] body #shell #main .ty-library-top{display:block!important}
+html[data-interface=lean] body #shell #main #library-tabs{justify-content:center!important}
+html[data-interface=lean] body #shell #main .poster-card .card-body{position:relative;display:flex!important;flex-flow:row nowrap!important;align-items:flex-start!important;justify-content:space-between!important;gap:0!important;padding:0!important}
+html[data-interface=lean] body #shell #main .poster-card .title-wrap{flex:1;min-width:0;align-items:flex-start!important;display:flex;flex-direction:column;gap:0!important}
+html[data-interface=lean] body #shell #main .poster-card .title-button{font-size:1rem!important;line-height:1.25!important;justify-content:flex-start!important;text-align:left!important;padding:8px 0 4px!important;min-height:42px!important}
+html[data-interface=lean] body #shell #main .poster-card .card-action{flex:0 0 40px!important;width:40px!important;margin:0!important;align-items:center!important;padding:0!important;display:flex!important;justify-content:center!important}
+html[data-interface=lean] body #shell #main .poster-card .ty-card-score{padding:0!important;font-size:.84em!important}
+html[data-interface=lean] body #shell #main .poster-card{gap:2px!important}
+html[data-interface=lean] body #shell #main .poster-grid{row-gap:13px!important}
+html[data-interface=lean] body #shell #main .page-heading .basher-discover{display:none!important}
+html[data-interface=lean] body #shell #main #search-form{margin-bottom:0!important}
+html[data-interface=lean] body #shell #main #profile-account :is(.profile-bio,.fine){display:none!important}
+html[data-interface=lean] body #shell #main #profile-account img{max-width:54px;max-height:54px}
+
+/* Turn untouched dialog space into an extra dismiss target on iPad. */
+@media(any-pointer:coarse) and (min-width:600px){
+ html body #modal[open]>.modal-top .icon-button{min-width:52px!important;min-height:48px!important}
+ html body #modal[open]::backdrop{background:rgb(0 0 0 / .66)}
+}
+html body #modal .dl-keep{display:flex;align-items:center;justify-content:center;gap:0 12px;flex-wrap:wrap;flex:none;padding:4px 12px;border-block:1px solid var(--ty-rule)}
+html body #modal .dl-keep span{font-size:.9em}
+html body #modal.basher-filter-sheet #modal-body,
+html body #modal.basher-filter-sheet .basher-filter-form,
+html body #modal.basher-filter-sheet .basher-sheet-fields,
+html body #modal.basher-filter-sheet .basher-sheet-actions{box-sizing:border-box;width:100%!important;min-width:0!important;max-width:none!important;align-self:stretch!important}
+html body #modal.basher-filter-sheet .basher-filter-form{flex:1 1 auto!important}
+html body #modal.basher-filter-sheet .basher-sheet-fields{flex:1 1 auto!important;overflow-x:hidden;scrollbar-gutter:stable}
+html body :is(#shell #main .iq-controls,#modal.basher-filter-sheet,#settings-content) select{
+  -webkit-appearance:none;appearance:none;
+  border-radius:0!important;background-color:transparent!important;box-shadow:none!important;
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%)!important;
+  background-position:right 7px center,right 2px center!important;background-repeat:no-repeat!important;background-size:5px 5px!important;
+  padding-inline:0 17px!important;outline-offset:-2px;
+}
+html body #modal.basher-filter-sheet select{border:0!important;border-bottom:1px solid var(--ty-rule)!important}
+html body #shell #main #search .iq-controls select{padding-inline:0 16px!important}
+html body #shell #main #search .iq-controls{gap:clamp(4px,1.6vw,24px)}
+html body #shell #main #search .iq-pager{padding-block:8px}
+@media(min-width:734px){html body #shell #main .iq-head .iq-links{justify-content:center;gap:0 clamp(12px,3vw,34px)}}
+@media(min-width:734px) and (max-width:920px){html body #shell #main .iq-head .iq-links{gap:0 12px}}
+@media(max-width:380px){html body #shell #main #query{font-size:1rem!important}}
+

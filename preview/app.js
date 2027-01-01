@@ -97,7 +97,7 @@
       posterPath:/^\/[A-Za-z0-9_.-]+\.(jpg|jpeg|png|webp)$/i.test(poster)?poster:'',
       backdropPath:validArtPath(raw.backdrop_path||raw.backdropPath),overview:str(raw.overview),genreIds:[...new Set(genreIds.filter(Number.isInteger))],genres:stringList(names),
       runtime:(Number.isFinite(Number(raw.runtime || raw.episode_run_time?.[0]))?Math.max(0,Number(raw.runtime || raw.episode_run_time?.[0])):0)||null,
-      directors:stringList(directors),actors:stringList(actors),studios:stringList(studios),countries:stringList(rawCountries),
+      composers:stringList(Array.isArray(raw.composers)?raw.composers:(Array.isArray(credits.crew)?credits.crew:[]).filter(p=>/composer|original music/i.test(p?.job)).map(p=>str(p?.name))),directors:stringList(directors),actors:stringList(actors),studios:stringList(studios),countries:stringList(rawCountries),
       language:str(raw.original_language || raw.language),providers:stringList(providers),detailsLoaded:raw.detailsLoaded===true };
   }
   function cleanSnapshot(raw) {
@@ -110,9 +110,10 @@
       if (!title) continue;
       const rawRating=number(item.rating);
       const rating=rawRating!==null&&rawRating>=0&&rawRating<=10?Math.round(rawRating*100)/100:null;
-      const status=rating!==null?'watched':valid(item.status,Object.keys(statuses),'watchlist');
+      const television=title.type==='tv'&&isObject(item.television)?cleanTelevision(item.television):null;
+      const status=rating!==null&&!television?.tracking?'watched':valid(item.status,Object.keys(statuses),'watchlist');
       items.set(title.key,{...title,status,watching:valid(item.watching,['next','now'],'next'),
-        rating,
+        rating,...(television?{television}:{}),
         ...(typeof item.note==='string'?{note:item.note.slice(0,4000)}:{}),
         ...(typeof item.favorite==='boolean'?{favorite:item.favorite}:{}),
         ...(typeof item.legacySeason==='string'?{legacySeason:item.legacySeason}:{}),
@@ -261,13 +262,14 @@
   function field(label,node,help) { return el('label',{class:'field'},label,node,help?el('span',{},help):null); }
   function safeError(error) { return error instanceof Error?error.message:String(error||'Something went wrong.'); }
   function showModal(title,...content) {
+    $('dl-keep-message')?.remove?.();
     $('modal').classList.remove('ty-cinema-modal','basher-filter-sheet','basher-action-modal');
     if(!$('modal').open){modalFocus=document.activeElement;modalScroll={page:state.page,media:state.media,y:window.scrollY||0};}
     $('modal-title').textContent=title; set('modal-body',...content);
     if(!$('modal').open) $('modal').showModal();
   }
   function closeModal() { state.detail=null; state.detailToken++; if($('modal').open) $('modal').close(); }
-  $('modal').addEventListener('close',()=>{state.detail=null;state.detailToken++;if(modalFocus?.isConnected) modalFocus.focus({preventScroll:true});if(modalScroll?.page===state.page&&modalScroll.media===state.media)window.scrollTo(0,modalScroll.y);modalScroll=null;});
+  $('modal').addEventListener('close',()=>{if($('modal').open)return;state.detail=null;state.detailToken++;if(modalFocus?.isConnected) modalFocus.focus({preventScroll:true});if(modalScroll?.page===state.page&&modalScroll.media===state.media)window.scrollTo(0,modalScroll.y);modalScroll=null;});
   function confirmAction(title,description,label,callback) {
     showModal(title,el('p',{},description),el('div',{class:'dialog-actions'},btn('Cancel','close-modal'),el('button',{type:'button',class:'button danger',onclick:()=>void perform(callback)},label)));
   }
@@ -284,10 +286,11 @@
     r.style.setProperty('--accent-visible',p.theme==='light'&&luminance>.35?'#6c5426':p.theme==='dark'&&luminance<.16?'#d3cfb9':color);
     themeBrand(r,color);document.querySelector('meta[name=theme-color]').content=p.theme==='dark'?'#101111':'#f5f3ed';
   }
-  const compactViewport=window.matchMedia('(max-width: 700px), (max-width: 1000px) and (max-height: 500px) and (pointer: coarse)');
+  const compactViewport=window.matchMedia('(max-width: 700px), (any-pointer: coarse)');
   function updateResponsiveLayout(){
     const mode=state.prefs.mode;
     document.documentElement.dataset.layout=mode;
+    document.documentElement.dataset.interface=mode==='compact'?'lean':mode;
     document.documentElement.classList.toggle('basher-compact',mode==='compact'||(mode==='automatic'&&compactViewport.matches));
   }
   if(compactViewport.addEventListener)compactViewport.addEventListener('change',updateResponsiveLayout);
@@ -369,7 +372,11 @@
           if(prior&&latest) {
             const patched={...latest};
             for(const property of Object.keys(next)) if(!equal(prior[property],next[property])) patched[property]=next[property];
-            if(key==='key'&&(prior.status==='watched'||next.status==='watched'||latest.status==='watched'))patched.status='watched';
+            if(key==='key'&&next.type==='tv'&&next.television){
+              patched.television=mergeTelevision(prior.television,next.television,latest.television);
+              if(patched.television.tracking)tvReconcileStage(patched);
+            }
+            if(key==='key'&&!patched.television?.tracking&&(prior.status==='watched'||next.status==='watched'||latest.status==='watched'))patched.status='watched';
             c.set(id,patched);
           } else c.set(id,next);
         } else c.delete(id);
@@ -464,7 +471,7 @@
       if(!saved)map.set(item.key,{...item,folderIds:mapped});
       else {
         const better=item.rating!==null&&(saved.rating===null||item.rating>saved.rating);
-        map.set(item.key,{...saved,status:saved.status==='watched'||item.status==='watched'?'watched':saved.status,rating:better?item.rating:saved.rating,...(typeof saved.note!=='string'&&typeof item.note==='string'?{note:item.note}:{}),folderIds:[...new Set([...saved.folderIds,...mapped])],updatedAt:now()});
+        map.set(item.key,{...saved,...(item.television?{television:mergeTelevision(null,item.television,saved.television)}:{}),status:saved.status==='watched'||item.status==='watched'?'watched':saved.status,rating:better?item.rating:saved.rating,...(typeof saved.note!=='string'&&typeof item.note==='string'?{note:item.note}:{}),folderIds:[...new Set([...saved.folderIds,...mapped])],updatedAt:now()});
       }
     }
     out.items=[...map.values()];
@@ -514,7 +521,7 @@
     if(!user?.id)throw new Error('The account session does not contain a user.');
     dismissAccountNotice();resetAvatar();
     dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
-    transition=true;clearTimeout(syncTimer);stopReleaseJob();state.ratingFilter='all';state.generation++;state.syncing=false;state.revision=0;
+    transition=true;clearTimeout(syncTimer);stopReleaseJob();state.ratingFilter='all';state.generation++;iqReset();state.syncing=false;state.revision=0;
     state.account=cloud.entitlements.fromUser(user,verified);
     const cache=cachedAccount(user.id);
     state.data=cache?.data||emptySnapshot();state.base=cache?.base||emptySnapshot();state.dirty=cache?.dirty||false;state.cloudVersion=cache?.cloudVersion??null;
@@ -534,6 +541,7 @@
       showAccountNotice(cache?'Using the cached account library. Sync now in Modus to retry.':'Could not load cloud library. Retry Sync now in Modus before editing.');
     } finally {
       transition=false;renderShell();if(state.dirty)queueSync();
+      if(state.cloudStatus!=='error'){void tvCheckReleases();void checkFollowing();}
       if(state.page==='search')void loadDiscovery();
       // Explore remains separate until the user explicitly chooses to merge it from Modus.
     }
@@ -541,7 +549,7 @@
   function exitAccount() {
     dismissAccountNotice();resetAvatar();
     dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
-    clearTimeout(syncTimer);stopReleaseJob();state.generation++;state.account=null;state.base=emptySnapshot();state.cloudVersion=null;state.dirty=false;state.syncing=false;state.cloudStatus='local';state.cloudError='';
+    clearTimeout(syncTimer);stopReleaseJob();state.generation++;iqReset();state.account=null;state.base=emptySnapshot();state.cloudVersion=null;state.dirty=false;state.syncing=false;state.cloudStatus='local';state.cloudError='';
     state.data=state.explore;state.chat=[];state.askBusy=false;state.askError='';state.discoveryStarted=false;removeKey(KEYS.active);
     state.page='library';state.tab='watchlist';state.folder='all';state.decade='all';state.ratingFilter='all';if(location.hash!=='#library')history.replaceState(null,'','#library');closeModal();renderShell();
   }
@@ -710,6 +718,7 @@
         });
       }catch(error){if(state.account){state.cloudStatus=navigator.onLine?'error':'offline';state.cloudError=safeError(error);renderHeader();}}
     }
+    if(!state.account){void tvCheckReleases();void checkFollowing();}
     const route=location.hash.slice(1);
     if(!$('shell').hidden)navigate(['library','search','profile','community','settings'].includes(route)?route:'library',{focus:false});
     if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol)) navigator.serviceWorker.register('./service-worker.js').catch(error=>console.warn('Offline installation unavailable',error));
@@ -719,8 +728,7 @@
   const tycheAdds=new Map();
   const tycheRequests={search:0,recommended:0,seasonal:0};
   const tycheHistory=new Set();
-  // Compact is a presentation layout, never a reduced feature set.
-  const isLean=()=>false;
+  const isLean=()=>state.prefs.mode==='compact';
   function titleDate(value){
     const date=str(value);
     return /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0,10)===date ? date : '';
@@ -814,8 +822,8 @@
       el('button',{type:'button',class:'basher-move-dismiss','aria-label':'Dismiss move message',onclick:dismiss},tycheIcon('close')));
     host.replaceChildren(controls);host.classList.add('basher-move-toast');host.hidden=false;start();
   }
-  function openRating(key){
-    const item=findItem(key);if(!item)return;
+  function openRating(key,candidate=null){
+    const item=findItem(key)||candidate;if(!item)return;
     const generation=state.generation;
     const input=el('input',{type:'text',inputmode:'numeric',name:'rating',autocomplete:'off',maxlength:4,
       'aria-label':'Rating percentage from 0 to 100',placeholder:'76',value:ratingPercent(item.rating),required:true});
@@ -826,14 +834,15 @@
     const form=el('form',{class:'ty-rating-form'},el('p',{class:'ty-dialog-title'},item.title),
       el('div',{class:'ty-rating-entry'},input,el('span',{},'%')),
       preview,el('p',{class:'fine'},'Enter a whole number from 0 to 100.'),warning,
-      item.status!=='watched'?el('p',{class:'fine'},'Saving moves this title to Watched.'):null,
+      item.television?.tracking?el('p',{class:'fine'},'Your series rating is independent of episode progress.'):item.status!=='watched'?el('p',{class:'fine'},'Saving moves this title to Watched.'):null,
       el('div',{class:'dialog-actions'},el('button',{type:'button',class:'button quiet',onclick:closeModal},'Cancel'),
         el('button',{type:'submit',class:'button primary'},'Save rating')));
     form.addEventListener('submit',event=>{
       event.preventDefault();
-      if(generation!==state.generation||!findItem(key)){closeModal();return;}
+      if(generation!==state.generation||(!candidate&&!findItem(key))){closeModal();return;}
       const rating=parseRating(input.value);
       if(rating===null){warning.textContent='Enter a valid rating from 0 to 100 without a decimal.';input.setAttribute('aria-invalid','true');input.focus();return;}
+      if(candidate&&!findItem(key))addResult(key);
       if(updateItem(key,{rating})){closeModal();toast(item.status==='watched'?'Rated '+formatRating(rating)+' · Watched':'Rating saved.');}
     });
     input.addEventListener('input',()=>{input.removeAttribute('aria-invalid');warning.textContent='';updatePreview();});
@@ -865,7 +874,7 @@
   }
   function folderScope(){
     if(state.folder!=='all'&&!state.data.folders.some(f=>f.id===state.folder))state.folder='all';
-    return isLean()||state.page==='profile'?'all':state.folder;
+    return state.page==='profile'?'all':state.folder;
   }
   function inFolder(item){const folder=folderScope();return folder==='all'||item.folderIds.includes(folder);}
   // Release-decade filters and named folders are different concepts.
@@ -948,7 +957,8 @@
     const label=el('button',{type:'button',class:'title-button','data-focus-key':'title:'+key,onclick:details},title.title);
     let action;
     const attrs={type:'button','data-focus-key':'add:'+key};
-    if(library)action=saved?titleActions(saved,{archiveMode:state.page==='profile'?'':mode}):null;
+    if(isLean())action=quickButton(saved||title);
+    else if(library)action=saved?titleActions(saved,{archiveMode:state.page==='profile'?'':mode}):null;
     else if(!saved)action=el('button',{...attrs,class:'button primary ty-add',onclick:()=>addResult(key)},'Add to watchlist');
     else action=el('span',{class:'basher-saved-status'},saved.status==='watched'?'✓ Watched'+(saved.rating==null?'':' · '+formatRating(saved.rating)):isNewAddition(saved)?'✓ Added':'✓ In library');
     const ratingLabel=saved?.rating==null?'Rate':'Edit rating';
@@ -959,17 +969,18 @@
     const cls=(mode==='posters'?'poster-card':'list-card'+(mode==='dots'?' dot-card':''))+(!library&&saved?' ty-saved':'')+(library?' ty-library-card':'');
     return el('article',{class:cls},art,el('div',{class:'card-body'},el('div',{class:'title-wrap'},label,el('p',{class:'title-meta'},meta(library?title:(saved||title))),
         library&&saved?.rating!=null?el('p',{class:'score ty-card-score'},score(saved)):null,
+        library&&saved?.television?.tracking?tvCardLink(saved):null,
         library?folderLabels(saved):null,
         library&&mode==='posters'&&!isLean()&&title.overview?el('p',{class:'ty-card-overview'},title.overview):null),el('div',{class:'card-action'+(!library?(saved?' basher-saved-actions':' basher-add-actions'):'')},action,
         !library&&mode!=='posters'?el('button',{type:'button',class:'basher-primary-detail ty-quick',
-          'data-focus-key':key+':Details','aria-label':'Details — '+title.title,onclick:details},'Details'):null,rate,remove)));
+          'data-focus-key':key+':Details','aria-label':'Details — '+title.title,onclick:details},'Details'):null,isLean()?null:rate,isLean()?null:remove)));
   }
 
   function cards(titles,context,mode) {return el('div',{class:mode==='posters'?'poster-grid':'list-grid'},titles.map(t=>card(t,context,mode)));}
   const libraryViewScope=()=>state.tab==='watching'?'watching-'+state.watchStage:state.tab;
   const rankingViewScope=()=>'rank-'+state.rankType;
   const viewKey=scope=>state.media+':'+scope;
-  const viewMode=scope=>state.prefs.views[viewKey(scope)]||'posters';
+  const viewMode=scope=>isLean()?'posters':state.prefs.views[viewKey(scope)]||'posters';
   function viewControl(context) {
     const control=segment(
       [['dots','•'],['list','≡'],['posters','□']],
@@ -1001,7 +1012,7 @@
     item.statusAt=item.addedAt;
     tycheAdds.set(key,{time:item.addedAt,generation:state.generation,owner:state.account?.id||''});
     if(state.recommended.items.some(t=>t.key===key))state.recommended.keep?.add(key);
-    state.data.items.push(item);commit();toast('Added to Watchlist.');
+    state.data.items.push(item);commit();offerUndoAdd(key);
     if(state.detail?.key===key)renderDetail();
     void hydrateSaved(key);
   }
@@ -1012,13 +1023,13 @@
     if(Object.hasOwn(changes,'rating')&&changes.rating!==null){
       const rating=number(changes.rating);
       if(rating===null||rating<0||rating>10){toast('Enter a rating from 0 to 100%.');return false;}
-      changes.rating=Math.round(rating*100)/100;changes.status='watched';
+      changes.rating=Math.round(rating*100)/100;if(!item.television?.tracking)changes.status='watched';
     }
-    if(item.status==='watched'&&changes.status&&changes.status!=='watched'){toast('Watched titles stay watched.');return false;}
+    if(item.status==='watched'&&changes.status&&changes.status!=='watched'&&!(item.type==='tv'&&changes.television?.tracking)){toast('Watched titles stay watched.');return false;}
     if(changes.status&&!Object.hasOwn(statuses,changes.status))return false;
     if(changes.watching&&!['next','now'].includes(changes.watching))return false;
     if(changes.status&&changes.status!==item.status||changes.status==='watching'&&changes.watching!==item.watching)item.statusAt=now();
-    if(isNewAddition(item)&&['rating','folderIds','status','watching','note'].some(k=>k in changes))tycheAdds.get(key).changed=true;
+    if(isNewAddition(item)&&['rating','folderIds','status','watching','note','television'].some(k=>k in changes))tycheAdds.get(key).changed=true;
     Object.assign(item,changes,{updatedAt:now()});commit({render});return true;
   }
   function removeItem(key) {
@@ -1030,7 +1041,7 @@
   }
   function decadeOf(item){return item.year?Math.floor(item.year/10)*10:null;}
   function sortItems(items) {
-    const choice=isLean()?'recent':state.prefs.sorts[state.tab];
+    const choice=state.prefs.sorts[state.tab];
     const key=t=>{
       if(choice==='best'||choice==='least')return number(t.rating);
       if(choice==='longest'||choice==='shortest')return t.runtime>0?Number(t.runtime):null;
@@ -1061,9 +1072,9 @@
   async function supplySortDetails(items){
     const sort=state.prefs.sorts[state.tab];
     const date=['oldest','year'].includes(sort),runtime=['longest','shortest'].includes(sort);
-    if(sortingBatch||isLean()||(!date&&!runtime)||!cloud.configured()||!navigator.onLine)return;
+    if(sortingBatch||(!date&&!runtime)||!cloud.configured()||!navigator.onLine)return;
     const gen=state.generation,tab=state.tab,media=state.media,epoch=metadataCacheEpoch;
-    const current=()=>epoch===metadataCacheEpoch&&state.page==='library'&&tab===state.tab&&media===state.media&&!isLean()&&gen===state.generation&&state.prefs.sorts[tab]===sort;
+    const current=()=>epoch===metadataCacheEpoch&&state.page==='library'&&tab===state.tab&&media===state.media&&gen===state.generation&&state.prefs.sorts[tab]===sort;
     const todo=items.filter(t=>!sortWork.has(t.key)&&((date&&!t.releaseDate)||(runtime&&!t.runtime)));
     if(!todo.length)return;
     sortingBatch=true;
@@ -1195,6 +1206,7 @@
       select('Release type','library-release',releaseOptions,state.releaseFilter)));
     if(state.tab==='watched')controls.push(el('label',{class:'basher-release-filter secondary-control'},'Rating',
       select('Rating','library-rating',ratingOptions,state.ratingFilter)));
+    if(state.media==='tv'&&mediaItems.length)controls.push(tvArchiveTools());
     controls.push(libraryFilterChips());
     set('library-controls',controls);
     renderLibraryResults();
@@ -1210,7 +1222,7 @@
       !query || item.title.toLowerCase().includes(query)
     );
 
-    if(!isLean() && state.tab==='watchlist' && state.decade!=='all') {
+    if(state.tab==='watchlist' && state.decade!=='all') {
       shown=shown.filter(item =>
         String(decadeOf(item))===String(state.decade)
       );
@@ -1341,10 +1353,11 @@
       const result=await cachedTMDB('/'+title.type+'/'+title.tmdbId,{append_to_response:append},force);
       if(epoch===metadataCacheEpoch&&gen===state.generation&&recordRelease(title,result))refreshReleaseViews();
       if(!isTitleDetail(result,title))throw new Error('The metadata service did not return detail data for this title.');
+      if(epoch===metadataCacheEpoch&&gen===state.generation)keepCredits(key,result);
       const region=detailRegion();
       const available=result['watch/providers']?.results?.[region]||{};
       const providerNames=['free','ads','flatrate','rent','buy'].flatMap(kind=>Array.isArray(available[kind])?available[kind]:[]).map(v=>str(v?.provider_name));
-      const normalized=normalizeTitle({...title,...result,id:title.tmdbId,type:title.type,detailsLoaded:true,providers:isObject(result['watch/providers']?.results)?providerNames:title.providers, directors:result.credits?undefined:title.directors,actors:result.credits?undefined:title.actors,studios:Array.isArray(result.production_companies)?undefined:title.studios,countries:Array.isArray(result.origin_country)||Array.isArray(result.production_countries)?undefined:title.countries,genreIds:result.genres||result.genre_ids?undefined:title.genreIds,original_language:result.original_language||title.language},title.type);
+      const normalized=normalizeTitle({...title,...result,id:title.tmdbId,type:title.type,detailsLoaded:true,providers:isObject(result['watch/providers']?.results)?providerNames:title.providers, composers:result.credits?undefined:title.composers,directors:result.credits?undefined:title.directors,actors:result.credits?undefined:title.actors,studios:Array.isArray(result.production_companies)?undefined:title.studios,countries:Array.isArray(result.origin_country)||Array.isArray(result.production_countries)?undefined:title.countries,genreIds:result.genres||result.genre_ids?undefined:title.genreIds,original_language:result.original_language||title.language},title.type);
       if(!normalized)throw new Error('Title details could not be read.');
       return normalized;
     })().finally(()=>detailsRequests.delete(key)));
@@ -1368,9 +1381,26 @@
   async function openDetails(key,force=false) {
     const title=findItem(key)||state.runtimeCache.get(key);
     if(!title)return;
+    rememberFilm(title);
     const token=++state.detailToken,generation=state.generation;
     state.detail={key,title,tab:'about',loading:force||!title.detailsLoaded,error:''};renderDetail();$('basher-detail-scroll').scrollTop=0;
-    if(title.detailsLoaded&&!force){await loadDetailRelease(state.detail);return;}
+    if(title.detailsLoaded&&!force){
+      const detail=state.detail;
+      if(!ledgerCredits.has(key)&&navigator.onLine&&cloud.session&&globalThis.fetch){
+        const cacheVersion=metadataCacheEpoch;
+        try{
+          const data=await basherApi('entry',{media:title.type,id:title.tmdbId});
+          if(state.detailToken!==token||state.generation!==generation||cacheVersion!==metadataCacheEpoch)return;
+          if(isTitleDetail(data,title)){
+            keepCredits(key,data);
+            if(recordRelease(title,data))refreshReleaseViews();
+            if(detail.tab==='about')renderDetail();
+          }
+        }catch{} // Existing saved details stay usable without the catalogue.
+      }
+      if(state.detailToken===token)await loadDetailRelease(detail);
+      return;
+    }
     try {
       const enriched=await getMetadata(title,force);
       if(state.detailToken!==token||state.generation!==generation)return;
@@ -1452,8 +1482,7 @@
         item?.rating!=null?el('p',{class:'ty-cinema-rating'},formatRating(item.rating)):null)));
   }
   function detailAbout(t,item,detail){
-    const facts=[detailFact('Director',t.directors.join(', ')),detailFact('Cast',t.actors.join(', ')),
-      detailFact('Studios',t.studios.join(', ')),detailFact('Country',titleCountries(t).map(countryName).join(', ')),
+    const facts=[...ledgerFacts(t),detailFact('Country',titleCountries(t).map(countryName).join(', ')),
       detailFact('Original language',t.language?languageName(t.language):'')].filter(Boolean);
     const overview=detailSection('Synopsis',el('p',{class:'ty-cinema-overview'},t.overview||'A synopsis is not available yet.'));
     const notes=item?personalNotes(item,detail):null;
@@ -1617,12 +1646,12 @@
       el('button',{type:'button',class:'button primary','data-focus-key':'detail-folders',onclick:()=>assignFolders(key)},folderNames.length?'Edit folders':'Add to folder')):null;
     const shortcuts=item?titleActions(item,{details:false,removable:false}):
       el('button',{type:'button',class:'button primary',onclick:()=>addResult(key)},'Add to watchlist');
-    const contents=[detailHero(t,item),shortcuts,folderRow,
+    const contents=[detailHero(t,item),shortcuts,t.type==='tv'?tvDetailLink(t,item):null,folderRow,
       el('div',{class:'ty-cinema-about'},busy?loading('Loading title details…'):error?notice('Additional details unavailable: '+error,'',btn('Retry details','retry-detail',{compact:true})):!t.overview?btn('Refresh details','retry-detail',{compact:true}):null,detailAbout(t,item,detail))];
     if(item) {
       const controls=[];
       // Retain the existing ability to mark a title watched without assigning a rating.
-      if(item.status!=='watched'){
+      if(item.status!=='watched'&&!item.television?.tracking){
         const forward=el('div',{class:'ty-detail-extra'},el('button',{type:'button',class:'button quiet',onclick:()=>{
           state.detail=null;state.detailToken++;
           confirmAction('Mark as watched?','This title will stay in Watched. You can add a rating later.','Mark watched',()=>{if(updateItem(key,{status:'watched'})){closeModal();toast('Moved to Watched.');}});
@@ -1631,7 +1660,7 @@
         controls.push(forward);
       }
       const actions=el('div',{class:'ty-title-actions'});
-      if(item.rating!==null)actions.append(el('button',{type:'button',class:'ty-quick basher-clear-rating',onclick:()=>{if(updateItem(key,{rating:null})){renderDetail();toast('Rating cleared. Title remains Watched.');}}},'Clear rating'));
+      if(item.rating!==null)actions.append(el('button',{type:'button',class:'ty-quick basher-clear-rating',onclick:()=>{if(updateItem(key,{rating:null})){renderDetail();toast(item.television?.tracking?'Series rating cleared.':'Rating cleared. Title remains Watched.');}}},'Clear rating'));
       actions.append(el('button',{type:'button',class:'ty-quick danger','aria-label':'Delete — '+t.title,onclick:()=>confirmRemoveTitle(key)},'Delete'));
       controls.push(actions);
       contents.push(el('div',{class:'detail-controls'},controls));
@@ -1658,7 +1687,7 @@
 
   // Version the public metadata cache only. Older builds cached the hardcoded
   // search response under unrelated queries; don't reuse those entries.
-  const metadataCacheVersion=2,rawDiscoveryCache=read(KEYS.cache,null);
+  const metadataCacheVersion=3,rawDiscoveryCache=read(KEYS.cache,null);
   let discoveryCache=rawDiscoveryCache?.version===metadataCacheVersion&&isObject(rawDiscoveryCache.entries)?rawDiscoveryCache.entries:{};
   const metadataRequests=new Map();
   let metadataCacheEpoch=0;
@@ -1896,7 +1925,12 @@
       if(!metadataRequests.has(key)){
         const epoch=metadataCacheEpoch;
         const request=(async()=>{
-          const data=validateMetadataResponse(await cloud.tmdb(path,params),path,params);
+          const entry=params.append_to_response?.includes('credits')&&/^\/(movie|tv)\/([1-9]\d*)$/.exec(path);
+          const fetchBase=()=>cloud.tmdb(path,params);
+          const response=entry&&globalThis.fetch&&cloud.session
+            ?await basherApi('entry',{media:entry[1],id:Number(entry[2])},force).catch(fetchBase)
+            :await fetchBase();
+          const data=validateMetadataResponse(response,path,params);
           if(epoch===metadataCacheEpoch){
             discoveryCache[key]={time:Date.now(),value:data};
             const entries=Object.entries(discoveryCache).sort((a,b)=>b[1].time-a[1].time).slice(0,40);
@@ -1925,7 +1959,7 @@
   }
   function shownResults(id,result){
     const src=result.items||[];
-    return src.filter(item=>(!isLean()||item.posterPath)&&
+    return src.filter(item=>
       (id!=='recommended'||!findItem(item.key)||result.keep?.has(item.key)&&isNewAddition(findItem(item.key))));
   }
   function pageControls(id,r){
@@ -1965,7 +1999,7 @@
     else if(busy)main=discoveryLoading(mode);
     else if(r.status==='error')main=notice(r.error,'error');
     else if(id==='recommended'&&r.items.length&&r.items.every(t=>!!findItem(t.key)))main=empty('Already in your library','Refresh for other picks or try another page.');
-    else if(isLean()&&r.items.length&&!r.items.some(t=>t.posterPath))main=empty('No posters available','Full mode includes titles without posters.');
+
     else main=empty('No matches',r.next?'Try the next page or change your filters.':'Try a different search or refresh.');
     return el('div',{class:'ty-results','aria-busy':String(busy)},head,r.note?notice(r.note):null,main,pageControls(id,r));
   }
@@ -1980,14 +2014,15 @@
     set('basher-discovery-view',active&&available?viewControl(discovery):null);
   }
   function renderSearchResults(){
-    renderSearchViewControls();
+    renderSearchViewControls();renderJournalBar();
+    if(iqRender())return;
     const result=state.search,n=shownResults('search',result).length;
     $('search-results-section').hidden=result.status==='idle';
     $('result-count').textContent=result.status==='ready'?n+' result'+(n===1?'':''):'';
     set('search-results',resultSection(result,'search',viewMode('search')));
   }
   function queryConfig(id){
-    const media=state.media,selected=isLean()?[]:[...state.genres],decade=isLean()?'all':state.searchDecade;
+    const media=state.media,selected=[...state.genres],decade=state.searchDecade;
     const query=state.query.trim(),current=season();
     let path,params={include_adult:false};
     if(id==='recommended'){
@@ -2062,7 +2097,7 @@
     const media=state.media,seed=seedTitle(),sign=media+':'+(seed?.key||'surprise');
     const seq=++tycheRequests.recommended,gen=state.generation,current=()=>seq===tycheRequests.recommended&&gen===state.generation&&state.media===media&&sign===media+':'+(seedTitle()?.key||'surprise');
     const old=state.recommended,previous=old.sign===sign?old:null;
-    const eligible=t=>t.type===media&&!findItem(t.key)&&(!isLean()||t.posterPath);
+    const eligible=t=>t.type===media&&!findItem(t.key);
     const publish=(pool,page,note='',keep=new Set())=>{
       if(!current())return;
       const available=pool.filter(t=>eligible(t)||keep.has(t.key)&&isNewAddition(findItem(t.key)));
@@ -2174,6 +2209,7 @@
     }
   }
   async function getPage(id,want=1,force=false,jump=false){
+    if(id==='search'&&state.query.trim())return iqSearch(want,force,jump);
     if(id==='recommended')return getRecommended(want,force,jump);
     const seq=++tycheRequests[id],gen=state.generation,cfg=queryConfig(id);
     if(id==='search')state.searchNeedsRefresh=false;
@@ -2315,7 +2351,7 @@
       grid.replaceChildren(...rows);
       if(buttons.includes(active))active.focus({preventScroll:true});
     };
-    if(typeof ResizeObserver==='function'){genreObserver=new ResizeObserver(layout);genreObserver.observe(grid);}
+    if(typeof ResizeObserver==='function'){genreObserver=new ResizeObserver(()=>requestAnimationFrame(layout));genreObserver.observe(grid);}
     layout();
     document.fonts?.ready.then(layout);
   }
@@ -2548,7 +2584,7 @@
     set('profile-tabs',[['rankings','Rankings'],['statistics','Statistics']].map(([id,name])=>pressed(name,'profile-tab',id,state.profileTab===id,'tab')));
     set('profile-content',
       state.profileTab==='rankings'
-        ? renderRankings()
+        ? (state.media==='tv'?tvRankings():renderRankings())
         : renderStatistics()
     );
   }
@@ -2848,8 +2884,8 @@
         stat('Up next',next,()=>showArchiveGroup('watching',{stage:'next'})),
         stat('Needs a rating',watched.length-rated.length,()=>showArchiveGroup('watched',{rating:'unrated'})),
         stat('Rated titles',rated.length,viewRated),
-        stat('Known watched runtime',Math.round(timed.reduce((total,i)=>total+i.runtime,0)/60)+' h'+(state.media==='tv'?' (episode duration estimates)':''),timed.length?()=>openStatTitles('Known watched runtime',timed):null)),
-      state.media==='movie'?releaseStatistics(items):null,favoritePanel,decadePanel);
+        state.media==='tv'?null:stat('Known watched runtime',Math.round(timed.reduce((total,i)=>total+i.runtime,0)/60)+' h',timed.length?()=>openStatTitles('Known watched runtime',timed):null)),
+      state.media==='movie'?(isLean()?null:releaseStatistics(items)):tvStatistics(items),isLean()?null:favoritePanel,advanced&&!isLean()?expandedStats(watched):null,isLean()?null:decadePanel);
   }
   let modusSection='account',profileWritePending=false;
   let avatarCache={id:null,generation:-1,status:'idle',url:'',pending:null,error:''},avatarWriting=false;
@@ -3031,12 +3067,12 @@
     const swatches=el('div',{class:'swatches'},Object.entries(accents).map(([name,color])=>el('button',{type:'button',class:'swatch',title:name,'aria-label':name,'aria-pressed':String(p.accent===name),style:{'--swatch':color},'data-action':'accent','data-value':name})),
       el('input',{class:'custom-color',type:'color','aria-label':'Custom accent color',title:'Custom accent',value:p.custom,'data-change':'custom-color'}));
     const appearancePanel=settingsGroup('Appearance',
+      setting('Interface',p.mode==='compact'?'Lean keeps titles and tracking in view.':'Automatic adapts to your screen. Lean shows the essentials. Full keeps filters visible.',segment([['automatic','Automatic'],['compact','Lean'],['full','Full']],'interface',p.mode)),
       setting('Theme','',segment([['dark','Dark'],['light','Light']],'theme',p.theme)),
       setting('Accent color','',swatches),
       setting('Font','',select('Font','font',[['system','System'],['cinzel','Cinzel / Palatino'],['trajan','Trajan / Copperplate'],['editorial','Editorial serif'],['rounded','Rounded'],['tyche','Tyche']],p.font)),
       setting('Persona icon','',profileChoices()),
       setting('Text size','',segment([['small','Small'],['medium','Medium'],['large','Large']],'size',p.size)),
-      setting('Interface','Automatic adapts to your screen. Compact groups filters into menus; Full shows all controls.',segment([['automatic','Automatic'],['compact','Compact'],['full','Full']],'interface',p.mode)),
       setting('Reset appearance','',btn('Restore defaults','restore-appearance',{compact:true})));
     const counts=state.data.items.length+' titles · '+state.data.folders.length+' folders';
     const syncStatus=state.cloudError||(state.syncing?'Syncing…':!navigator.onLine?'Offline · changes saved locally':state.cloudVersion===null?'First sync required':state.dirty?'Changes pending':'Synced · Cloud revision '+state.cloudVersion)+ ' — '+counts;
@@ -3053,17 +3089,18 @@
     const dataPanel=settingsGroup('Data & privacy',
       setting('Library backup','Includes ratings, folders and rankings.',btn('Export JSON','export',{compact:true})),
       state.account&&state.explore.items.length?setting('Explore backup','',btn('Export local JSON','export-local',{compact:true})):null,
+      setting('Recent activity','Searches and viewed titles stay on this device.',dirButton('Review',historyPanel)),
+      setting('Following','Check releases on this device.',dirButton('Manage',followingPanel)),
       setting('Discovery cache','',btn('Clear cache','clear-cache',{compact:true})),
       setting('Reset preferences','Does not delete your library.',btn('Reset','restore-defaults',{compact:true})),
       !state.account?setting('Delete local library','Permanently removes titles, ratings, folders and rankings from this device.',btn('Delete library','delete-library',{variant:'danger',compact:true,attrs:{disabled:state.syncing||transition}})):null);
     const connectionPanel=settingsGroup('About',
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
       setting('Metadata','Film Ledger uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data is supplied via TMDB / JustWatch.'),
-      setting('Version','Basher 1.5.11 · Archive & statistics'));
+      setting('Academy Awards','Individual credits indexed through the 98th ceremony. Coverage varies by film.',el('a',{href:'https://github.com/mattgrosso/film-awards-api',target:'_blank',rel:'noopener noreferrer',class:'dl-gold'},'Film Awards API ↗')),
+      setting('Version','Basher 2.0'));
     if(isLean()){
       for(const row of appearancePanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="size"],[data-action="interface"]'))row.remove();
-      for(const row of dataPanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="export"],[data-action="export-local"]'))row.remove();
-      for(const row of connectionPanel.querySelectorAll('.setting'))if(row.querySelector('h3')?.textContent!=='Metadata')row.remove();
     }
     const sections=[['account','Profile',accountPanel],['appearance','Appearance',appearancePanel],['data','Data & privacy',dataPanel],['about','About',connectionPanel]];
     const nav=el('div',{class:'filters ty-modus-nav',role:'group','aria-label':'Settings sections'},
@@ -3131,10 +3168,18 @@
     accent:b=>{state.prefs.accent=b.dataset.value;savePrefs();renderSettings();},
     size:b=>{state.prefs.size=b.dataset.value;savePrefs();renderSettings();},
     'ty-pose':b=>{const key=b.dataset.value;if(Object.hasOwn(tychePoses,key)){state.prefs.pose=key;savePrefs();renderSettings();}},
-    interface:b=>{state.prefs.mode=valid(b.dataset.value,['automatic','compact','full'],'automatic');savePrefs();renderSettings();},
+    interface:b=>{
+      state.prefs.mode=valid(b.dataset.value,['automatic','compact','full'],'automatic');
+      if(isLean()){
+        state.folder=state.decade=state.ratingFilter=state.releaseFilter=state.searchDecade='all';
+        state.genres.clear();state.rankType='top';state.searchTab='recommended';
+        state.searchNeedsRefresh=true;
+      }
+      savePrefs();renderSettings();
+    },
     'restore-appearance':()=>confirmAction('Restore appearance?','This restores the default colors, font, layout and icon. Your titles and account are unchanged.','Restore appearance',()=>{resetAppearance();closeModal();}),
     'restore-defaults':()=>confirmAction('Restore original defaults?','This resets all interface preferences, filters and view modes, but does not remove titles.','Restore defaults',()=>{
-      state.prefs=cleanPrefs({...defaults,explored:true});state.tab='watchlist';state.decade='all';state.folder='all';state.releaseFilter='all';state.ratingFilter='all';state.watchStage='next';state.genres.clear();state.searchDecade='all';state.query='';state.searchRequest++;state.search={status:'idle',items:[]};state.profileTab='rankings';state.media='movie';
+      iqReset();state.prefs=cleanPrefs({...defaults,explored:true});state.tab='watchlist';state.decade='all';state.folder='all';state.releaseFilter='all';state.ratingFilter='all';state.watchStage='next';state.genres.clear();state.searchDecade='all';state.query='';state.searchRequest++;state.search={status:'idle',items:[]};state.profileTab='rankings';state.media='movie';
     state.libraryQuery={};state.searchTab='recommended';
     state.discoveryRequest++;clearTycheRequests();state.discoveryStarted=false;
     state.recommended={status:'idle',items:[]};
@@ -3146,13 +3191,13 @@
     sync:()=>void perform(async()=>{await sync({force:true,allowInitialize:true});toast(state.cloudStatus==='synced'?'Library synced. Original legacy data unchanged.':state.cloudStatus==='pending'?'Local changes are queued for synchronization.':state.cloudError||'Sync is unavailable right now.');renderPage();}),
     merge:offerMerge,'sign-out':()=>void perform(signOut),
     export:()=>exportData(state.data,state.account?'account':'local'),'export-local':()=>exportData(state.explore,'local'),
-    'clear-cache':()=>{metadataCacheEpoch++;stopReleaseJob();releases.clear();removeKey(releaseCacheKey);metadataRequests.clear();heroLookups.clear();discoveryCache={};sortExtras.clear();sortWork.clear();removeKey(KEYS.cache);state.runtimeCache.clear();state.searchRequest++;state.discoveryRequest++;clearTycheRequests();state.search={status:'idle',items:[]};state.recommended={status:'idle',items:[]};state.seasonal={status:'idle',items:[]};state.discoveryStarted=false;state.searchNeedsRefresh=!!queryConfig('search');toast('Discovery cache cleared.');},
+    'clear-cache':()=>{iqReset();tvGuides.clear();tvSeasonCache.clear();tvChecks.clear();directoryCache.clear();directoryPending.clear();ledgerCredits.clear();metadataCacheEpoch++;stopReleaseJob();releases.clear();removeKey(releaseCacheKey);metadataRequests.clear();heroLookups.clear();discoveryCache={};sortExtras.clear();sortWork.clear();removeKey(KEYS.cache);state.runtimeCache.clear();state.searchRequest++;state.discoveryRequest++;clearTycheRequests();state.search={status:'idle',items:[]};state.recommended={status:'idle',items:[]};state.seasonal={status:'idle',items:[]};state.discoveryStarted=false;state.searchNeedsRefresh=!!queryConfig('search');toast('Discovery cache cleared.');},
     'delete-library':deleteLibrary
   };
   document.addEventListener('click',event=>{
     const button=event.target.closest('[data-nav],[data-action]');
     if(!button||button.disabled)return;
-    const nav=button.dataset.nav;if(nav){event.preventDefault();navigate(nav);return;}
+    const nav=button.dataset.nav;if(nav){event.preventDefault();if(iqProfileActive()&&state.page==='search'&&nav==='search'){iqGoHome();return;}navigate(nav);return;}
     const action=button.dataset.action;
     if(action?.startsWith('view:')){
       const name=action.slice(5);if(Object.hasOwn(state.prefs.views,name)&&name.startsWith(state.media+':')&&modes.includes(button.dataset.value)){state.prefs.views[name]=button.dataset.value;savePrefs();renderPage();}
@@ -3217,7 +3262,15 @@
     const svg=document.createElementNS(ns,'svg');
     for(const [k,v] of Object.entries({viewBox:'0 0 32 32',width:26,height:26,fill:'none',stroke:'currentColor','stroke-width':tychePoses[id]?1.56:1.9,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',class:'ty-icon'}))svg.setAttribute(k,v);
     const add=(tag,attrs)=>{const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);svg.append(node);};
-    if(id==='reel'){
+    if(id==='clapper'){
+      svg.setAttribute('viewBox','14 11 100 100');svg.setAttribute('stroke','none');
+      add('rect',{"x": "22", "y": "36", "width": "85", "height": "14", "rx": "3", "fill": "currentColor", "transform": "rotate(-16 22 51)"});
+      add('path',{"fill": "var(--bg)", "d": "M32 36h10l8 14H40zM55 36h10l8 14H63zM78 36h10l8 14H86z", "transform": "rotate(-16 22 51)"});
+      add('rect',{"x": "21", "y": "53", "width": "86", "height": "13", "rx": "3", "fill": "currentColor"});
+      add('path',{"fill": "var(--bg)", "d": "M42 53h10l-8 13H34zM65 53h10l-8 13H57zM88 53h10l-8 13H80z"});
+      add('path',{"d": "M21 64H107V99Q107 105 101 105H27Q21 105 21 99Z", "fill": "currentColor"});
+      add('path',{"fill": "var(--bg)", "d": "M40 71H62L63 78L59 74H50V82H56L59 79V88L56 85H50V95L54 98H40L44 95V74ZM65 71H79L75 74V95H83L89 89L87 98H65L69 95V74Z"});
+    }else if(id==='reel'){
       add('circle',{cx:16,cy:16,r:13});
       add('circle',{cx:16,cy:16,r:1.8});
       for(let i=0;i<5;i++){const angle=i*Math.PI*2/5-Math.PI/2;add('circle',{cx:16+7.4*Math.cos(angle),cy:16+7.4*Math.sin(angle),r:3,fill:'none'});}
@@ -3313,7 +3366,10 @@
     let fav=document.querySelector('link[rel="icon"]');
     if(!fav){fav=document.createElement('link');fav.rel='icon';document.head.append(fav)}
     fav.type='image/svg+xml';fav.removeAttribute('sizes');
-    fav.href='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="none" stroke="'+color+'" stroke-linejoin="round" stroke-width="2.3" d="'+tychePaths.clapper+'"/></svg>');
+    const logo=tycheIcon('clapper');
+    logo.setAttribute('xmlns','http://www.w3.org/2000/svg');
+    if(!logo.outerHTML)return;
+    fav.href='data:image/svg+xml,'+encodeURIComponent(logo.outerHTML.replaceAll('currentColor',color).replaceAll('var(--bg)',getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()));
   }
   function reducedMotion(){return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches}
   function tycheMotion(){
@@ -3348,6 +3404,7 @@
   // Never reload the document, clear storage, or initialize a cloud library.
   async function refreshCurrentPage(){
     if(transition||!navigator.onLine){toast('Offline — saved information is unchanged.');return;}
+    if(state.page==='search'&&iqProfileActive())return iqRefresh();
     const page=state.page,generation=state.generation;
     if(page==='search'){
       if(queryConfig('search')){
@@ -3362,6 +3419,7 @@
         await sync({force:true});
         if(state.generation===generation&&state.cloudStatus==='error')toast(state.cloudError||'Could not sync. Your library is unchanged.');
       }
+      if(state.generation===generation&&state.media==='tv'&&['library','profile'].includes(page))await tvCheckReleases(true);
       if(state.generation===generation&&state.page===page&&!$('modal').open)renderPage();
     }
   }
@@ -3371,7 +3429,7 @@
     const reel=tycheIcon('reel'),label=el('span',{class:'sr-only',role:'status','aria-live':'polite'});
     indicator.replaceChildren(reel,label);
     let start=null,distance=0,busy=false;
-    const mobile=()=>window.matchMedia('(pointer:coarse) and (max-width:900px)').matches;
+    const mobile=()=>window.matchMedia('(any-pointer: coarse)').matches;
     const blocked=()=>!mobile()||$('shell').hidden||$('modal').open||transition||busy;
     const draw=(pixels,mode)=>{
       distance=pixels;indicator.dataset.phase=mode;
@@ -3405,7 +3463,1354 @@
       void Promise.all([perform(refreshCurrentPage),new Promise(resolve=>setTimeout(resolve,400))]).finally(()=>{busy=false;reset();});
     },{passive:true});
   }
+  // A click follows a short, stationary primary pointer gesture. Keeping the
+  // dialog open through pointerup prevents the underlying grid receiving it.
+  function installTapDismiss(){
+    const dialog=$('modal'),body=$('modal-body');
+    const actionable='button,a,input,select,textarea,label,summary,video,audio,iframe,canvas,[contenteditable="true"],[role="button"],[role="slider"],[draggable="true"],[data-action]';
+    let pointer=null;
+    const modified=new WeakSet();
+    const changed=event=>{
+      const field=event.target;
+      if(field.matches('textarea,input:not([type=search]):not([type=hidden])'))modified.add(field);
+    };
+    dialog.addEventListener('input',changed);
+    dialog.addEventListener('change',changed);
+    function unsaved(){
+      if(state.detail?.noteDraft!==undefined&&state.detail.noteDraft!==str(findItem(state.detail.key)?.note))return true;
+      return [...body.querySelectorAll('textarea:not(#ty-personal-note),input')].some(field=>modified.has(field));
+    }
+    function requestDismiss(){
+      if(!dialog.open||transition||authPending)return;
+      if(!unsaved()){closeModal();return;}
+      if(dialog.querySelector('.dl-keep'))return;
+      const editing=document.activeElement;
+      const bar=el('div',{id:'dl-keep-message',class:'dl-keep',role:'alert'},
+        el('span',{},'Discard unsaved changes?'),
+        dirButton('Keep editing',()=>{bar.remove();if(editing?.isConnected)editing.focus({preventScroll:true});},'dl-gold'),
+        dirButton('Discard',closeModal,'danger'));
+      dialog.insertBefore(bar,body);
+      bar.querySelector('button').focus({preventScroll:true});
+    }
+    dialog.addEventListener('close',()=>{pointer=null;dialog.querySelector('.dl-keep')?.remove();});
+    dialog.addEventListener('cancel',event=>{if(unsaved()){event.preventDefault();requestDismiss();}});
+    dialog.addEventListener('pointerdown',event=>{
+      pointer=null;
+      if(event.button!==0||event.isPrimary===false||event.target.closest(actionable))return;
+      const tablet=matchMedia('(any-pointer: coarse) and (min-width: 600px)').matches||
+        (navigator.maxTouchPoints>1&&navigator.platform==='MacIntel')||/iPad/.test(navigator.userAgent)||
+        (event.pointerType!=='mouse'&&Math.max(screen.width,screen.height)>=1000);
+      const rect=dialog.getBoundingClientRect();
+      const backdrop=event.target===dialog&&(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom);
+      if(!tablet&&!backdrop)return;
+      pointer={id:event.pointerId,x:event.clientX,y:event.clientY,start:event.timeStamp,body:body.firstChild,target:event.target};
+    },true);
+    const moved=event=>pointer&&(event.pointerId!==pointer.id||Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>9);
+    dialog.addEventListener('pointermove',event=>{if(moved(event))pointer=null;},{passive:true,capture:true});
+    dialog.addEventListener('pointerup',event=>{if(moved(event))pointer=null;else if(pointer)pointer.done=true;},true);
+    for(const type of ['pointercancel','scroll','contextmenu'])dialog.addEventListener(type,()=>{pointer=null;},true);
+    dialog.addEventListener('click',event=>{
+      const tap=pointer;pointer=null;
+      const closeButton=event.target.closest('[data-action="close-modal"]');
+      if(!closeButton&&(!tap?.done||tap.body!==body.firstChild||tap.target!==event.target||
+        event.timeStamp-tap.start>750||event.target.closest(actionable)||window.getSelection()?.isCollapsed===false))return;
+      if(closeButton&&!unsaved())return;
+      event.stopPropagation();event.preventDefault();requestDismiss();
+    },true);
+  }
+
+
+// Indexed competitive award facts by TMDB person, film and category through the 98th Academy Awards.
+// Source: mattgrosso/film-awards-api, AcademyAwards.json (MIT). Only explicit individual credits with both IDs.
+const awardCategories=["Acting","Directing","Producing","Writing","Cinematography","Music","Editing","Costume","Design","Effects","Makeup","Casting","Sound"],oscarIndex={"1":[[838,1,0],[838,3,0],[11,1,0],[11,3,0]],"3":[[9281,0,0]],"7":[[862,3,0],[12,3,0],[10681,3,0],[10193,3,0]],"8":[[10193,3,0]],"10":[[12,3,0],[14160,3,0]],"11":[[12,3,0]],"13":[[12626,0,0]],"19":[[389015,0,1]],"24":[[105,3,0],[13,1,1]],"27":[[13,3,1],[9008,3,0],[612,3,0],[4922,3,0],[332562,3,0],[614560,2,0],[438631,3,0]],"28":[[13,2,1]],"29":[[13,2,1]],"30":[[13,2,1]],"31":[[2280,0,0],[9800,0,1],[13,0,1],[857,0,0],[8358,0,0],[501907,0,0]],"33":[[13,0,0]],"35":[[40842,0,1],[13681,0,1],[72976,0,0]],"36":[[13,4,0]],"37":[[13,5,0],[5255,5,0]],"38":[[16769,6,0],[856,6,1],[13,6,1]],"39":[[14,1,1],[530915,2,0],[530915,1,0],[530915,3,0],[858024,2,0]],"40":[[15,0,0],[15,1,0],[15,3,1]],"42":[[16,5,0]],"47":[[16,5,0]],"50":[[2731,0,0]],"64":[[49517,0,0],[399404,0,1],[614560,0,0]],"65":[[9443,0,0]],"70":[[36652,4,1],[94209,4,0],[84087,4,0]],"85":[[22,0,0],[866,0,0],[13885,0,0]],"98":[[1919,3,0],[777245,3,1]],"103":[[39781,0,0],[87492,0,0],[314365,0,0],[792307,0,0]],"108":[[1024,3,0],[120,2,0],[120,1,0],[120,3,0],[121,2,0],[122,2,1],[122,3,1],[122,1,1],[17654,2,0]],"110":[[2252,0,0],[334533,0,0],[490132,0,0]],"112":[[4518,0,0],[2567,0,1],[1259,0,0],[4517,0,0],[3902,0,0],[160588,0,1],[258480,0,0],[817758,0,0]],"116":[[4348,0,0],[205596,0,0]],"117":[[120,5,1],[122,5,1],[122,5,1],[44826,5,0]],"118":[[7863,0,1],[1934,0,0],[10876,0,0],[45269,0,0]],"120":[[581032,4,0]],"123":[[120,2,0],[121,2,0],[122,2,1]],"126":[[1024,3,0],[120,2,0],[120,3,0],[121,2,0],[122,2,1],[122,3,1],[122,5,1]],"128":[[120,3,0],[122,3,1]],"131":[[142,0,0]],"134":[[1677,0,1],[1538,0,0]],"138":[[680,1,0],[680,3,1],[16869,1,0],[16869,3,0],[68718,3,1],[466272,2,0],[466272,1,0],[466272,3,0]],"139":[[680,0,0]],"142":[[568,3,0]],"149":[[792,4,0],[2604,4,0],[820,4,1],[10219,4,0],[2567,4,1],[16869,4,0],[44826,4,1],[68718,4,0],[273248,4,0],[466272,4,0]],"151":[[278,4,0],[275,4,0],[9746,4,0],[134,4,0],[10778,4,0],[6977,4,0],[4512,4,0],[8055,4,0],[44264,4,0],[37724,4,0],[146233,4,0],[227306,4,0],[273481,4,0],[335984,4,1],[530915,4,1],[814757,4,0]],"153":[[9587,5,0],[278,5,0],[52856,5,0],[14,5,0],[4147,5,0],[12,5,0],[11774,5,0],[182,5,0],[10681,5,0],[10681,5,0],[37724,5,0],[140823,5,0],[296098,5,0],[274870,5,0],[530915,5,0]],"154":[[592,12,0],[42222,6,0],[28,6,0],[28,12,1],[251,6,0],[242,6,0],[409,6,1],[409,12,1],[2289,6,0]],"156":[[680,6,0],[16869,6,0]],"190":[[33,0,0],[33,1,1],[33,2,1],[322,2,0],[322,1,0],[70,2,1],[70,0,0],[70,1,1],[1251,2,0],[1251,1,0],[190859,2,0]],"192":[[60631,0,0],[403,0,0],[278,0,0],[70,0,1],[22954,0,0]],"193":[[475,0,0],[92283,0,0],[1051,0,1],[1632,0,0],[33,0,1]],"194":[[18774,0,0],[31651,0,0]],"201":[[38,3,1]],"202":[[492,3,0],[2757,3,0],[2757,3,0],[38,3,1]],"204":[[4584,0,0],[597,0,0],[11889,0,0],[38,0,0],[1440,0,0],[8055,0,1],[321697,0,0]],"205":[[600583,0,0]],"207":[[1999,0,0],[4566,0,0]],"222":[[38,3,1]],"223":[[1164,2,0],[1164,1,0],[194662,2,1],[194662,1,1],[194662,3,1],[281957,2,0],[281957,1,1]],"227":[[11703,0,1],[1890,0,0],[12626,0,0],[59,0,0]],"228":[[568,0,0],[37165,0,0],[12509,0,0],[590,0,0]],"240":[[935,1,0],[935,2,0],[935,3,0],[62,1,0],[62,9,1],[62,3,0],[185,1,0],[185,2,0],[185,3,0],[3175,1,0],[3175,2,0],[3175,3,0],[600,3,0]],"241":[[62,3,0]],"243":[[15421,4,0],[10784,4,1],[4176,4,0],[11121,4,1]],"244":[[679,6,0]],"270":[[1164,0,0]],"273":[[1164,3,0]],"275":[[142,4,0],[68730,4,0],[398978,4,0],[466420,4,0]],"278":[[142,5,1],[1164,5,1]],"280":[[68,3,0]],"282":[[168672,2,0],[872585,2,1]],"284":[[857,2,0]],"287":[[63,0,0],[4922,0,0],[60308,2,0],[60308,0,0],[76203,2,1],[318846,2,0],[466272,0,1],[911430,2,0]],"290":[[36811,0,0],[55347,0,1],[446791,0,0]],"293":[[20024,4,0]],"305":[[59,3,0]],"309":[[64,1,0],[64,3,1]],"322":[[1164,2,0],[314365,2,1],[281957,2,0]],"323":[[2118,1,0],[2118,2,0],[2118,3,1]],"324":[[45317,3,0],[475557,3,0]],"325":[[65,5,1]],"326":[[2118,0,1]],"335":[[4148,0,0],[340666,0,0]],"339":[[2619,3,0],[568,2,0],[453,2,1],[11499,2,0]],"348":[[642,3,1],[891,3,1]],"350":[[14295,0,0],[11184,0,0],[8272,0,0]],"351":[[15927,0,0],[28384,0,0]],"356":[[33,4,0]],"366":[[263115,3,0],[359724,2,0],[661539,2,0],[661539,1,0],[661539,3,0]],"368":[[69,0,1],[228970,0,0]],"369":[[426,8,0],[595,8,1],[9277,8,1],[33,8,0]],"372":[[68,3,0],[1934,3,1]],"374":[[68,3,0]],"375":[[9268,12,0],[5551,12,0],[1251,12,1],[3683,12,0],[190859,12,1],[363676,12,0]],"376":[[2118,2,0],[281957,2,0]],"378":[[551332,0,0]],"380":[[240,0,1],[103,0,0],[11778,0,0],[1578,0,1],[11005,0,0],[1598,0,0],[82693,0,0],[398978,2,0],[466420,0,0]],"382":[[10002,0,0]],"384":[[33,6,1],[70,6,0],[190859,6,0]],"388":[[11889,0,1]],"391":[[68,8,0],[9665,8,0],[879,8,0]],"405":[[1985,5,0],[7979,5,0],[49517,5,0],[766798,5,0]],"432":[[129670,4,0],[556984,4,0]],"433":[[69,6,0],[359724,6,1]],"448":[[226,0,1],[70,0,1]],"455":[[70,3,0],[1640,2,1],[1640,1,0],[1640,3,1],[1251,3,0]],"457":[[238,2,1],[70,2,1]],"460":[[3580,4,0]],"465":[[974576,2,0]],"468":[[71,1,0],[590,1,0],[8055,1,0]],"469":[[1934,5,1]],"470":[[71,3,0]],"471":[[205596,8,0]],"475":[[205596,8,0]],"477":[[38291,0,0],[71,0,0]],"488":[[840,1,0],[85,1,0],[601,1,0],[601,2,0],[873,2,0],[424,1,1],[424,2,1],[857,1,1],[857,2,0],[612,2,0],[612,1,0],[1251,2,0],[57212,2,0],[72976,2,0],[72976,1,0],[296098,2,0],[446354,2,0],[511809,2,0],[511809,1,0],[804095,2,0],[804095,1,0],[804095,3,0],[523607,2,0],[858024,2,0]],"489":[[601,2,0],[873,2,0],[745,2,0],[4464,2,0],[612,2,0],[4922,2,0],[57212,2,0],[72976,2,0]],"491":[[3055,5,0],[5928,5,0],[42607,5,0],[14811,5,1],[29449,5,0],[551,5,0],[84847,5,0],[84847,5,0],[42473,5,0],[5919,5,0],[578,5,1],[11,5,1],[840,5,0],[1924,5,0],[1891,5,0],[85,5,0],[601,5,1],[88451,5,0],[1892,5,0],[87,5,0],[38557,5,0],[10110,5,0],[6069,5,0],[31052,5,0],[2604,5,0],[89,5,0],[771,5,0],[771,5,0],[820,5,0],[879,5,0],[424,5,1],[10858,5,0],[11860,5,0],[11860,5,0],[819,5,0],[11831,5,0],[857,5,0],[10397,5,0],[2024,5,0],[644,5,0],[671,5,0],[640,5,0],[673,5,0],[1904,5,0],[612,5,0],[17578,5,0],[57212,5,0],[72976,5,0],[203833,5,0],[140607,5,0],[181808,5,0],[181812,5,0],[804095,5,0],[335977,5,0]],"492":[[424,4,1],[11831,4,0],[857,4,1],[2013,4,0],[57212,4,0],[72976,4,0],[511809,4,0]],"493":[[840,6,0],[85,6,1],[10110,6,0],[10998,6,0],[424,6,1],[857,6,1],[612,6,0],[72976,6,0]],"496":[[13,8,0],[19995,8,1],[57212,8,0],[72976,8,1],[804095,8,0]],"498":[[72976,7,0],[369885,7,0]],"500":[[2604,0,0],[9390,0,0],[334,0,0],[361743,2,0]],"504":[[687,1,0],[322,0,1]],"514":[[624,0,0],[26617,0,0],[14886,0,0],[829,0,0],[510,0,1],[18254,0,0],[11050,0,1],[2075,0,0],[40962,0,0],[881,0,0],[2898,0,1],[2755,0,0]],"515":[[11307,0,0],[12560,0,0],[11393,0,0],[10998,0,0],[859,0,0],[73873,0,0],[340613,0,0],[592984,0,0]],"516":[[18129,0,0],[14,0,0],[18701,0,0],[39781,0,0],[895549,0,0]],"518":[[462,2,0]],"522":[[654,0,0],[20540,0,0],[10633,0,1]],"524":[[2288,0,0],[44214,0,1],[376866,0,0]],"525":[[77,3,0],[27205,2,0],[27205,3,0],[374720,2,0],[374720,1,0],[872585,2,1],[872585,1,1],[872585,3,0]],"527":[[77,3,0]],"528":[[92311,0,0]],"529":[[549509,0,0]],"531":[[489,5,0],[607,5,0],[587,5,0],[10139,5,0]],"541":[[744,6,0],[8963,6,0]],"554":[[329865,2,0]],"555":[[10337,8,1],[290,8,0],[13,8,0],[4147,8,0],[1125,8,0],[44264,8,0],[270487,8,0],[466272,8,1],[591538,8,0]],"556":[[27205,2,0],[374720,2,0],[872585,2,1]],"557":[[9587,7,0],[39437,7,0],[2668,7,0],[1574,7,1],[11774,7,0],[1904,7,1],[13885,7,0],[10197,7,0],[12155,7,1],[58595,7,0],[224141,7,0],[259316,7,1]],"559":[[272,4,0],[1124,4,0],[155,4,0],[27205,4,1]],"563":[[77,6,0]],"564":[[80,3,0],[132344,3,0],[85350,2,0],[85350,1,0],[85350,3,0]],"568":[[80,3,0]],"569":[[2034,0,0],[80,3,0],[132344,3,0],[85350,0,0],[1299655,0,0]],"578":[[1541,1,0],[98,1,0],[855,1,0],[286217,2,0]],"580":[[85350,6,0]],"581":[[11778,2,1]],"587":[[29154,0,0]],"594":[[10013,4,0]],"595":[[9443,5,1]],"596":[[78,8,0]],"601":[[78,8,0]],"602":[[152,8,0],[78,8,0],[873,8,0],[380,8,0],[11597,8,0]],"606":[[197,7,0]],"638":[[9008,1,0],[9008,2,0],[9008,3,0],[2567,2,0]],"639":[[9008,2,0]],"647":[[1574,4,0],[1904,4,1]],"648":[[10644,3,0]],"656":[[11257,0,0]],"664":[[85,2,0],[873,2,0],[745,2,0],[4464,2,0],[4922,2,0]],"666":[[5183,4,0],[42222,4,0],[85,4,0]],"669":[[147362,8,0],[11,8,1],[1891,8,0],[85,8,1],[1892,8,0],[10110,8,0]],"670":[[601,12,1],[1892,12,0],[1892,12,0],[847,12,0],[89,12,1],[89,12,0],[1893,12,0],[10681,12,0],[10681,12,0]],"671":[[609,12,0],[11228,12,0]],"686":[[838,3,0]],"687":[[838,3,0]],"690":[[545611,0,1]],"707":[[403,0,0]],"715":[[42791,8,0],[147362,8,0],[856,8,0]],"719":[[11072,5,0],[1955,5,0]],"736":[[873,3,0]],"738":[[117,0,1]],"741":[[18197,0,0]],"769":[[9475,1,0],[9475,2,0]],"770":[[361743,2,0],[911430,2,0]],"772":[[90,3,0]],"774":[[90,3,0]],"776":[[1125,0,0]],"792":[[27094,4,0]],"793":[[4593,3,0],[5781,3,0]],"794":[[240,8,1],[24429,8,0],[28,8,0],[11393,8,0]],"795":[[3580,8,0]],"796":[[16769,8,0]],"799":[[96,5,0]],"819":[[1592,0,0],[73,0,0],[194662,0,0],[661539,0,0]],"827":[[26520,0,0]],"834":[[1939,1,0],[93,2,0],[3010,1,0]],"844":[[93,3,0]],"851":[[9427,5,1]],"852":[[1051,6,1],[28,6,0],[12102,6,0]],"853":[[10774,6,0],[16858,6,1]],"854":[[3083,0,0],[981,0,1],[1585,0,0],[11787,0,0],[93,0,0]],"855":[[32488,0,0]],"857":[[39940,0,0],[93,0,0]],"858":[[33710,5,0]],"860":[[3309,0,0]],"862":[[93,0,0],[990,0,0],[11202,0,1],[32082,0,0]],"870":[[11414,4,1],[93,4,0],[1941,4,0]],"871":[[93,6,0],[3010,6,0]],"874":[[43839,8,0],[42678,8,0],[1712,8,0],[1725,8,1],[15121,8,0],[5923,8,0],[52959,8,0],[10514,8,0],[11873,8,0]],"878":[[14030,12,1],[76002,12,0],[39282,12,0],[10730,12,0],[16214,12,0],[40160,12,0]],"879":[[12498,0,0],[12498,3,1],[10223,0,0]],"880":[[489,3,1],[68734,2,1]],"887":[[9428,3,0]],"892":[[4464,4,0]],"898":[[280,6,0]],"900":[[597,12,1],[120,12,0],[676,12,1],[121,12,0],[22,12,0],[122,12,1],[22,12,0],[254,12,1],[58,12,0],[58,12,0],[1726,12,0],[19995,12,0],[19995,12,0],[57158,12,0],[76600,12,0]],"906":[[4437,8,0],[8592,8,1]],"909":[[744,6,0],[8741,6,0]],"923":[[2321,0,0]],"929":[[98,2,1],[98,3,0]],"930":[[424,2,1],[98,2,1]],"931":[[3525,2,0],[98,2,1]],"932":[[98,3,0],[2567,3,0],[44826,3,0]],"933":[[10445,3,0],[98,3,0]],"934":[[9008,0,0],[98,0,1],[453,0,0]],"938":[[10511,0,0],[1372,0,0]],"943":[[98,4,0],[9833,4,0]],"944":[[98,8,0],[4982,8,0],[286217,8,0],[753342,8,0]],"945":[[679,8,0],[403,8,0],[98,8,0]],"946":[[98,7,1],[753342,7,0],[558449,7,0]],"947":[[380,5,0],[8587,5,1],[21539,5,0],[2898,5,0],[8741,5,0],[9837,5,0],[98,5,0],[10528,5,0],[27205,5,0],[157336,5,0],[374720,5,0],[438631,5,1]],"950":[[820,6,1],[489,6,0],[98,6,0],[855,6,1]],"955":[[219,0,0],[5038,0,1],[10197,0,0],[766798,0,0]],"982":[[11688,5,0],[11232,5,0],[2289,5,0],[373441,5,0]],"1002":[[7093,8,0]],"1004":[[925,0,0]],"1032":[[1578,1,0],[11051,1,0],[769,1,0],[769,3,0],[10436,3,0],[3131,1,0],[2567,1,0],[1422,1,1],[44826,2,0],[44826,1,0],[106646,2,0],[106646,1,0],[398978,2,0],[398978,1,0],[466420,2,0],[466420,1,0]],"1035":[[458737,3,0]],"1037":[[10337,0,0]],"1038":[[103,0,0],[10868,0,1],[274,0,1],[1945,0,0],[895549,0,0]],"1044":[[1578,4,0],[5503,4,0]],"1045":[[29451,5,1],[15,5,0],[43471,5,0],[4780,5,0],[103,5,0]],"1047":[[9549,6,1]],"1051":[[1162,7,0]],"1052":[[891,12,1],[20416,12,0],[9576,12,0],[526,12,0],[10015,12,0],[941,12,0],[24679,12,1],[33,12,0]],"1058":[[105,3,0]],"1060":[[856,4,0]],"1073":[[86837,2,0]],"1093":[[2323,2,0]],"1095":[[824,4,0]],"1096":[[152,8,0]],"1099":[[562,6,0]],"1114":[[44115,6,0]],"1121":[[1900,0,1],[470,0,0],[1054867,0,0]],"1126":[[110,1,0],[110,3,0]],"1128":[[8996,3,0]],"1129":[[855,4,0]],"1132":[[110,3,0]],"1137":[[409,0,1],[392,0,0]],"1146":[[80,3,0],[132344,3,0]],"1151":[[968,2,0]],"1152":[[11327,3,1],[792,1,1],[792,3,0],[6106,3,0],[2604,1,1],[2604,2,0],[2604,3,0],[820,1,0],[820,2,0],[820,3,0],[10858,3,0]],"1153":[[829,4,0]],"1154":[[11327,5,1],[535,5,1],[744,5,1]],"1155":[[746,8,1],[11597,8,0]],"1158":[[238,0,0],[9040,0,0],[240,0,0],[968,0,0],[17443,0,0],[8592,0,0],[9475,0,1],[9504,0,0],[398978,0,0]],"1160":[[859,0,0],[10875,0,0],[66599,0,0]],"1161":[[11873,0,0]],"1162":[[12235,0,0]],"1164":[[279,0,1]],"1204":[[10860,0,0],[114,0,0],[462,0,1],[152737,0,0]],"1208":[[14675,0,0]],"1213":[[10333,5,0],[5503,5,0],[6280,5,0],[7300,5,0],[8874,5,0],[6947,5,0],[4566,5,0],[13813,5,0],[581032,5,0]],"1222":[[16561,8,0],[61280,8,0],[26686,8,0],[4437,8,0],[15592,8,0]],"1223":[[275,1,0],[275,6,0],[275,3,1],[134,3,0],[6977,2,1],[6977,1,1],[6977,3,1],[6977,6,0],[12573,2,0],[12573,3,0],[44264,2,0],[44264,1,0],[44264,3,0],[296098,3,0],[537996,3,0]],"1224":[[275,6,0],[275,2,0],[275,3,1],[134,3,0],[6977,2,1],[6977,1,1],[6977,3,1],[6977,6,0],[12573,2,0],[12573,3,0],[44264,2,0],[44264,1,0],[44264,3,0],[296098,3,0],[537996,3,0]],"1225":[[258480,5,0],[359940,5,0],[674324,5,0]],"1226":[[2668,8,1],[11774,8,0],[58,8,0]],"1229":[[25188,0,0],[8348,0,0],[9663,0,0],[6521,0,0],[25196,0,1],[44264,0,0],[338766,0,0]],"1231":[[4995,0,0],[20024,0,0],[10712,0,0],[590,0,0],[284293,0,1]],"1233":[[398,0,1],[6538,0,0],[14359,0,0],[68722,0,0]],"1243":[[703,0,0],[703,1,1],[703,3,1],[15867,1,0],[15867,3,0],[696,3,0],[12762,1,0],[12762,3,0],[10849,3,0],[5143,1,0],[5143,3,1],[30890,3,0],[11562,1,0],[11562,3,0],[8217,3,0],[28384,3,0],[11382,1,0],[11382,3,0],[11448,3,0],[2639,3,0],[116,3,0],[59436,1,0],[59436,3,1],[160588,3,0]],"1245":[[492188,0,0],[515001,0,0]],"1251":[[4518,4,0]],"1255":[[24226,3,0],[586,3,0]],"1258":[[10410,4,0]],"1259":[[16642,5,0],[11416,5,0],[117,5,0],[10337,5,0],[10867,5,0],[273248,5,1]],"1260":[[117,8,0]],"1261":[[17984,8,0],[433,8,0],[12335,8,0],[42453,8,0],[117,8,0]],"1265":[[59436,2,0]],"1268":[[59436,2,0]],"1269":[[581,0,0],[581,1,1],[581,2,1]],"1271":[[242,0,0]],"1276":[[1550,0,0]],"1283":[[45609,0,0],[45269,0,0]],"1297":[[578,2,0],[24226,2,0],[403,2,1]],"1301":[[32054,4,0],[17993,4,0],[293,4,1]],"1304":[[14506,7,0],[10436,7,1],[118,7,0]],"1310":[[510,2,1],[279,2,1],[409,2,1]],"1313":[[120,4,1]],"1314":[[120,8,0],[121,8,0],[122,8,1],[254,8,0],[600583,8,0]],"1315":[[120,6,0],[324786,6,1]],"1320":[[121,8,0],[122,8,1]],"1322":[[120,7,0],[122,7,1],[616,7,0]],"1323":[[120,7,0],[120,9,1],[120,10,1],[122,7,1],[122,10,1],[254,9,1]],"1327":[[3033,0,0],[120,0,0]],"1351":[[146,2,0]],"1360":[[146,5,1],[146,5,0]],"1370":[[510,0,0]],"1373":[[120,8,0],[121,8,0],[122,8,1],[254,8,0],[49051,8,0]],"1376":[[121,6,0]],"1390":[[122,6,1]],"1461":[[231,0,1],[3291,1,0],[3291,3,0],[4566,0,0],[22947,0,0],[65057,0,0],[10316,3,0],[68734,2,1]],"1466":[[16363,0,0],[22998,0,0]],"1483":[[2289,5,0],[25196,5,1]],"1487":[[11004,5,1]],"1499":[[36652,6,0]],"1528":[[783,5,0],[12506,5,0],[12506,5,0],[859,5,0],[177,5,0]],"1531":[[11165,6,0],[42232,6,0],[606,6,0]],"1532":[[153,0,0]],"1546":[[43898,3,0],[13528,3,0]],"1551":[[9746,5,0],[590,5,0],[1259,5,0]],"1570":[[12405,4,1]],"1579":[[25196,0,0],[554230,3,0]],"1581":[[581,0,0],[41768,0,0]],"1587":[[419430,2,0],[487558,2,0]],"1614":[[146,1,0],[146,2,0],[142,1,1],[87827,2,0],[87827,1,1]],"1617":[[146,5,0],[146,3,0],[142,2,0]],"1618":[[146,3,0]],"1620":[[545611,0,1]],"1633":[[146,4,1]],"1635":[[146,6,0],[87827,6,0]],"1638":[[3131,12,0],[44826,12,1],[87827,12,0]],"1639":[[145,0,0],[46992,0,0]],"1640":[[1124566,0,0]],"1650":[[147,3,0],[1675,1,0],[1675,3,0]],"1652":[[147,3,0]],"1666":[[24134,0,1],[29005,0,0],[26941,0,0],[1919,0,0]],"1705":[[808,3,0]],"1706":[[808,3,0]],"1718":[[8818,8,0]],"1721":[[19995,6,0]],"1729":[[679,5,0],[4978,5,0],[2323,5,0],[568,5,0],[197,5,0],[597,5,1],[597,5,1],[453,5,0],[11093,5,0],[19995,5,0]],"1732":[[403,6,0]],"1733":[[10333,0,0],[31662,0,0],[59440,0,0]],"1734":[[13370,5,0]],"1744":[[15,6,0],[28577,1,0],[1725,1,1],[1725,2,1],[15121,1,1],[15121,2,1],[5923,2,0]],"1758":[[990,4,1]],"1760":[[35806,5,0],[33364,5,0],[5923,5,0],[871,5,0],[11202,5,0],[5924,5,0],[829,5,0],[14815,5,0],[794,5,1],[794,5,0],[16241,5,0],[152,5,0],[609,5,0],[12503,5,0],[5693,5,0],[402,5,0],[2118,5,0],[10674,5,0]],"1761":[[95358,5,0],[16081,5,0]],"1762":[[18978,4,0],[10730,4,0]],"1763":[[152,8,0]],"1765":[[152,8,0],[11050,8,0]],"1769":[[153,2,0],[153,3,1],[153,1,0]],"1776":[[11202,3,1],[238,1,0],[238,3,1],[838,2,0],[240,1,1],[240,2,1],[592,2,0],[592,3,0],[240,3,1],[28,1,0],[28,2,0],[28,3,0],[242,1,0],[242,2,0]],"1777":[[1999,2,0],[153,2,0]],"1783":[[152601,8,0]],"1788":[[29578,3,0]],"1802":[[152,8,0]],"1805":[[142,2,0],[142,3,1]],"1807":[[25188,3,0],[142,3,1]],"1808":[[10403,6,0]],"1809":[[7345,6,0],[97630,6,0]],"1810":[[142,0,0],[155,0,1]],"1811":[[14886,0,0]],"1812":[[142,0,0],[46705,0,0],[75900,0,0],[334541,0,0],[804095,0,0]],"1813":[[14976,0,0],[82695,0,1]],"1818":[[42489,0,0]],"1824":[[11050,8,0]],"1884":[[1412,3,0],[1900,1,1],[462,1,0]],"1891":[[1900,6,1],[1164,6,0],[281957,6,0],[911430,6,0]],"1892":[[489,0,0],[489,3,1],[22954,0,0],[286217,0,0],[334541,2,0]],"1893":[[4512,0,0],[334541,0,1]],"1896":[[205,0,0]],"1902":[[5143,0,1],[1552,0,0],[11382,0,1]],"1903":[[31918,0,0],[22176,0,0],[773,0,1],[68734,0,0]],"1918":[[1366,6,1]],"1920":[[10436,0,0],[9587,0,0]],"1922":[[1574,0,1]],"1927":[[12614,3,0]],"1931":[[164,3,0]],"1932":[[804,0,1],[6620,0,0],[27029,0,0],[164,0,0],[11206,0,0]],"1934":[[24748,0,1],[118872,0,0]],"1936":[[42731,0,1]],"1937":[[32610,0,0],[48993,0,0],[191227,0,0],[17264,0,0]],"1938":[[17729,5,0],[164,5,1],[52841,5,0],[164,5,1],[32488,5,1],[4808,5,0],[101226,5,0],[936,5,0],[11575,5,0],[1863,5,0],[42586,5,0],[42586,5,0],[40083,5,0],[12268,5,0],[9051,5,0],[9051,5,0],[12614,5,1],[52961,5,0]],"1939":[[42791,4,0],[11123,4,0]],"1940":[[25918,4,0],[104394,4,0],[804,4,0],[27029,4,0],[20139,4,0]],"1951":[[451,0,0]],"1963":[[5618,3,0]],"1979":[[629,0,1],[14,0,1]],"1981":[[115332,0,0]],"1994":[[1632,2,0]],"2000":[[102384,1,1],[143,1,1],[42814,1,0]],"2003":[[143,3,0]],"2004":[[143,3,0]],"2005":[[83989,4,0],[143,4,0],[289,4,0]],"2007":[[62000,0,0]],"2027":[[3175,5,1],[42232,5,1],[115332,5,0],[168,5,0]],"2032":[[37774,8,0]],"2033":[[10998,6,0]],"2034":[[12405,1,1],[44115,2,0],[44115,3,0]],"2036":[[264660,3,0]],"2037":[[872585,0,1]],"2038":[[376867,0,0]],"2039":[[674324,0,0]],"2048":[[24153,0,0]],"2090":[[25918,0,0],[32499,0,0],[29592,0,0]],"2091":[[3111,0,0],[42719,0,0],[24226,0,0]],"2092":[[68440,0,1]],"2106":[[433,2,0]],"2107":[[408,5,0],[10895,5,1],[22779,5,0],[14906,5,0],[15947,5,0],[13850,5,0],[11224,5,0],[162139,5,0]],"2108":[[288,6,1],[173,6,0]],"2113":[[3170,12,0],[14906,12,0],[15947,12,0],[11224,12,0]],"2117":[[19186,12,0],[103709,12,0],[433,12,0]],"2118":[[10671,8,0],[7227,8,0]],"2152":[[14,3,1]],"2157":[[801,0,0],[207,0,0],[177,0,0],[489,0,1]],"2163":[[177,3,0]],"2167":[[177,0,1]],"2176":[[820,0,0],[5503,0,1],[6973,0,0],[72976,0,0]],"2178":[[1523,0,1]],"2199":[[1389,3,0],[263115,3,0]],"2201":[[11174,0,0],[64685,0,0]],"2206":[[9684,0,0],[10511,0,0]],"2211":[[424,2,1]],"2212":[[860,3,0],[11005,2,0]],"2216":[[280,12,1],[2924,12,0],[280,12,1],[2924,12,0],[329,12,1],[329,12,1],[597,12,1],[857,12,1],[857,12,1],[1893,12,0],[585,12,0],[180,12,0],[12,12,0],[57212,12,0],[57212,12,0],[72976,12,0],[296098,12,0],[419704,12,0],[511809,12,0]],"2226":[[28145,1,0],[9576,1,0],[9576,2,0],[606,1,1],[606,2,1],[4566,2,0],[8055,2,0]],"2227":[[824,0,0],[590,0,1],[27585,0,0],[334543,0,0],[517088,0,0]],"2228":[[687,0,0],[9684,0,0],[10950,0,0],[322,0,1],[10139,0,1],[1054867,0,1]],"2229":[[492,0,0],[398,0,0]],"2231":[[680,0,0]],"2232":[[194662,0,0]],"2236":[[4518,2,0],[4347,2,0],[82695,2,0],[266856,2,0],[399404,2,0],[933260,2,0]],"2238":[[4518,2,0],[4347,2,0],[11499,2,0],[82695,2,0],[266856,2,0],[399404,2,0],[933260,2,0]],"2239":[[409,1,1],[409,3,0],[1213,3,0],[8055,2,0]],"2240":[[8818,4,0],[685691,4,0],[1317288,4,0]],"2241":[[9576,6,0],[606,6,0],[10875,6,0]],"2260":[[11005,3,0],[424,3,1],[3131,3,0],[60308,3,0],[398978,3,0]],"2282":[[783,0,1],[10337,0,0],[11826,0,0],[11093,0,0]],"2283":[[7980,0,0]],"2286":[[3175,4,1]],"2287":[[510,4,0]],"2289":[[15347,5,1],[15347,5,1],[18988,5,1],[46067,5,0],[606,5,1],[581,5,1],[10435,5,0]],"2295":[[12163,0,0]],"2296":[[2288,0,0]],"2307":[[804,4,0]],"2314":[[15375,0,0],[248,0,0]],"2366":[[14506,8,0],[10264,8,0],[10436,8,0],[628,8,0],[9746,8,0],[9746,7,0],[3131,8,0],[2567,8,1],[13885,8,1],[44826,8,1]],"2395":[[873,0,0],[251,0,1]],"2419":[[194,3,0]],"2420":[[194,3,0]],"2423":[[194,4,0],[2841,4,0],[767,4,0],[86829,4,0],[399404,4,0],[591538,4,0]],"2428":[[83990,1,0],[51759,1,0],[18727,1,0]],"2430":[[173749,3,0],[43898,3,0]],"2433":[[43888,0,0]],"2440":[[760099,0,0]],"2446":[[911430,2,0]],"2453":[[38772,0,1]],"2460":[[197,3,0]],"2461":[[197,1,1],[197,2,1],[324786,1,0]],"2481":[[10243,0,0]],"2483":[[4476,4,1],[197,4,1],[8741,4,0]],"2484":[[9665,6,0],[197,6,0],[1372,6,0]],"2486":[[6114,8,0],[857,8,0]],"2487":[[197,2,1]],"2488":[[197,2,1]],"2491":[[13562,0,0]],"2493":[[69605,0,0]],"2498":[[1859,3,0]],"2500":[[3592,5,0],[43799,5,0],[198,5,0],[218093,5,0]],"2505":[[9598,0,0]],"2523":[[1924,6,0],[10130,6,0]],"2524":[[281957,0,0]],"2530":[[10110,7,0],[652,7,0]],"2545":[[680,2,0],[489,2,0],[16869,2,0]],"2551":[[838,6,0],[11,6,1]],"2589":[[7984,3,0],[205,3,0]],"2590":[[205,3,0]],"2596":[[10995,4,0]],"2598":[[205,0,0]],"2621":[[2604,2,0],[820,2,0]],"2626":[[31174,8,0]],"2636":[[223,1,0],[13321,1,0],[4174,1,0],[567,1,0],[539,1,0]],"2637":[[6620,3,0],[213,3,0],[1725,3,0],[396,2,0],[396,3,0],[14030,2,0]],"2638":[[43795,0,0],[52362,0,0]],"2639":[[654,0,1]],"2641":[[28176,0,0],[11562,0,0],[522,0,1]],"2654":[[845,4,0],[567,4,0],[381,4,1],[33364,4,0]],"2655":[[213,6,0]],"2657":[[213,8,0],[147357,8,0],[14811,8,0],[12584,8,0]],"2662":[[43130,1,0],[3078,1,1],[24807,1,1],[34106,1,1],[3083,1,0],[1585,1,0]],"2663":[[16347,2,0],[11113,2,1]],"2665":[[67880,3,0],[289,3,1],[107774,3,0],[31944,3,0]],"2666":[[289,3,1]],"2667":[[11787,0,1]],"2669":[[43806,0,0]],"2690":[[9281,1,0],[207,1,0],[12157,3,0],[37165,1,0],[8619,2,0],[8619,1,0]],"2691":[[207,3,1]],"2702":[[9281,4,0],[380,4,0],[409,4,1],[2289,4,0],[76341,4,0]],"2704":[[947,5,1],[43001,5,0],[907,5,1],[33638,5,0],[26842,5,0],[15927,5,1],[9281,5,0],[10130,5,0],[251,5,0]],"2706":[[207,2,0]],"2707":[[207,2,0]],"2708":[[207,2,0]],"2709":[[8619,7,0]],"2710":[[597,1,1],[597,6,1],[597,2,1],[19995,2,0],[19995,1,0],[19995,6,0],[76600,2,0]],"2723":[[280,4,0]],"2746":[[33667,1,1],[702,1,0],[654,1,1],[220,1,0],[47249,1,0],[47249,2,0],[47249,3,0]],"2747":[[13321,3,0],[114077,3,0],[1810,3,0]],"2748":[[220,3,0],[40885,3,0]],"2749":[[220,0,0],[1712,0,0]],"2750":[[93775,0,0]],"2752":[[220,0,1]],"2753":[[12501,0,1]],"2760":[[62000,4,0],[76344,4,0],[15121,4,0]],"2761":[[289,6,0],[215689,6,0]],"2763":[[3084,8,0],[14710,8,0],[43516,8,1],[67967,8,0],[18050,8,0]],"2764":[[3111,8,0],[16347,8,0]],"2765":[[221,3,0]],"2766":[[62000,6,0]],"2768":[[217948,3,0],[42635,3,0]],"2769":[[221,0,0],[28569,0,0],[39495,0,0]],"2770":[[221,0,0],[1941,0,0]],"2773":[[16347,6,0],[13671,6,0],[11113,6,0]],"2774":[[1976,4,0],[770,4,1],[43807,4,0],[3309,4,0],[32563,4,0],[10242,4,0],[38805,4,0]],"2778":[[624,3,0],[5693,0,0]],"2787":[[138990,0,0]],"2838":[[226,0,0]],"2862":[[666277,2,0]],"2870":[[240,2,1],[28,2,0]],"2871":[[240,2,1],[28,2,0]],"2872":[[240,5,1],[242,5,0]],"2875":[[240,8,1],[24429,8,0],[28,8,0],[28176,8,0],[242,8,0]],"2876":[[1640,0,0]],"2882":[[2251,0,0]],"2887":[[41291,5,0]],"2888":[[8489,0,0],[1402,0,0],[614917,2,0],[614917,0,1]],"2889":[[28,12,1]],"2891":[[42641,1,0],[875,1,0]],"2895":[[52679,0,1]],"2896":[[42641,0,0]],"2916":[[180004,5,0],[23159,5,0],[52278,5,0],[33743,5,0]],"2920":[[30295,6,0]],"2926":[[120481,0,0],[37257,0,0]],"2940":[[121010,4,0]],"2945":[[1900,3,1],[231,3,0]],"2946":[[4566,2,0]],"2948":[[11450,2,0]],"2949":[[1165,5,0],[4922,5,0],[10315,5,0],[45269,5,0],[68734,5,0],[205220,5,0],[120467,5,1],[205596,5,0],[399055,5,1],[399174,5,0],[331482,5,0],[1062722,5,0]],"2950":[[3291,4,0],[7345,4,1]],"2954":[[1056360,0,0]],"2955":[[2757,0,1]],"2958":[[39503,0,0]],"2963":[[451,0,1],[2757,0,0]],"2975":[[15765,0,0]],"2988":[[2148,6,0],[242,6,0]],"2989":[[11873,3,0]],"2997":[[590,2,0],[6977,2,1],[37799,2,0],[44264,2,0],[64685,2,0],[109424,2,0],[120467,2,0],[393457,2,0],[391713,2,0]],"3019":[[2039,0,1]],"3026":[[881,2,0]],"3028":[[235,3,0]],"3029":[[235,3,0]],"3030":[[881,2,0]],"3032":[[881,6,0]],"3037":[[14741,0,1],[2054,0,0]],"3050":[[824,6,0]],"3051":[[745,0,0]],"3052":[[46992,0,0]],"3056":[[746,2,1]],"3063":[[4566,0,1]],"3078":[[746,5,1],[545611,5,0]],"3083":[[238,3,1],[240,3,1]],"3084":[[702,0,0],[1810,0,0],[18019,0,0],[654,0,1],[40885,0,0],[238,0,1],[1643,0,0],[32075,0,0]],"3085":[[238,0,0]],"3086":[[42593,0,0]],"3087":[[238,0,0],[28,0,0],[21887,0,0],[42121,0,1],[2895,0,0],[9422,0,0],[205587,0,0]],"3092":[[703,0,1],[18254,0,0],[9819,0,0],[6964,0,0]],"3094":[[240,0,0],[1366,0,0]],"3097":[[11030,4,0],[242,4,0]],"3098":[[238,5,0],[240,5,1]],"3099":[[84050,6,0],[15121,6,1],[5923,6,0],[14030,6,0],[238,6,0],[9277,6,1],[61280,6,0]],"3100":[[238,6,0],[11778,6,1],[2623,6,0]],"3103":[[238,12,0],[829,12,0],[792,12,1]],"3104":[[1051,12,0],[238,12,0],[9552,12,1],[3537,12,0],[279,12,1],[1816,12,0],[274,12,0],[409,12,1]],"3105":[[76002,12,0],[21711,12,0],[238,12,0],[11293,12,0],[42470,12,0],[3034,12,0],[39282,12,0],[11778,12,1],[16769,12,0],[11816,12,0],[38557,12,0]],"3113":[[1417,4,1]],"3129":[[11780,0,0]],"3131":[[519010,0,0]],"3136":[[1360,0,0]],"3141":[[10377,0,1],[1999,0,0],[12163,0,0]],"3142":[[9062,0,0]],"3146":[[1859,3,0],[29884,3,0],[51395,3,0],[996,1,0],[996,3,0],[28580,1,1],[28580,3,1],[61650,3,0],[599,1,0],[599,3,1],[25364,3,0],[632,1,0],[6620,1,0],[6620,3,0],[37257,1,0],[239,1,0],[239,3,0],[284,1,1],[284,2,1],[284,3,1],[1888,3,0]],"3147":[[239,3,0],[284,3,1],[1888,3,0]],"3148":[[173746,4,0],[22649,4,1],[131770,4,0],[94241,4,0],[150778,4,0],[16373,4,0],[22292,4,0],[61650,4,0],[19171,4,0],[6620,4,0],[28296,4,0],[43136,4,0],[239,4,0],[39219,4,0],[18647,4,0],[11897,4,0],[26520,4,0],[55106,4,0]],"3150":[[11414,0,0]],"3151":[[37853,0,1],[239,0,0],[284,0,0],[32488,0,0],[38714,0,1],[988,0,0],[130917,0,0],[15600,0,0]],"3159":[[60216,6,0],[28580,6,0],[599,6,0]],"3171":[[240,0,0]],"3172":[[240,0,0]],"3175":[[28,6,0],[11050,6,0],[12626,6,0],[2898,6,0]],"3177":[[28,12,1],[9549,12,1],[279,12,1],[409,12,1]],"3178":[[28,12,1]],"3186":[[37799,5,1],[508442,5,1],[614560,5,0]],"3190":[[318846,6,0],[429197,6,0],[646380,6,0]],"3196":[[1598,0,0]],"3223":[[10435,0,0],[7446,0,0],[872585,0,1]],"3224":[[18129,1,0],[1165,1,0]],"3225":[[24684,3,0],[167073,3,0]],"3234":[[3525,0,0],[10806,0,0]],"3238":[[3109,2,0]],"3249":[[28288,5,0],[46910,5,0],[43896,5,1],[151848,5,0],[1976,5,0],[27972,5,0],[770,5,0],[17801,5,0],[16442,5,0],[32847,5,1],[289,5,0],[42401,5,1],[120747,5,0],[43491,5,0],[43485,5,0],[41465,5,0],[217153,5,0],[62000,5,0],[35896,5,0],[32563,5,0],[49616,5,0],[216925,5,0],[10178,5,0],[51426,5,0]],"3252":[[188125,9,0],[99674,9,0],[62749,9,0],[96366,9,0]],"3255":[[28288,8,0],[3080,8,0],[66473,8,0],[162110,8,0],[43503,8,0],[17984,8,0],[433,8,0]],"3258":[[14030,12,1],[11165,12,0]],"3274":[[28,6,0],[9549,6,1],[242,6,0]],"3284":[[9800,5,1],[687,5,0]],"3285":[[4347,4,0],[96724,4,0]],"3288":[[245,3,0]],"3289":[[245,3,0]],"3290":[[245,3,0]],"3293":[[1985,0,1],[375262,0,0]],"3305":[[398978,2,0]],"3350":[[129193,5,0]],"3351":[[85640,4,0]],"3356":[[42538,4,0],[171341,4,0],[171343,4,0],[42614,4,0],[223,4,1],[4174,4,0],[97735,4,0],[29993,4,0]],"3357":[[770,9,0],[223,9,0],[19140,9,0],[42401,9,0],[4174,9,0]],"3358":[[43867,8,0],[30977,8,0],[770,8,1],[223,8,0],[1939,8,0],[17645,8,0],[43471,8,1],[217155,8,0],[120481,8,0],[705,8,0],[54139,8,0],[28434,8,0],[42567,8,0],[29577,8,0],[94529,8,0],[1810,8,0],[4460,8,0],[89158,8,0],[16535,8,0],[29912,8,1],[43333,8,0],[33218,8,0],[53879,8,0],[94257,8,0],[16520,8,1],[98508,8,0],[2576,8,1],[11571,8,0],[3010,8,0]],"3359":[[3084,0,0],[223,0,0],[22638,0,0],[23383,0,1],[23383,1,0],[43323,0,0],[18929,0,0],[44006,0,0],[993,0,0],[10518,0,0],[16241,0,0]],"3360":[[223,0,0],[11462,0,1],[85677,0,0]],"3361":[[705,0,1]],"3362":[[223,0,0]],"3366":[[32847,0,0],[43516,0,0],[11113,0,0]],"3373":[[770,9,0],[223,9,0],[42401,9,0],[34127,9,1]],"3375":[[218304,5,0],[218294,5,0],[40719,5,0],[112492,5,0],[22994,5,0],[218090,5,0],[16618,5,0],[16085,5,0],[252,5,0],[42476,5,0]],"3380":[[43905,0,0],[52863,0,1],[1976,0,1],[27972,0,0],[17801,0,0],[43802,0,0],[32847,0,0],[43307,0,0],[705,0,0],[85783,0,0],[10242,0,0]],"3382":[[43236,0,0]],"3383":[[77250,0,0],[995,0,1]],"3386":[[223,3,0],[887,3,1]],"3388":[[11050,1,1],[11050,2,1],[11050,3,1],[12626,2,0],[12626,3,0],[9390,2,0],[2898,2,0],[2898,3,0]],"3391":[[10013,0,0]],"3392":[[510,2,1],[10673,0,1]],"3393":[[9444,5,0]],"3394":[[510,6,0]],"3416":[[933260,0,0]],"3427":[[251,2,0]],"3431":[[251,3,1]],"3448":[[17661,5,1],[44323,5,0],[32430,5,0],[43326,5,0],[133792,5,1],[38724,5,0],[33725,5,1],[104602,5,0],[248,5,0],[74088,5,1],[17696,5,0],[73348,5,0],[32489,5,0],[52959,5,0]],"3449":[[39519,6,0],[916,6,1],[46059,6,0],[56150,6,0]],"3454":[[22522,4,0]],"3460":[[30197,0,0],[3034,3,0]],"3461":[[118872,0,1]],"3488":[[43739,8,0]],"3489":[[470,0,0],[80278,0,0]],"3490":[[423,0,1],[549509,0,1]],"3503":[[57158,12,0],[122917,12,0]],"3506":[[17654,2,0]],"3535":[[22522,5,0],[42470,5,0],[42222,5,0],[20813,5,1],[24735,5,0]],"3556":[[805,3,0],[829,1,0],[11121,1,0],[423,2,0],[423,1,1]],"3558":[[42122,3,0],[423,3,1],[2013,3,0]],"3559":[[423,2,0]],"3560":[[423,2,0]],"3561":[[423,4,0]],"3562":[[3573,5,1],[1715,5,0],[392,5,0]],"3563":[[424,8,1]],"3564":[[423,6,0]],"3569":[[16642,4,1],[12102,4,0],[5689,4,0],[15764,4,0]],"3571":[[9289,9,1]],"3573":[[4034,3,0]],"3583":[[1675,3,0]],"3599":[[25670,3,0]],"3609":[[84090,0,0],[42852,0,1]],"3616":[[16081,5,0],[16081,5,1],[42607,5,0],[13765,5,0],[13765,5,0],[252,5,0],[12614,5,1],[52961,5,0],[771,5,0],[879,5,0]],"3632":[[26516,3,0],[261,1,0],[261,3,0],[22013,3,1],[22383,1,0],[22383,3,0],[18900,1,0],[18900,3,0]],"3633":[[261,2,0]],"3634":[[702,3,0],[40478,3,0]],"3635":[[65488,0,0],[261,0,0],[14698,0,0],[23724,0,1],[396,0,1]],"3636":[[261,0,0],[990,0,0],[24748,0,0],[903,0,0],[42635,2,0],[19429,0,0],[24226,0,0],[11873,0,1],[11593,0,0],[4147,0,0]],"3637":[[42812,4,0],[20482,4,1],[261,4,0],[11897,4,0]],"3638":[[2897,3,1],[261,3,0],[38805,3,0],[28145,3,0]],"3642":[[14906,5,0],[14906,5,0],[15947,5,0],[13850,5,0]],"3643":[[26516,6,0],[982,6,0],[5925,6,0]],"3646":[[18283,12,0],[40633,12,0],[830,9,0],[43232,12,0]],"3647":[[98328,7,0],[32499,7,1],[185197,7,0],[52365,7,0],[43336,7,0],[28575,7,1],[43318,7,0],[193562,7,0],[1789,7,0],[207681,7,0]],"3648":[[26516,8,0],[17281,8,1],[213,8,0],[46623,8,0],[43007,8,0],[11085,8,0],[28367,8,0],[138990,8,0],[11897,8,0],[42791,8,0],[42797,8,0],[33364,8,0],[207681,8,0]],"3649":[[15919,8,0],[39940,8,1],[40885,8,1]],"3657":[[337401,7,0]],"3658":[[5143,2,0]],"3661":[[9459,6,0],[1578,6,1],[769,6,0],[3131,6,0],[2567,6,1],[1422,6,1],[44826,6,0],[398978,6,0],[466420,6,0]],"3672":[[15927,0,1]],"3683":[[82695,7,0],[306819,7,0]],"3718":[[497,2,0]],"3721":[[33,8,0]],"3753":[[37550,0,0]],"3769":[[12626,4,0],[10875,4,0],[3131,4,0]],"3771":[[10784,8,1]],"3778":[[907,2,0]],"3785":[[19171,0,0],[3110,0,0],[1406,0,1]],"3807":[[268,8,1]],"3810":[[5001,0,0],[6977,0,1],[45958,0,0],[517088,0,0]],"3892":[[45240,5,0],[23627,5,0],[80720,5,0],[25862,5,0],[43787,5,0],[108220,5,0],[43515,5,0],[43500,5,0],[28907,5,1],[27629,5,1],[33218,5,0],[39219,5,0],[164,5,1],[32488,5,1],[4808,5,0],[11575,5,0],[42586,5,0],[42586,5,0],[76002,5,0]],"3894":[[45317,0,1],[168672,0,0],[318846,0,0],[429197,0,0]],"3895":[[15598,0,0],[993,0,0],[38291,0,0],[5143,0,1],[1715,0,1],[8198,0,0]],"3896":[[424,0,0]],"3898":[[10784,6,1]],"3899":[[616,0,0]],"3904":[[8619,6,0],[155,6,0],[374720,6,1]],"3905":[[275,0,0]],"3910":[[1632,0,0],[275,0,1],[786,0,0],[9701,0,0],[359940,0,1],[581734,2,1],[581734,0,1],[777245,2,0]],"3926":[[5769,0,0],[4176,0,0],[42122,0,0],[41089,0,0],[462,0,0]],"3945":[[111315,8,0],[151935,8,0]],"3960":[[11257,4,0],[8293,4,0]],"3974":[[510,1,1],[279,1,1],[1630,1,0]],"3975":[[37258,3,0],[279,3,1]],"3985":[[280,6,0],[597,6,1]],"3987":[[280,6,0],[597,6,1]],"3990":[[174,10,0]],"3992":[[280,12,1],[13,12,0]],"3993":[[848,9,0],[601,9,1],[87,9,1],[11904,9,0],[2614,9,1],[847,9,0],[2756,9,1],[280,9,1],[329,9,1],[330,9,0],[1893,9,0],[644,9,0],[74,9,0]],"3995":[[280,10,1]],"3996":[[280,12,1],[13,12,0],[597,12,1],[686,12,0],[1893,12,0],[8358,12,0],[5255,12,0],[57212,12,0],[419704,12,0]],"3999":[[279,0,0]],"4008":[[25566,4,0],[279,4,0]],"4009":[[279,6,0]],"4011":[[279,6,0]],"4027":[[278,3,0],[497,2,0],[497,3,0]],"4028":[[278,2,0]],"4032":[[19101,8,0],[11000,8,0],[607,8,0],[11774,8,0],[58,8,0]],"4037":[[287,3,0]],"4038":[[23954,0,0],[1541,0,0],[2007,0,0],[10731,0,0],[687,0,1]],"4058":[[28176,8,0]],"4065":[[41131,1,0],[288,1,0],[11426,1,1],[27029,1,0],[43047,1,0],[43047,2,0],[874,1,1],[874,2,1],[42222,1,0]],"4066":[[25918,3,0],[1882,3,0],[288,3,0],[826,3,1],[10911,2,0],[10911,3,0],[66775,3,0]],"4068":[[24807,0,0],[16442,0,1],[19140,0,0],[27854,0,0],[288,0,1]],"4069":[[42328,0,0]],"4070":[[25009,0,0],[2438,0,1]],"4081":[[288,2,0],[10178,2,0],[11414,1,0],[11414,2,0],[821,1,0],[821,2,0],[30080,2,0],[1879,1,0],[1879,2,0]],"4082":[[3083,5,0],[43800,5,0],[56146,5,0],[151386,5,0],[25918,5,0],[288,5,1],[288,5,1],[17761,5,0],[17761,5,1],[43258,5,0],[1712,5,0],[93528,5,0],[11331,5,1],[18447,5,0],[11209,5,0],[11209,5,0],[93427,5,0],[10911,5,0],[27759,5,0],[27759,5,0],[17277,5,0],[150102,5,0]],"4083":[[977,4,1]],"4085":[[23159,8,0],[90984,8,0],[821,8,0]],"4090":[[38724,0,0],[284,0,0],[2690,0,0],[61280,0,0],[11050,0,1]],"4094":[[284,0,0]],"4100":[[25209,5,1],[17820,5,0],[29376,5,0],[16563,5,1],[13936,5,1]],"4101":[[1939,4,1],[120481,4,0],[94529,4,0],[15919,4,0],[216859,4,0],[284,4,0],[11897,4,0],[2690,4,0],[1888,4,0]],"4102":[[43802,6,0],[19140,6,1],[887,6,1],[37257,6,0],[284,6,1]],"4103":[[284,8,1],[983,8,0]],"4104":[[80086,8,0],[239,8,0],[284,8,1],[20139,8,0],[23518,8,0],[1888,8,0],[147357,8,0]],"4109":[[16905,1,0],[67880,1,0],[13696,1,0],[3087,1,0],[289,1,1]],"4110":[[289,0,0],[488,0,1],[10178,0,0]],"4111":[[27854,0,0],[13528,0,1],[32430,0,0],[43443,0,0],[38171,0,1],[4176,0,1],[12761,0,0]],"4113":[[3083,0,0],[289,0,0],[43307,0,0],[303,0,0]],"4114":[[963,0,0]],"4123":[[65550,2,0],[15421,2,0],[22522,2,0]],"4125":[[10907,8,1],[161512,8,0]],"4126":[[161512,8,0],[43517,8,0],[41465,8,0],[702,8,1],[3111,8,0],[16347,8,0],[72354,8,0],[32488,8,0],[13671,8,0],[11113,8,1],[49683,8,0],[396,8,1],[14030,8,1]],"4127":[[2769,7,1],[43232,7,1],[239,7,1],[39391,7,0]],"4135":[[9277,0,0],[16619,1,1],[11450,1,0],[11450,2,0]],"4137":[[293,3,0]],"4140":[[293,5,0]],"4148":[[616,8,0],[1904,8,1],[1247,8,0]],"4154":[[11159,0,0],[8545,0,0]],"4165":[[18712,0,0],[11209,2,0],[17529,0,1]],"4167":[[25918,6,1],[288,6,1]],"4173":[[274,0,1],[1245,0,0],[10858,0,0],[11831,0,0],[551332,0,0],[600354,0,1]],"4181":[[510,3,1],[38772,3,1],[9475,3,0]],"4184":[[16619,2,1],[26522,2,0]],"4185":[[19101,4,0],[2668,4,0],[11400,4,0],[9693,4,0],[8967,4,0],[49047,4,1],[194662,4,1],[281957,4,1]],"4186":[[2604,6,1],[820,6,1],[9390,6,0],[786,6,0]],"4188":[[30890,8,0]],"4238":[[273895,5,1],[392982,5,0]],"4248":[[10337,8,1],[290,8,0],[4147,8,0],[2268,8,0],[224141,8,0],[335984,8,0],[530915,8,0]],"4250":[[290,0,0]],"4280":[[2013,6,0],[974950,6,0]],"4297":[[12311,3,0]],"4302":[[93313,0,1],[118889,0,1],[14710,0,1],[16442,0,0]],"4308":[[43367,4,0],[26516,4,0],[595,4,0],[11385,4,0],[11575,4,0],[14689,4,0]],"4309":[[41357,6,0]],"4311":[[1712,8,0]],"4312":[[34233,7,1],[1712,7,0],[72354,7,0],[2428,7,0]],"4341":[[42565,3,1],[43604,3,0],[37089,3,1],[3084,3,0],[42756,3,0],[303,3,0]],"4343":[[101653,0,0]],"4345":[[52237,5,0],[41463,5,0],[25970,5,0],[45801,5,0],[26533,5,0],[22994,5,0],[43494,5,0]],"4346":[[23159,4,0]],"4347":[[11426,0,1],[541,0,0]],"4349":[[218367,8,0],[965,8,0],[162110,8,0],[43503,8,0],[30574,8,0]],"4350":[[38804,7,0],[28571,7,1],[705,7,1],[29993,7,1],[25673,7,1],[43358,7,0],[27191,7,0],[804,7,1],[6620,7,1],[65550,7,0],[381,7,0],[60525,7,0],[6844,7,0],[13320,7,0],[4933,7,0],[216859,7,0],[17677,7,0],[39219,7,1],[82792,7,0],[248,7,0],[11697,7,0],[43006,7,0],[39495,7,0],[169788,7,0],[42798,7,0],[216661,7,0],[23574,7,0],[51054,7,0],[49683,7,0],[56168,7,0],[42618,7,0],[10671,7,0],[9277,7,1],[983,7,0],[7227,7,0]],"4354":[[25670,9,0],[32558,9,1]],"4357":[[18712,3,0],[25673,3,1]],"4359":[[40885,6,0],[19186,6,0]],"4360":[[34662,5,0],[33726,5,0],[17696,5,0],[20391,5,0],[11034,5,1]],"4399":[[11121,2,0]],"4410":[[8429,3,0]],"4413":[[307,3,0],[43469,3,0],[8429,3,0],[43100,3,0]],"4415":[[307,3,0],[8429,3,0],[405,3,0],[12548,3,0],[439,1,0],[439,3,0],[422,1,0],[422,3,0],[11163,1,0],[7857,1,0],[7857,3,0],[42236,3,0]],"4421":[[65550,0,1],[93528,0,0]],"4422":[[8429,3,0]],"4430":[[524,0,0]],"4431":[[3526,0,0],[9576,0,1],[42087,0,0],[42045,0,0],[2263,0,0],[57834,0,1]],"4446":[[1164,2,0]],"4453":[[580175,1,0]],"4483":[[37247,0,0],[3116,0,0],[27094,0,0],[12102,0,1],[9576,0,0],[380,0,1],[586,0,0]],"4495":[[87492,0,0]],"4500":[[615,5,0]],"4501":[[581,4,1]],"4508":[[16442,3,0],[289,3,1]],"4509":[[16905,3,0]],"4512":[[6106,0,0],[31908,0,0]],"4513":[[25566,0,0]],"4514":[[37749,0,0]],"4517":[[1578,0,0],[769,0,1],[398978,0,0]],"4521":[[1366,0,0]],"4581":[[205220,2,0],[205220,3,0]],"4587":[[1365,0,1]],"4616":[[348,8,0]],"4671":[[603,6,1]],"4687":[[85350,0,1]],"4690":[[11778,0,1],[640,0,0]],"4701":[[194662,2,1]],"4723":[[2118,3,1],[322,3,0]],"4726":[[12509,0,1],[322,0,0]],"4745":[[322,2,0]],"4746":[[322,2,0],[1251,2,0],[190859,2,0]],"4762":[[4995,3,0],[334,3,0],[7345,2,0],[7345,1,0],[7345,3,0],[171274,3,0],[400617,2,0],[400617,1,0],[718032,2,0],[718032,1,0],[718032,3,0],[1054867,2,1],[1054867,1,1],[1054867,3,1]],"4764":[[1574,0,0]],"4765":[[891,0,1],[42222,0,1],[38772,0,0]],"4767":[[37799,2,0],[60308,2,0],[109424,2,0]],"4769":[[7345,2,0],[400617,2,0],[466420,2,0]],"4770":[[7345,2,0],[400617,2,0]],"4771":[[334,5,0]],"4772":[[1054867,11,1]],"4778":[[840,0,0],[19429,0,0]],"4784":[[32221,0,0],[228970,0,0],[492188,0,1]],"4786":[[783,1,1],[783,2,1]],"4800":[[29845,0,0],[10889,0,0]],"4810":[[10443,0,0]],"4818":[[637,0,1],[637,1,0],[637,3,0]],"4855":[[773,2,0]],"4857":[[773,2,0]],"4867":[[44214,4,0],[332562,4,0],[523607,4,0]],"4869":[[18254,6,0],[274,6,0]],"4935":[[7984,0,0]],"4945":[[85,9,1]],"4948":[[9451,3,0],[9675,3,1],[65057,2,0]],"4951":[[17264,6,0]],"4956":[[8416,3,0],[1643,1,0],[746,1,1],[746,3,1]],"4958":[[596,0,0],[389,2,0],[11816,0,1]],"4964":[[31918,6,0],[10633,6,1],[31657,1,0]],"4970":[[41206,3,0],[25431,3,0],[33575,3,0],[49683,0,0],[805,0,1]],"5004":[[947,0,0]],"5010":[[1999,2,0],[1999,3,0],[1440,3,0],[817758,2,0],[817758,1,0],[817758,3,0]],"5014":[[24134,3,1],[5767,3,0]],"5021":[[10269,8,0]],"5022":[[3175,8,1],[10269,8,0],[1213,8,0]],"5026":[[11645,1,0]],"5029":[[14638,1,0]],"5049":[[11327,0,0],[1955,0,0]],"5056":[[9443,6,0]],"5058":[[11,8,1],[348,8,0]],"5059":[[11,8,1],[348,8,0],[1891,8,0],[85,8,1],[2756,8,0]],"5061":[[11,7,1],[783,7,1]],"5064":[[11778,0,0],[12102,0,1],[12537,0,0],[15764,0,1],[12502,0,0],[606,0,0],[40962,0,0],[35119,0,0],[22414,0,0],[688,0,0],[53113,0,0],[26149,0,0],[2757,0,0],[350,0,0],[14359,0,0],[24803,0,0],[71688,0,1],[152737,0,0],[224141,0,0],[315664,0,0],[446354,0,0]],"5081":[[872585,0,0]],"5133":[[873,8,0],[19101,8,0],[11000,8,0],[607,8,0]],"5143":[[380,3,1]],"5144":[[380,3,1]],"5162":[[380,2,1],[10337,2,0],[840430,2,0]],"5165":[[68440,3,0]],"5166":[[20379,6,1],[380,6,0]],"5167":[[380,8,0]],"5181":[[567,3,0],[43236,3,0]],"5187":[[32558,9,1],[381,8,0],[39219,8,0],[11085,8,0],[2428,9,0],[17657,9,0]],"5188":[[43358,8,0],[804,8,0],[6620,8,0],[2438,8,0],[156566,8,0],[65550,8,1],[381,8,0],[60525,8,0],[6844,8,0],[13320,8,0],[426,8,0],[216859,8,0],[88376,8,0],[38151,8,0],[164,8,0],[94917,8,0],[170195,8,0],[24748,8,0],[39495,8,0],[33729,8,0],[51054,8,0],[13580,8,0],[56168,8,0]],"5216":[[489,1,0],[10139,1,0]],"5231":[[387,1,0],[387,3,0]],"5241":[[387,4,0]],"5242":[[387,6,0]],"5246":[[389,2,0],[389,3,0]],"5248":[[654,0,0],[43138,0,0]],"5251":[[31121,0,0],[12185,0,0]],"5261":[[654,4,1],[40478,4,0]],"5281":[[925,3,0],[487558,2,0],[487558,1,0],[487558,3,1]],"5287":[[487558,5,0],[581859,5,0]],"5288":[[12405,5,1],[12405,5,0],[12405,5,1],[44115,5,0],[44115,5,0]],"5289":[[487558,6,0]],"5292":[[12506,0,0],[9665,0,1],[1883,0,0],[10400,0,0],[2034,0,1],[87502,0,0],[393457,2,0],[393457,0,0],[413362,0,0],[591538,0,0]],"5293":[[792,0,0],[10873,0,0],[394117,0,0],[491472,0,0]],"5294":[[76203,0,0]],"5306":[[8816,1,0],[8816,3,0],[1715,1,0]],"5308":[[392,3,0]],"5309":[[17589,0,0],[1934,0,1],[392,0,0],[11889,0,0],[10773,0,0],[1259,0,0],[205220,0,0],[777270,0,0]],"5313":[[116014,0,0]],"5320":[[43350,0,0],[76000,0,0]],"5322":[[578,2,0],[24226,2,0],[881,2,0],[392,2,0]],"5324":[[392,2,0]],"5325":[[392,2,0]],"5327":[[745,6,0]],"5329":[[1715,8,0],[87827,8,0]],"5331":[[671,8,0],[674,8,0],[12444,8,0]],"5335":[[118340,10,0]],"5341":[[94529,0,0],[29912,0,0],[15421,0,0],[13580,0,0],[396,0,0],[22522,0,0],[37258,0,0]],"5342":[[396,1,0],[37247,1,1],[12502,1,0],[3525,1,0],[1245,2,0]],"5345":[[398,1,0],[87492,1,0]],"5346":[[398,3,0],[87492,3,0]],"5356":[[398,2,0]],"5357":[[398,2,0]],"5358":[[398,2,0]],"5359":[[87827,5,0],[87827,5,1]],"5361":[[60308,6,0]],"5371":[[39781,2,0]],"5381":[[12560,2,0],[462,2,0]],"5382":[[462,2,0],[68718,2,0]],"5387":[[475557,4,0]],"5388":[[537116,6,0],[402431,6,0]],"5389":[[168672,8,0],[549509,8,0]],"5391":[[168672,8,0]],"5392":[[168672,7,0]],"5396":[[405,3,0],[12548,3,0],[439,3,0],[422,3,0]],"5397":[[12548,3,0],[439,3,0],[422,3,0]],"5401":[[1810,0,1],[29592,0,1],[93528,0,0],[10604,0,0]],"5466":[[408,5,0],[11360,5,0],[11360,5,1],[3170,5,0],[3170,5,0]],"5467":[[408,5,0],[10895,5,1],[10895,5,1],[19140,5,0],[43787,5,0],[114186,5,0],[43515,5,0],[28367,5,0]],"5469":[[424,0,0],[409,0,0],[974576,0,0]],"5470":[[409,0,0]],"5472":[[34653,0,0],[45269,0,1]],"5488":[[409,5,1],[1213,5,0],[2289,5,0]],"5491":[[1955,8,0],[783,8,1],[11416,8,0],[859,8,1],[10435,8,0],[409,8,1],[671,8,0],[674,8,0],[12444,8,0],[12445,8,0],[259316,8,0]],"5493":[[13681,7,0],[409,7,1],[1213,7,0],[590,7,0],[615667,7,1]],"5547":[[9598,8,0]],"5548":[[9598,8,0]],"5563":[[31662,0,1]],"5575":[[453,3,1]],"5581":[[628,5,0],[1770,5,0],[1360,5,0],[1360,5,1]],"5582":[[10333,4,0],[414,4,0]],"5584":[[1669,6,0],[5503,6,0]],"5585":[[466272,8,1]],"5602":[[1955,1,0],[1955,3,0],[793,1,0],[1018,1,0]],"5605":[[42201,0,0],[404,0,0]],"5606":[[7340,0,0],[16769,0,1],[15600,0,0],[38557,0,0],[48259,0,0],[1999,0,0]],"5629":[[53939,4,1],[9665,4,1]],"5632":[[7345,8,0],[281957,8,0],[466420,8,0],[1317288,8,0]],"5634":[[16642,7,0],[1955,7,0],[12614,7,0],[4437,7,0],[38560,7,0],[76203,7,0]],"5643":[[49046,8,1]],"5655":[[9428,3,0],[83666,3,0],[120467,2,0],[120467,1,0],[120467,3,0]],"5656":[[10707,3,0],[492188,2,0],[492188,3,0],[346698,3,0]],"5657":[[2075,0,1],[116014,0,0],[18129,0,0]],"5664":[[745,2,0],[612,2,0]],"5667":[[120467,4,0]],"5671":[[3175,7,1],[9443,7,1],[606,7,0],[28176,7,0],[8592,7,0],[12524,7,0],[19076,7,0],[1887,7,1],[120467,7,1]],"5676":[[20271,0,0],[42229,0,0],[44658,0,0]],"5678":[[439,3,0],[422,3,0]],"5681":[[439,8,0],[439,7,1],[422,8,0],[422,7,1],[19120,8,0],[19120,7,0]],"5682":[[42726,0,0]],"5694":[[184,0,0]],"5696":[[13783,3,0],[42121,1,0]],"5697":[[403,3,1]],"5698":[[403,0,1],[1633,0,0]],"5707":[[403,2,1]],"5709":[[403,8,0]],"5710":[[403,7,0]],"5730":[[43442,0,0]],"5735":[[43354,3,0]],"5736":[[6620,3,0]],"5738":[[43442,0,0]],"5763":[[778,3,0]],"5779":[[313369,8,1]],"5788":[[13696,0,0],[3087,0,1],[40633,0,0]],"5805":[[42767,5,0],[34857,5,0],[17640,5,0],[17281,5,1],[1940,5,1],[82792,5,0],[22013,5,0],[43029,5,0],[76344,5,0],[2690,5,1],[11113,5,1],[32489,5,0],[12545,5,0]],"5806":[[77960,4,0],[17677,4,0],[430,4,0],[1725,4,1],[42797,4,0],[17657,4,0],[40140,4,0]],"5811":[[51092,3,0],[3520,3,0]],"5812":[[51092,3,0],[3520,3,0],[11010,3,0]],"5820":[[3131,2,0]],"5823":[[433,0,1],[15121,0,0],[12614,0,0]],"5826":[[43047,0,0]],"5827":[[43103,0,0]],"5833":[[2576,0,0]],"5834":[[433,1,0]],"5836":[[433,2,0],[433,3,0]],"5837":[[433,3,0]],"5838":[[433,5,1],[433,5,1],[11708,5,0],[12335,5,0],[12335,5,0],[42473,5,0],[16176,5,0],[16176,5,0],[88203,5,0]],"5839":[[433,5,1],[433,5,1],[11708,5,0],[12335,5,0],[12335,5,0],[42473,5,0],[16176,5,0],[16176,5,0],[88203,5,0]],"5840":[[17984,4,0],[433,4,0]],"5841":[[216887,6,0],[433,6,1]],"5842":[[433,8,0],[10514,8,0]],"5887":[[436,0,0]],"5950":[[753,0,0]],"5953":[[492,1,0],[152601,2,0],[152601,3,1],[152601,5,0]],"5957":[[152601,8,0],[274870,8,0]],"5996":[[5961,8,1]],"6011":[[86837,1,0],[86837,3,0]],"6027":[[37903,4,0]],"6033":[[61891,7,0],[974576,7,0]],"6048":[[857,2,0]],"6051":[[2604,6,1]],"6053":[[329865,8,0]],"6055":[[4922,8,1]],"6060":[[98,9,1],[1452,9,0],[58595,9,0],[49047,9,1],[330459,9,0],[575264,9,0],[753342,9,0],[670292,9,0],[1234821,9,0]],"6097":[[49046,8,1]],"6098":[[86837,2,0]],"6100":[[86837,2,0]],"6101":[[86837,2,0]],"6111":[[451,1,0],[451,3,0]],"6159":[[453,2,1],[453,1,1],[11499,2,0],[11499,1,0]],"6161":[[453,0,1]],"6167":[[16619,0,0],[804095,0,0]],"6189":[[568,6,1],[453,6,0],[921,6,0],[11499,6,0]],"6190":[[568,6,1],[453,6,0],[921,6,0],[11499,6,0]],"6191":[[1247,8,0]],"6192":[[8871,7,0]],"6193":[[1587,0,0],[2567,0,0],[1372,0,0],[106646,2,0],[106646,0,0],[281957,0,1],[466272,0,0],[1054867,0,0]],"6201":[[824,2,0],[614934,2,0]],"6203":[[454,8,0],[824,8,1],[824,7,1],[6972,7,0],[64682,8,1],[64682,7,1],[614934,2,0],[614934,8,0],[614934,7,0]],"6204":[[824,2,0]],"6208":[[454,8,0],[824,8,1]],"6241":[[119764,3,0]],"6340":[[462,3,0]],"6345":[[10712,4,0],[258480,4,0],[991708,4,0],[1038263,4,0]],"6346":[[947,6,1],[15421,6,0],[1955,6,0],[9386,6,0],[1389,6,0]],"6348":[[11382,7,0]],"6349":[[595,2,0],[891,1,0],[15764,3,0]],"6350":[[466,3,0]],"6352":[[28145,0,0],[466,0,1],[42222,0,0],[31657,0,1],[988,0,0],[11816,0,0],[31924,0,0]],"6355":[[1051,0,0],[16858,0,0]],"6358":[[891,8,1],[988,8,0]],"6379":[[46435,8,0],[45269,8,0],[82695,8,0],[306819,8,0]],"6410":[[1233413,11,0]],"6431":[[44214,1,0]],"6446":[[297761,10,1]],"6448":[[1162,1,0],[475,1,0],[5638,1,0]],"6449":[[475,0,0],[475,2,0],[31121,3,0],[12185,0,0],[12185,1,0],[12185,2,0],[12185,3,0],[18254,0,0],[18254,1,1],[18254,2,0],[18254,3,0],[10337,0,0],[10337,2,0],[9452,3,0]],"6450":[[475,0,0],[829,0,0],[10774,0,1]],"6451":[[475,0,0]],"6452":[[11426,4,1],[28528,4,0],[898,4,0],[29586,4,0],[475,4,1]],"6453":[[968,6,0],[18254,6,0],[11004,6,0]],"6455":[[475,7,0],[240,7,0],[10013,7,0]],"6457":[[27686,5,0]],"6461":[[475,0,1],[42635,0,0]],"6467":[[614934,8,0]],"6482":[[650,1,0],[650,3,0]],"6483":[[1051,3,1]],"6491":[[12537,6,0],[783,6,1],[1816,6,0]],"6494":[[25566,8,0],[279,8,1],[117,8,0]],"6542":[[482,5,0],[482,5,1]],"6553":[[1829,0,0],[11709,0,0]],"6571":[[3116,6,0]],"6577":[[31623,0,0],[174713,0,0]],"6581":[[278,6,0],[807,6,0],[9772,6,0]],"6584":[[907,8,1],[17917,8,1],[13765,8,0],[46067,8,0]],"6587":[[16153,0,0],[483,0,0],[32221,0,0]],"6588":[[974576,0,0]],"6593":[[88192,3,0],[16442,3,0],[963,3,0],[3090,1,1],[3090,3,1],[16958,1,0],[16958,3,0],[488,1,0],[488,3,0],[10910,1,0],[37103,3,0],[3010,0,0],[983,3,0],[2075,1,0]],"6594":[[654,2,1],[826,2,1],[947,2,1],[38646,2,0]],"6596":[[488,3,0]],"6598":[[31777,0,1],[43886,0,0],[981,0,0],[20640,0,0],[488,0,0],[50363,0,0],[43542,0,0],[14698,0,0],[43004,0,0],[1879,0,1],[18988,0,1],[11816,0,1]],"6599":[[43847,0,0]],"6601":[[43103,2,0],[17917,2,1]],"6603":[[16391,4,1],[11706,4,0],[53939,1,0],[84050,4,0]],"6604":[[10910,6,0],[17917,6,0],[4909,6,0]],"6605":[[14320,8,1]],"6609":[[11414,0,0]],"6613":[[489,0,0]],"6624":[[82693,2,0],[168672,2,0]],"6627":[[334541,2,0]],"6631":[[489,5,0]],"6637":[[44006,0,0]],"6648":[[614,3,0],[11602,3,0],[10238,1,0],[10238,2,0],[10238,3,0],[29454,1,0],[12761,3,0],[5961,1,0],[5961,3,0]],"6688":[[424,7,0],[423,7,0],[102651,7,0]],"6721":[[990,0,0],[7340,0,0],[1890,0,0]],"6725":[[43236,0,0]],"6728":[[475,3,0]],"6729":[[475,3,0],[42228,3,0],[12102,1,1],[12102,3,1],[13681,1,0],[13681,3,1],[11593,3,0]],"6730":[[496,3,0],[556984,0,0],[740985,3,0]],"6731":[[496,3,0],[740985,3,0]],"6732":[[496,3,0],[740985,3,0]],"6733":[[496,3,0],[740985,3,0]],"6748":[[10784,0,1]],"6779":[[10633,3,1]],"6789":[[4708,4,0]],"6793":[[947,8,1]],"6801":[[18254,8,0],[783,8,1]],"6804":[[581,0,0]],"6807":[[359940,0,1],[429197,0,0]],"6832":[[10183,0,0],[45317,0,1]],"6835":[[1723,3,0]],"6836":[[54979,0,0]],"6837":[[1888,0,1],[76002,0,0],[16561,0,0]],"6851":[[238,7,0],[25566,7,0]],"6855":[[19140,3,0]],"6870":[[8619,2,0]],"6875":[[2118,6,0]],"6877":[[8619,8,0]],"6880":[[8619,8,0],[74643,8,0]],"6883":[[76600,12,0]],"6885":[[504,0,1],[9701,0,0],[525661,0,0]],"6905":[[31657,0,0],[129670,0,0]],"6928":[[10784,3,0],[32047,3,0]],"6934":[[539,8,0],[821,8,0],[12708,8,0]],"6944":[[50014,0,1],[381284,0,0],[399055,0,0]],"6949":[[13681,0,0],[9386,0,0]],"6955":[[152601,2,0]],"6968":[[82695,0,0]],"6993":[[703,2,1]],"7018":[[712,3,0]],"7019":[[712,2,0]],"7021":[[4584,4,0]],"7022":[[31174,7,0]],"7050":[[14506,9,0]],"7056":[[8293,0,1],[1245,0,0],[7984,0,0],[4584,0,0],[4584,3,1]],"7065":[[510,3,1]],"7066":[[510,5,0],[2623,5,0],[2623,5,1]],"7067":[[396,4,1],[510,4,0],[42232,4,1],[24276,4,0],[22711,4,0]],"7068":[[510,6,0],[606,6,0]],"7071":[[510,0,1]],"7087":[[9806,3,0],[2062,3,0]],"7124":[[28580,0,1]],"7126":[[2075,6,0]],"7127":[[34233,8,0],[72354,8,0],[18978,8,1]],"7152":[[915935,0,0]],"7163":[[769,3,0]],"7182":[[541,5,0],[966,5,0],[94917,5,0],[60792,5,0],[595,5,0],[14689,5,0],[14689,5,0],[12639,5,0],[32489,5,1],[17529,5,0],[47737,5,0],[1621,5,0],[10436,5,0],[10712,5,0]],"7191":[[33,3,0]],"7202":[[28,4,1],[18254,4,1],[746,4,1],[8592,4,0]],"7211":[[9602,7,0]],"7229":[[5176,5,0],[12162,5,0]],"7231":[[581,6,1]],"7237":[[2118,8,0],[2657,8,0],[284054,8,1]],"7238":[[9359,7,0]],"7262":[[713,4,0]],"7270":[[10998,1,0]],"7301":[[43258,0,0]],"7302":[[539,0,0]],"7305":[[539,4,0]],"7306":[[539,8,0],[12708,8,0],[30080,8,1],[49683,8,0],[1879,8,0]],"7307":[[539,8,0]],"7310":[[25105,12,0],[12708,12,0],[33728,12,0],[30295,12,0],[21027,12,0],[28270,12,0]],"7331":[[29381,0,0],[20853,0,0],[43318,0,0]],"7335":[[25364,3,0],[11694,3,0],[114096,3,0]],"7337":[[204604,8,0],[43810,8,0],[44399,8,0],[110628,8,1],[109933,8,1],[67967,8,0],[120481,8,0],[29577,8,0],[541,8,0],[4825,8,0],[25105,8,0],[32488,8,0]],"7338":[[15,8,0],[965,8,0],[162110,8,0],[43503,8,0],[30574,8,0],[541,8,0],[42345,8,0]],"7339":[[29376,7,0],[3111,7,0]],"7347":[[632,0,0]],"7381":[[43266,0,0]],"7396":[[490132,2,1],[490132,3,1]],"7407":[[466420,2,0]],"7408":[[490132,2,1]],"7414":[[14,6,0]],"7418":[[44264,7,0],[313369,7,0],[537996,7,0],[615777,7,0]],"7422":[[20283,5,0]],"7427":[[546,0,0]],"7441":[[10139,7,0]],"7447":[[10744,0,0]],"7462":[[548,8,0]],"7467":[[4922,1,0],[37799,1,0],[614560,1,0]],"7475":[[4922,2,0],[37799,2,0],[614560,2,0]],"7479":[[37799,4,0],[65754,4,0]],"7482":[[2013,1,0]],"7499":[[152532,0,1]],"7501":[[43780,9,0],[851,3,0],[14320,3,0]],"7502":[[15919,0,1]],"7503":[[40885,0,1]],"7506":[[5919,2,0]],"7509":[[551,4,0]],"7510":[[3022,6,0],[27367,6,0],[19049,6,0],[11897,6,1],[551,6,0],[5919,6,1]],"7512":[[2428,8,0],[551,8,0],[5919,8,0]],"7513":[[10299,8,0],[14030,8,1],[551,8,0],[5919,8,0]],"7514":[[551,7,0],[46878,7,0],[47942,7,0]],"7529":[[547,5,0]],"7533":[[547,5,0]],"7537":[[152747,12,0],[284054,12,0],[284054,12,0],[1233413,12,0]],"7570":[[25189,0,0]],"7630":[[11293,3,0],[42222,3,1],[16619,3,1]],"7632":[[25673,0,0],[2576,0,1],[33364,0,1],[551,0,0]],"7640":[[82101,0,0]],"7641":[[43516,0,0],[17641,0,1],[33667,0,0]],"7642":[[43807,0,0]],"7646":[[8095,2,0]],"7647":[[12232,5,0],[56151,5,0],[94241,5,0],[23033,5,0],[996,5,0],[218087,5,0],[4174,5,1],[119764,5,0],[28580,5,0],[14638,5,0],[41206,5,1],[11620,5,0],[26175,5,0],[18019,5,0],[665,5,1],[16638,5,0],[16638,5,0]],"7648":[[965,4,0],[42401,4,0]],"7649":[[14638,6,0]],"7650":[[35262,8,0]],"7651":[[28270,8,0]],"7654":[[217187,12,0],[99492,12,0],[109258,12,0],[189885,12,0],[17729,12,1],[84079,12,0]],"7662":[[43471,3,0]],"7663":[[43802,0,0],[19140,0,0],[27367,0,1]],"7666":[[27367,0,0]],"7667":[[43802,0,0]],"7668":[[85574,0,0]],"7681":[[2323,2,0]],"7684":[[705,0,0],[108232,0,0],[65787,0,0],[25955,0,0],[4952,0,0],[898,0,0]],"7687":[[51395,8,0],[121010,8,0],[32120,8,0],[109881,8,0],[131764,8,1],[106882,8,0],[599,8,1],[29993,8,1],[6620,8,0],[2438,8,0],[156566,8,0],[65550,8,1],[381,8,0],[60525,8,0],[6844,8,0],[13320,8,0],[426,8,0],[216859,8,0],[88376,8,0],[38151,8,0],[164,8,0],[94917,8,0],[170195,8,0],[24748,8,0],[39495,8,0],[33729,8,0]],"7688":[[120801,8,0],[109881,8,0],[106882,8,0],[599,8,1],[29993,8,1],[6620,8,0],[156566,8,0],[6844,8,0],[13320,8,0],[164,8,0],[8095,8,1],[2428,8,0]],"7712":[[12162,6,1]],"7714":[[8367,5,0],[1909,5,0]],"7715":[[5548,6,0],[562,6,0],[402,6,0]],"7719":[[117,7,0]],"7726":[[11327,2,0]],"7727":[[848,9,0],[847,9,0],[329,9,1],[8840,9,0],[563,9,0]],"7735":[[872585,7,0]],"7757":[[5183,8,0],[783,8,1]],"7763":[[550,12,0],[4922,12,0],[37799,12,0],[65754,12,0],[65754,12,0],[181808,12,0],[181808,12,0],[614560,12,0],[508442,12,0]],"7764":[[847,12,0],[89,12,1],[2924,12,0],[329,12,1],[857,12,1],[550,12,0],[180,12,0],[57212,12,0],[152747,12,0]],"7765":[[576,3,0]],"7766":[[576,3,0]],"7767":[[576,3,0]],"7769":[[576,5,0],[994,5,0],[10747,5,0]],"7783":[[1541,4,0]],"7788":[[25566,8,0]],"7795":[[37247,3,0],[12185,1,0]],"7844":[[581,3,1]],"7847":[[581,2,1]],"7848":[[581,8,0]],"7849":[[581,8,0],[857,8,0]],"7850":[[581,7,0]],"7854":[[568,3,0]],"7855":[[568,8,0],[8871,8,0]],"7857":[[568,8,0],[8871,8,0]],"7859":[[568,9,0]],"7878":[[10193,2,0]],"7879":[[862,3,0],[10193,3,0]],"7885":[[25566,5,0],[25566,5,0],[11393,5,0],[1552,5,0],[2302,5,0],[12280,5,0],[862,5,0],[862,5,0],[10539,5,0],[2657,5,0],[9487,5,0],[9447,5,0],[863,5,0],[1597,5,0],[585,5,1],[585,5,0],[920,5,0],[10198,5,0],[10198,5,0],[10193,5,1],[492188,5,0],[301528,5,0]],"7888":[[2614,9,1],[879,9,0]],"7906":[[11382,0,0]],"7911":[[862,3,0]],"7930":[[2062,3,0]],"7940":[[14160,2,0]],"8157":[[10020,12,0],[812,12,0],[9806,12,0],[2062,12,0]],"8158":[[585,12,0],[12,12,0],[9806,12,1],[2062,12,0],[14160,12,0],[10193,12,0]],"8183":[[568,0,0]],"8215":[[14,2,1],[10139,2,0],[82693,2,0]],"8216":[[14,2,1],[10139,2,0]],"8217":[[42737,4,0],[22383,4,0],[18900,4,0],[642,4,1],[5122,4,0],[10396,4,0],[14291,4,0],[9422,4,0],[14,4,1],[4147,4,1]],"8219":[[14,6,0],[45269,6,0]],"8222":[[63,7,0],[1360,7,0]],"8237":[[4952,0,0]],"8243":[[185197,8,0],[43350,8,0],[130424,8,0],[65550,8,1],[381,8,0],[216859,8,0],[88376,8,0],[94917,8,0]],"8246":[[17443,3,0],[13776,3,0],[380,1,1],[2302,3,0],[10337,1,0],[10337,2,0]],"8251":[[586,3,0]],"8252":[[599,0,0],[632,0,1],[10774,0,0]],"8253":[[28120,0,0]],"8254":[[34689,0,1],[23518,0,0]],"8258":[[25188,0,1]],"8261":[[22288,5,0]],"8293":[[1407,0,1],[221902,0,0]],"8297":[[680,3,1]],"8307":[[590,6,0]],"8308":[[66775,8,0],[25566,8,0]],"8328":[[28,3,0]],"8330":[[28,2,0]],"8339":[[240,8,1],[24429,8,0],[28,8,0],[9549,8,0]],"8351":[[16323,0,0]],"8376":[[168,12,0],[812,12,0],[18,12,0],[76341,12,1],[335984,12,0],[438631,12,1]],"8383":[[68,8,0],[18320,8,0]],"8384":[[5279,8,0],[2268,8,0],[87827,8,0],[120467,8,1],[224141,8,0],[259316,8,0]],"8401":[[286217,2,0]],"8403":[[590,3,0],[8055,3,0]],"8406":[[1245,2,0]],"8412":[[420809,10,0]],"8422":[[40842,5,1],[109251,5,0]],"8424":[[185,6,0]],"8425":[[510,6,0],[11,6,1]],"8428":[[873,7,0]],"8436":[[11012,0,0],[46797,0,0]],"8437":[[9576,0,0]],"8448":[[590,2,0]],"8482":[[595,1,0]],"8483":[[595,3,1],[42121,3,1],[47908,3,0]],"8487":[[18050,0,0],[19049,0,0],[33667,0,0],[15497,0,0],[595,0,1]],"8488":[[595,0,0]],"8500":[[43896,1,1],[995,1,0],[596,1,1],[43266,1,1],[3109,1,1],[3109,2,0]],"8501":[[596,3,0],[180114,3,0]],"8502":[[26718,3,0],[705,2,1],[9289,2,0]],"8503":[[77250,5,0],[43867,5,0],[112674,5,0],[43839,5,1],[43854,5,0],[115109,5,0],[3084,5,0],[31685,5,0],[130841,5,0],[32093,5,0],[108222,5,1],[29884,5,0],[43266,5,0],[29882,5,0],[109933,5,0],[43516,5,1],[69204,5,0],[84084,5,0],[218092,5,0],[18050,5,0],[27686,5,0],[118908,5,0],[44534,5,0],[106825,5,1],[62694,5,0],[201074,5,0],[120481,5,0],[705,5,0],[42567,5,0],[29577,5,0],[65787,5,1],[46011,5,1],[21468,5,0],[53879,5,1],[33218,5,0],[38171,5,0],[16520,5,1],[17352,5,0],[57103,5,0],[2576,5,0],[25105,5,0],[11897,5,0],[2428,5,0],[18978,5,1],[10671,5,0]],"8504":[[43893,4,0],[27973,4,0],[3084,4,1],[52859,4,0],[15,4,0]],"8505":[[596,6,0]],"8506":[[108224,8,0],[84298,8,0],[112951,8,0],[120977,8,1],[31507,8,1],[27973,8,0],[43854,8,0],[204604,8,0],[43810,8,0],[43266,8,1],[44399,8,0],[110628,8,1],[109933,8,1],[56135,8,0],[43443,8,0],[702,8,1],[16618,8,0],[654,8,1],[2428,8,0],[11165,8,0]],"8507":[[41463,8,0],[35262,8,0],[42401,8,0]],"8508":[[43266,8,1],[44399,8,0],[110628,8,1],[109933,8,1],[43516,8,1],[67967,8,0],[1939,8,0],[84084,8,1],[18050,8,0],[17645,8,0],[43471,8,1],[56135,8,0],[217155,8,0],[120481,8,0],[705,8,0],[54139,8,0],[28434,8,0],[42567,8,0],[29577,8,0],[1810,8,0],[4460,8,0]],"8509":[[29993,7,1]],"8511":[[29882,9,0],[74012,9,1],[84084,9,0],[188116,9,0],[36336,9,0]],"8512":[[29882,9,0]],"8513":[[84095,12,0],[142142,12,0],[149991,12,0],[78734,12,0],[148675,12,0],[115109,9,1],[115109,12,0],[60400,9,0],[596,12,0],[49609,9,0],[43266,12,0],[110628,12,0],[43516,12,0],[84084,12,1]],"8514":[[17487,6,1],[25430,6,0]],"8515":[[596,0,1]],"8523":[[597,4,1]],"8524":[[14811,8,0],[691,8,0],[679,8,0],[597,8,1]],"8526":[[1891,8,0],[85,8,1],[1892,8,0],[597,8,1]],"8527":[[597,7,1],[83533,7,0]],"8528":[[8741,2,0],[8967,2,0]],"8529":[[597,2,1],[19995,2,0],[76600,2,0]],"8534":[[1700,0,1],[9440,0,0],[2755,0,0],[292011,0,0]],"8535":[[597,0,0]],"8556":[[838,6,0],[578,6,1]],"8557":[[598,1,0]],"8558":[[840,8,0]],"8561":[[598,3,0]],"8577":[[598,4,0]],"8578":[[598,6,0]],"8582":[[578,12,1]],"8586":[[17984,9,0]],"8606":[[874,0,0]],"8617":[[1859,3,0],[51395,3,0],[28580,3,1],[54568,3,0],[61650,3,0],[599,2,0],[599,3,1],[16535,3,1],[16520,2,0]],"8618":[[599,3,1]],"8619":[[38023,5,0],[38023,5,0],[223,5,0],[3022,5,0],[11462,5,0],[43490,5,0],[26701,5,0],[599,5,1],[25673,5,1],[65212,5,0],[27029,5,0],[43012,5,0]],"8620":[[104214,4,0],[60216,4,0],[996,4,0],[28580,4,0],[599,4,0],[16380,4,0],[30036,4,0]],"8621":[[599,6,0],[40885,6,0]],"8622":[[83990,8,0],[51759,8,0],[173668,8,0],[42641,8,0],[22649,8,0],[43898,8,0],[43419,8,0],[126777,8,0],[36851,8,0],[131770,8,0],[83360,8,0],[51395,8,0],[121010,8,0],[63617,8,0],[60216,8,0],[27854,8,0],[32120,8,0],[120801,8,0],[109881,8,0],[131764,8,1],[106882,8,0],[599,8,1],[29993,8,1]],"8623":[[28571,8,1],[599,8,1],[173,8,1]],"8629":[[42538,0,0],[53796,0,0],[599,0,0]],"8630":[[599,0,0]],"8631":[[599,0,0]],"8636":[[27191,1,0],[27191,2,1],[6844,2,0]],"8640":[[217163,5,0],[17804,5,1],[129529,5,1],[574,5,1],[43240,5,0],[1377,5,0],[101226,5,0]],"8641":[[217163,5,0],[17804,5,1],[129529,5,1],[574,5,1],[43240,5,0],[1377,5,0],[101226,5,0]],"8642":[[600,3,0]],"8643":[[600,3,0]],"8680":[[7345,8,0],[72976,8,1]],"8685":[[37165,3,0]],"8691":[[974950,0,1]],"8706":[[2756,8,0]],"8708":[[1551,12,0]],"8713":[[22301,4,0],[37658,4,1],[17801,4,0],[177751,4,0],[119764,4,0]],"8714":[[16902,4,0],[16442,4,0],[32921,4,0]],"8715":[[19075,6,1],[37658,6,1],[10907,6,1],[17761,6,0]],"8725":[[770,0,0],[51395,0,0],[54568,0,1],[62694,0,0],[28571,0,1]],"8727":[[43879,0,0],[126777,0,0]],"8750":[[9549,4,0],[11393,4,0],[11076,4,0],[2024,4,0],[615,4,0],[423612,4,0]],"8752":[[1669,6,0],[1637,6,0]],"8756":[[198469,7,0],[10264,7,0]],"8780":[[612,3,0],[72976,3,0],[804095,2,0],[804095,3,0]],"8785":[[777270,0,0]],"8795":[[59436,8,0]],"8828":[[32275,0,0]],"8841":[[43266,0,1]],"8844":[[12560,3,0],[31052,2,0],[31052,3,0],[13697,3,0]],"8845":[[619,5,0],[7300,5,0]],"8847":[[9326,6,0]],"8857":[[42797,0,0]],"8858":[[22947,2,0]],"8863":[[42158,6,0]],"8867":[[16561,8,0],[61280,8,0],[26686,8,0],[15739,8,0],[2758,8,0]],"8868":[[11034,7,1]],"8883":[[42473,8,0]],"8884":[[10935,8,0]],"8885":[[16858,7,1],[15764,7,0],[35144,7,0],[10337,7,1],[11597,7,0],[4688,7,0],[4148,7,0]],"8889":[[61280,12,0]],"8891":[[11009,0,0],[680,0,0]],"8893":[[23210,0,0]],"8921":[[8818,8,0]],"8922":[[5183,7,1],[4192,7,1],[11121,7,1],[11483,7,0],[879,7,0],[10481,7,0]],"8924":[[11499,0,0]],"8929":[[623,1,0],[623,3,0]],"8930":[[623,3,0]],"8939":[[11002,10,0],[3036,10,0]],"8941":[[783,12,0]],"8943":[[87,9,1],[856,9,1],[8077,9,0]],"8944":[[545611,0,1]],"8945":[[623,0,1]],"8949":[[624,3,0],[55306,0,0]],"8950":[[935,3,0],[624,3,0]],"8963":[[26617,0,0]],"8965":[[625,1,0],[11416,1,0]],"8966":[[625,3,0]],"8967":[[11327,2,0],[9443,2,1],[625,2,0],[11416,2,0]],"8969":[[625,4,1],[11416,4,1],[1770,4,0],[8055,4,0]],"8970":[[625,6,1],[11416,6,0]],"8974":[[42175,7,0],[15927,7,0]],"8975":[[625,0,0]],"8976":[[625,0,1]],"8999":[[627,3,0]],"9021":[[11386,2,0]],"9022":[[8055,2,0]],"9026":[[14506,8,0],[10264,8,0],[628,8,0],[9746,8,0],[3131,8,0],[2567,8,1],[13885,8,1],[44826,8,1]],"9027":[[9300,7,0],[45609,7,0],[1934,7,1],[1808,7,0],[3131,7,0],[2567,7,1],[10773,7,0],[18320,7,1],[44638,7,0],[44826,7,0],[258480,7,0],[150689,7,0],[400650,7,0],[375262,7,0],[398978,7,0]],"9029":[[11386,0,0]],"9033":[[629,3,1],[361743,2,0],[361743,3,0]],"9039":[[424694,6,1]],"9046":[[11382,0,0]],"9049":[[770,1,1]],"9054":[[22387,1,0]],"9055":[[2769,2,1],[17281,2,1]],"9056":[[630,5,1],[25862,5,0],[59964,5,0],[108220,5,0],[43515,5,0],[113757,5,0],[43500,5,0],[45628,5,0],[3111,5,0]],"9057":[[55604,4,0],[18770,4,0],[16958,4,0],[42196,4,0]],"9059":[[28575,8,0],[28000,8,1]],"9060":[[30630,8,0],[630,8,0],[11620,8,0],[43232,8,0],[65488,8,0],[17281,8,1],[665,8,1],[213,8,0]],"9061":[[45184,8,0],[94257,8,0],[8095,8,1],[23574,8,0],[36815,8,0],[2161,8,1],[16081,8,0],[14030,8,1],[11165,8,0]],"9062":[[173582,8,1],[175035,8,0],[43689,8,1],[43879,8,0],[43277,8,0],[30630,8,0],[43847,8,0],[630,8,0],[43818,8,1],[121695,8,0],[54635,8,0],[84087,8,1],[22387,8,0],[37631,8,0],[43518,8,0],[13528,8,1],[43501,8,0],[16559,8,0],[17641,8,0],[19049,8,1],[45184,8,0],[43436,8,1],[36633,8,0],[25209,8,0],[103934,8,0],[2769,8,1],[11620,8,0],[32499,8,1],[185197,8,0],[18019,8,1],[43350,8,0],[130424,8,0],[44711,8,0],[43336,8,0],[18283,8,0],[26516,8,0],[28575,8,0],[28000,8,1],[29592,8,0]],"9063":[[43879,8,0],[43277,8,0],[54635,8,0],[84087,8,1],[22387,8,0],[37631,8,0],[43518,8,0],[13528,8,1],[43501,8,0],[16559,8,0],[17641,8,0],[19049,8,1],[45184,8,0],[43436,8,1],[36633,8,0],[25209,8,0],[103934,8,0],[2769,8,1],[32499,8,1],[185197,8,0],[18019,8,1],[43350,8,0],[130424,8,0],[44711,8,0],[43336,8,0],[18283,8,0],[26516,8,0],[28575,8,0],[28000,8,1],[29592,8,0],[43232,8,0],[65488,8,0]],"9066":[[3111,0,0],[821,0,0]],"9067":[[112951,0,0],[79372,0,0]],"9071":[[111315,0,0]],"9079":[[218341,5,0]],"9080":[[631,4,1],[112951,4,0],[43501,4,0],[19049,4,1],[25209,4,0],[17820,4,0]],"9081":[[631,4,1],[3019,4,0],[50070,4,0],[183632,4,0]],"9083":[[631,8,0]],"9088":[[82474,0,1],[22692,0,0]],"9103":[[1908,4,0],[821,4,0],[11576,4,0],[30080,4,1],[2161,4,0],[52959,4,0],[10671,4,0],[10803,4,0]],"9104":[[11571,8,0]],"9136":[[348,9,1]],"9137":[[634,0,0],[1574,0,0],[2289,0,1],[491283,0,1]],"9150":[[82695,2,0]],"9152":[[4584,5,0],[10549,5,0]],"9153":[[866,8,0]],"9154":[[1574,6,1]],"9163":[[11327,6,0],[3537,6,0],[1632,6,0],[11663,6,0],[7984,6,0],[8818,6,0]],"9168":[[11327,1,0],[1632,1,0]],"9178":[[2898,2,0],[4148,8,0]],"9179":[[10436,8,0]],"9181":[[1934,2,1],[1900,2,0]],"9182":[[1900,2,0]],"9199":[[4476,8,0],[616,8,0]],"9217":[[903,5,0],[74896,5,0],[75641,5,0],[11449,5,0],[42158,5,0],[36912,5,0]],"9232":[[637,2,0]],"9233":[[637,2,0]],"9234":[[637,3,0]],"9244":[[637,6,0]],"9245":[[637,5,1]],"9247":[[74216,7,0],[24192,7,0],[25560,7,0],[6003,7,1],[42236,7,1]],"9248":[[12502,3,0],[639,3,0],[858,3,0]],"9251":[[858,5,0],[9087,5,0],[2925,5,0],[10312,5,0],[9473,5,0],[400650,5,0],[400650,5,0]],"9255":[[2302,7,0]],"9269":[[2118,8,0],[2657,8,0],[4464,8,0],[1247,8,0]],"9273":[[1444,0,0],[14359,0,0],[45317,0,0],[68722,0,0],[168672,0,0],[429197,0,0]],"9349":[[603,12,1]],"9358":[[4708,8,0],[11121,8,1]],"9402":[[348,9,1],[848,9,0]],"9424":[[13475,10,1]],"9432":[[10137,9,0]],"9560":[[25188,0,0],[9552,0,0],[16153,0,1],[37672,0,0],[98864,0,0],[641,0,0]],"9577":[[642,1,0],[9277,1,1]],"9578":[[642,2,0],[2075,2,0]],"9580":[[3681,5,0],[15598,5,0],[12208,5,0],[642,5,1],[642,5,1],[13665,5,1]],"9582":[[11072,6,0]],"9587":[[705,8,0],[29577,8,0],[94529,8,0],[29912,8,1],[43333,8,0],[33218,8,0],[53879,8,0],[94257,8,0],[16520,8,1],[98508,8,0],[2576,8,1],[11571,8,0],[8095,8,1],[23574,8,0],[15121,8,0],[2161,8,1],[5923,8,0],[16081,8,0],[52959,8,0],[14030,8,1],[11165,8,0]],"9591":[[642,12,0]],"9592":[[642,12,0]],"9593":[[603,9,1]],"9594":[[37247,0,0]],"9599":[[25188,0,1]],"9614":[[535,4,0],[168,4,0]],"9615":[[1538,6,0]],"9619":[[6977,12,0],[6977,12,0],[44264,12,0],[44264,12,0],[49047,12,1],[86829,12,0],[426426,12,0],[426426,12,0]],"9622":[[879,9,0],[676,9,0]],"9626":[[115332,0,0]],"9640":[[745,0,0]],"9642":[[1213,0,0],[2289,0,0]],"9646":[[9829,6,0]],"9651":[[6977,12,0],[44264,12,0],[44264,12,0]],"9737":[[38646,7,1]],"9747":[[4593,3,0],[5781,3,0],[10644,3,0]],"9777":[[9390,0,1]],"9780":[[15765,0,0],[505642,0,0]],"9788":[[465914,0,1]],"9789":[[651,1,0],[3121,1,0],[3121,2,0],[10403,1,0],[695,1,0],[5279,2,0],[5279,1,0]],"9791":[[20640,3,1],[651,3,1]],"9793":[[651,2,0]],"9796":[[77915,5,1],[131861,5,0]],"9797":[[651,6,0],[11072,6,0]],"9798":[[56168,8,0]],"9799":[[16535,8,0],[94257,8,0],[2576,8,1],[23574,8,0],[2161,8,1],[16081,8,0]],"9805":[[651,0,0]],"9820":[[49047,8,0]],"9823":[[268,8,1],[2668,8,1]],"9827":[[1160360,0,0]],"9850":[[654,3,1]],"9851":[[654,5,0]],"9852":[[84097,6,0],[3598,6,1],[654,6,1]],"9857":[[702,0,1],[654,0,0]],"9867":[[874,4,1]],"9869":[[2897,8,0],[3175,8,1],[691,8,0],[2758,8,0],[11318,8,1]],"9880":[[9549,0,0]],"9898":[[36731,0,0]],"9905":[[42724,7,0]],"9916":[[46932,3,1],[4176,3,0]],"9949":[[387,12,0]],"9955":[[66775,7,0],[147362,7,0]],"9964":[[601,3,0]],"9965":[[601,4,0],[873,4,0],[10110,4,0],[2302,4,0],[10337,4,0]],"9966":[[601,6,0]],"9967":[[3291,8,0]],"9971":[[601,12,1],[105,12,1],[856,12,1],[1551,12,0]],"9987":[[857,2,0]],"9994":[[2898,0,1],[113947,0,0]],"10001":[[31507,1,0],[3084,1,0],[17801,1,0],[43802,1,0],[27367,1,1],[887,1,1],[28571,1,0],[20853,1,0],[804,1,0],[804,2,0],[43258,1,0],[43258,2,0],[665,1,1],[42740,1,0]],"10003":[[94251,3,0],[665,3,0]],"10004":[[43388,2,0],[11620,2,0],[665,2,1]],"10005":[[18770,4,0],[43388,4,1],[11620,4,0],[32499,4,1],[13936,4,0],[665,4,1],[11085,4,0],[16081,4,0],[37247,4,0],[41357,4,0],[25188,4,0],[9277,4,0],[17599,4,0],[19610,4,0],[61280,4,0],[37672,4,0]],"10006":[[31623,6,0],[665,6,1]],"10007":[[43388,6,1],[11620,6,0],[16563,6,0],[665,6,1],[11575,6,0],[76002,6,0]],"10009":[[11620,8,0],[32499,8,1],[18019,8,1],[130424,8,0],[43336,8,0],[665,8,1],[43007,8,0],[28367,8,0],[17665,8,0],[17599,8,0]],"10010":[[37631,8,0],[16559,8,0],[36633,8,0],[11620,8,0],[18019,8,1],[28575,8,0],[65488,8,0],[665,8,1],[46623,8,0],[11085,8,0],[138990,8,0],[42797,8,0],[207681,8,0]],"10011":[[665,7,1],[874,7,1]],"10017":[[665,0,1]],"10021":[[665,0,1],[5769,0,0]],"10022":[[23283,0,0]],"10024":[[16958,0,0]],"10055":[[666,0,0]],"10076":[[15598,2,0]],"10077":[[20442,3,0]],"10079":[[26175,4,0],[947,4,1],[907,4,1],[38953,4,1],[38646,4,0]],"10083":[[10774,0,1]],"10092":[[70447,3,0]],"10127":[[3116,0,0],[31657,0,1],[11893,0,0],[8489,0,0]],"10134":[[5923,0,0]],"10150":[[43442,4,0]],"10151":[[9289,6,0],[16081,6,0]],"10153":[[126596,7,0],[42567,7,0],[39219,7,1]],"10155":[[147357,12,0]],"10158":[[46614,0,0]],"10169":[[898,0,0]],"10186":[[10514,6,0]],"10188":[[38646,8,1]],"10189":[[32488,7,0],[28145,7,0],[42473,7,0],[2075,7,0]],"10197":[[1892,8,0]],"10199":[[11976,10,0]],"10205":[[679,0,0],[10130,0,0],[3525,0,0]],"10214":[[704,5,0]],"10215":[[20556,5,1],[253,5,0],[1903,5,0]],"10221":[[24134,7,1]],"10231":[[817758,4,0]],"10297":[[152532,0,1]],"10339":[[17917,4,0],[14811,4,1],[24961,4,0]],"10393":[[168672,6,0],[556984,6,0]],"10400":[[16085,0,1],[10236,0,0],[19610,5,1],[10333,2,0],[25189,5,0]],"10407":[[783,10,0]],"10417":[[5279,2,0]],"10420":[[5279,8,0]],"10427":[[10998,0,0]],"10431":[[273248,0,0]],"10437":[[3121,0,0]],"10439":[[703,3,1],[696,3,0]],"10440":[[5143,6,0]],"10441":[[15867,8,0],[11393,8,0],[177,8,0]],"10442":[[24961,8,0]],"10447":[[696,0,0]],"10468":[[76002,5,0],[10236,5,1],[10236,5,1],[9277,5,1],[691,5,0],[691,5,0],[37672,5,0],[50541,5,0],[15764,5,0],[1816,5,0],[18683,5,0],[25189,5,0]],"10487":[[69605,0,1]],"10494":[[1366,5,0],[699,5,0],[9549,5,1]],"10498":[[17917,8,1],[38646,8,1],[3175,8,1]],"10501":[[14811,0,0]],"10521":[[43837,9,0],[3593,9,0],[188127,9,0],[131766,9,1],[183632,9,0],[63617,9,1],[150778,9,0],[92399,9,0],[72241,9,0]],"10535":[[702,2,0]],"10536":[[702,5,0],[104394,5,0],[1810,5,0],[216876,5,0],[65550,5,0],[43542,5,0],[967,5,0],[8095,5,0],[36815,5,0],[396,5,0],[17665,5,0],[29399,5,0],[32617,5,0],[848,5,0],[41089,5,0]],"10537":[[48993,4,0],[16559,4,1],[29885,4,0],[702,4,0],[16618,4,0],[4825,4,0],[43199,4,0],[16347,4,0],[43111,4,0],[158800,4,0],[39391,4,0],[11113,4,1],[16085,4,0],[14030,4,0]],"10538":[[770,0,1],[702,0,1]],"10539":[[702,0,1]],"10551":[[50356,5,0]],"10556":[[42257,0,0]],"10557":[[14317,5,0]],"10575":[[44264,8,0],[270487,8,0]],"10577":[[350,7,0]],"10587":[[704,3,0]],"10592":[[20556,5,1]],"10593":[[20556,5,1]],"10594":[[20556,5,1]],"10601":[[84295,3,0],[45578,1,1],[45578,3,1],[705,1,1],[705,3,1],[28433,3,0],[59087,1,0],[34689,3,0],[993,1,0]],"10602":[[60488,4,0],[705,4,0],[41503,4,1],[8356,4,0],[39495,4,0],[11897,4,0],[102286,4,0]],"10603":[[43893,6,0],[81687,6,0],[43839,6,0],[115109,6,0],[43516,6,0],[84084,6,1],[705,6,0]],"10604":[[705,8,0],[42567,8,0],[29912,8,1],[53879,8,0],[13320,8,0],[2576,8,1],[46623,8,0],[43007,8,0],[11085,8,0],[28367,8,0],[138990,8,0],[11897,8,0],[42791,8,0],[42797,8,0],[33364,8,0],[207681,8,0],[17665,8,0]],"10606":[[56135,0,1],[705,0,0]],"10607":[[33667,0,1],[120481,0,0],[705,0,0]],"10613":[[11893,6,0]],"10614":[[11121,8,1],[11416,8,0]],"10631":[[664,9,0],[95,9,0],[2133,9,0],[676,9,0],[557,9,0],[558,9,1],[503,9,0],[285,9,0],[1858,9,0],[38356,9,0],[57201,9,0]],"10637":[[19429,3,0],[606,3,1]],"10639":[[606,4,1]],"10640":[[20379,6,1],[28145,6,0],[11963,6,0],[9576,6,0],[606,6,0]],"10641":[[14703,8,0],[10236,8,0],[606,8,1]],"10644":[[5769,8,0],[13580,8,0],[606,8,1]],"10647":[[606,0,0]],"10685":[[9390,2,0]],"10690":[[713,0,1]],"10704":[[1985,3,0]],"10714":[[46435,7,1]],"10717":[[1632,4,1]],"10721":[[14506,9,0]],"10724":[[3469,5,0],[38646,5,0],[4176,5,0]],"10725":[[359940,6,0]],"10747":[[5279,3,1]],"10757":[[713,1,0],[713,3,1],[600583,2,0],[600583,1,1],[600583,3,0]],"10758":[[713,2,0]],"10762":[[713,6,0]],"10764":[[792,2,1],[5503,2,0]],"10766":[[11,6,1],[1677,6,0]],"10767":[[36758,0,0]],"10769":[[37247,3,0]],"10770":[[37247,2,0]],"10771":[[12185,5,0],[30547,5,0],[11816,5,0],[9576,5,0],[13482,5,1],[10875,5,0],[22189,5,0],[37233,5,0]],"10774":[[1162,0,1],[69557,0,0],[37247,0,0],[61280,0,0],[24735,0,0]],"10790":[[42852,1,0],[77744,1,0],[53779,1,0]],"10792":[[13562,3,0],[43864,3,0]],"10816":[[9008,6,0],[1538,6,0]],"10823":[[69722,5,0]],"10828":[[1417,3,0],[399055,2,1],[399055,1,1],[399055,3,0],[597208,2,0],[1062722,2,0],[1062722,3,0]],"10829":[[26522,2,0],[1890,2,0],[2039,2,0]],"10850":[[284054,2,0]],"10876":[[530915,2,0]],"10880":[[1891,8,0]],"10882":[[210577,0,0]],"10908":[[600354,8,0]],"10911":[[42160,3,0]],"10918":[[43802,8,0],[19140,8,0],[48127,8,0],[30506,8,0],[16618,8,0],[4825,8,0],[25105,8,0],[32489,8,0],[52959,8,0]],"10921":[[43122,0,1],[12311,0,0],[37257,0,0]],"10934":[[5967,5,0],[5967,5,0],[5967,5,0],[912,5,0],[912,5,1],[2433,5,0],[94608,5,0],[94468,5,0],[41357,5,1],[45840,5,0],[10269,5,0],[10269,5,0],[10269,5,1]],"10958":[[27205,8,0]],"10965":[[50014,2,0]],"10967":[[11004,3,0]],"10968":[[49047,2,0],[492188,2,0],[466272,2,0],[346698,2,0]],"10970":[[2657,7,0],[671,7,0],[4464,7,0]],"10974":[[411,9,0]],"10978":[[44006,0,0],[5179,0,1],[5183,0,0],[26686,0,1],[11257,0,0],[5279,0,0]],"11002":[[4518,8,0],[1574,8,1],[1904,8,1],[1125,8,0],[10197,8,0],[400650,8,0]],"11004":[[597208,8,0],[1062722,8,1]],"11017":[[10139,6,0]],"11018":[[27205,8,0],[274870,8,0]],"11025":[[965,0,0],[50066,0,0],[62000,0,0],[10299,0,0]],"11036":[[28288,8,0],[3080,8,0],[29872,8,0],[43739,8,0],[41463,8,0],[15,8,0]],"11057":[[14886,3,0],[829,3,1],[31121,3,0],[11002,3,0]],"11058":[[4584,2,0]],"11064":[[3291,0,0]],"11066":[[5915,0,0]],"11079":[[177,8,0],[12159,8,0]],"11083":[[24748,8,0],[42791,8,0],[51054,8,0],[56168,8,0]],"11092":[[286217,2,0]],"11098":[[10191,5,0],[402431,5,0]],"11099":[[2118,4,0],[9008,4,0]],"11114":[[12405,6,1]],"11127":[[37222,0,1]],"11128":[[25918,0,0],[109258,0,0],[114083,0,0],[43236,0,0],[38724,0,0]],"11140":[[753,0,0]],"11147":[[1654,0,0],[753,3,0],[29845,1,0]],"11148":[[10858,0,0],[20539,0,0],[6521,0,0]],"11169":[[43801,0,0],[80616,0,1],[99351,0,0]],"11173":[[12445,10,0]],"11174":[[5255,12,0]],"11181":[[10705,0,0],[10705,1,0],[10549,3,0],[75900,0,0],[777270,2,0],[777270,1,0],[777270,3,1]],"11218":[[1391,3,0],[9693,3,0],[9693,6,0],[49047,2,0],[49047,1,1],[49047,6,1],[426426,2,0],[426426,1,1],[426426,3,0],[426426,4,1]],"11269":[[4348,5,0],[4347,5,1],[96724,5,0]],"11286":[[2007,3,0]],"11298":[[12445,10,0]],"11300":[[57201,9,0]],"11302":[[9281,2,0]],"11351":[[777270,12,0],[361743,12,1],[575264,12,0]],"11356":[[11109,0,0]],"11370":[[8587,5,1],[8587,5,0],[8587,5,0],[504608,5,1],[977326,5,0]],"11379":[[746,3,1]],"11382":[[746,5,1]],"11383":[[746,6,1]],"11384":[[746,12,1]],"11385":[[746,12,1],[3536,12,0],[3131,12,0],[1372,12,0]],"11386":[[746,7,1],[859,7,1],[35196,7,1]],"11388":[[746,8,1],[1213,8,0]],"11390":[[947,0,0],[15421,0,0],[18988,0,0],[42607,0,0],[30892,0,0],[42160,0,0],[31044,0,0],[13771,0,0]],"11405":[[324786,2,0]],"11413":[[15592,8,0],[9665,8,0],[879,8,0],[6114,8,0]],"11424":[[1360,8,0]],"11429":[[433,9,1]],"11435":[[16442,1,0]],"11438":[[41503,2,0]],"11439":[[37309,5,0],[27629,5,1]],"11440":[[29682,5,0],[188520,5,0]],"11441":[[112674,5,0],[217185,5,0],[188520,5,0],[21468,5,0],[121899,5,0],[169922,5,0],[111031,5,0],[24014,5,0],[95358,5,0],[16081,5,0],[14030,5,1]],"11442":[[197578,4,0]],"11443":[[11202,6,1]],"11444":[[43503,8,0],[30574,8,0],[1810,8,0]],"11445":[[34233,7,1],[10297,7,0],[21468,7,0],[170343,7,0]],"11456":[[1934,8,1],[10876,8,0]],"11460":[[1934,8,1],[10876,8,0]],"11472":[[1366,2,1],[1578,2,0],[9549,2,0],[769,2,0]],"11478":[[769,0,0]],"11488":[[84298,3,0],[31507,3,0],[770,3,1]],"11489":[[79757,8,1],[79760,8,1],[13847,8,0],[259361,8,0],[81829,8,0]],"11491":[[101653,7,0],[43187,7,0],[193547,7,0],[2769,7,1],[98364,7,0],[44711,7,0],[65488,7,0],[38724,7,0],[248,7,0],[11897,7,0]],"11492":[[3078,0,1],[12311,0,0],[770,0,0]],"11493":[[104211,0,0],[25016,0,0]],"11498":[[770,0,1]],"11528":[[45219,1,0]],"11558":[[51104,9,0]],"11593":[[25670,4,0],[43798,4,0],[19140,4,0],[18783,4,0],[21622,4,0]],"11614":[[745,1,0],[745,3,0]],"11625":[[1715,6,0]],"11632":[[22178,5,0],[52362,5,0]],"11649":[[9390,2,0],[9390,3,0],[786,3,1]],"11650":[[9598,6,0]],"11651":[[9598,2,0],[76341,2,0]],"11657":[[8741,6,0],[786,6,0]],"11661":[[786,0,0],[1371185,0,0]],"11696":[[776503,2,1]],"11701":[[3558,0,1],[3580,0,0]],"11714":[[1407,7,0]],"11783":[[18019,2,0],[14328,0,1]],"11801":[[313369,8,1]],"11823":[[8054,7,0]],"11836":[[22638,8,0],[23383,8,1]],"11845":[[783,3,1]],"11847":[[783,4,1]],"11848":[[66027,4,0],[11816,4,0],[783,4,1]],"11850":[[54663,0,0]],"11856":[[10161,0,1],[7984,0,0],[3131,0,0],[7345,0,1],[72976,0,1],[400617,0,0]],"11857":[[15421,0,0],[13665,0,1]],"11859":[[38953,0,1]],"11880":[[792,6,1]],"11905":[[10238,4,1],[5961,4,1],[10644,4,0]],"11916":[[40732,0,0],[29454,0,0]],"11959":[[10269,8,0]],"11968":[[14703,4,0]],"11988":[[11121,4,1]],"11993":[[77744,3,0],[804,3,1],[107443,3,1]],"11994":[[804,3,0]],"11995":[[32568,3,0],[804,3,0]],"11996":[[20853,3,0]],"11997":[[804,6,0],[16085,6,0],[16241,6,0]],"11998":[[804,0,0],[40687,0,0]],"12007":[[802,3,0]],"12009":[[18988,1,0]],"12015":[[396,6,0],[829,6,0],[12502,6,0]],"12017":[[396,8,1],[829,8,0],[31121,8,0],[18254,8,0],[2148,8,0],[8592,8,1]],"12020":[[829,7,0],[42222,7,0]],"12052":[[1934,0,1]],"12061":[[808,3,0]],"12074":[[11307,0,0],[11050,0,0]],"12083":[[808,3,0]],"12111":[[136799,5,0]],"12112":[[840,9,0],[152,9,0],[78,9,0]],"12113":[[11778,3,0]],"12114":[[11778,1,1],[11778,2,1],[11778,3,0]],"12119":[[11165,4,0]],"12130":[[820,3,0]],"12133":[[391713,0,0]],"12134":[[107285,0,0]],"12140":[[821,3,1],[30080,3,0]],"12142":[[35412,5,0],[1941,5,1],[11576,5,0],[11576,5,0],[30298,5,0]],"12143":[[32684,6,0],[11414,6,0],[35412,6,0],[1908,6,0],[821,6,0],[11576,6,0]],"12145":[[24481,7,0],[61430,7,0],[11426,7,0],[20127,7,0],[3111,7,0],[28296,7,0],[78331,7,1],[33734,7,0],[2006,7,0],[821,7,0],[43017,7,0],[30080,7,0],[28270,7,0],[32489,7,0]],"12147":[[43881,0,0],[16515,0,1],[42390,0,1],[20758,0,0],[14554,0,0],[11331,0,0],[1908,0,0],[821,0,0],[1879,0,0]],"12149":[[21454,0,0]],"12150":[[821,0,1],[48364,0,0],[42222,0,0]],"12151":[[41131,0,0],[25673,0,0],[11426,0,0],[821,0,0]],"12201":[[824,2,0]],"12205":[[824,7,1]],"12235":[[840,4,1],[11778,4,0],[38557,4,0],[9676,4,0]],"12238":[[851,1,0],[851,3,0],[14320,1,0],[14320,3,0],[50363,1,0],[826,1,1],[947,1,1],[907,1,0],[15927,1,0],[15927,6,0],[15927,3,0]],"12240":[[826,3,1]],"12241":[[826,5,1]],"12242":[[826,4,1]],"12243":[[66775,8,0]],"12246":[[10911,12,0],[947,12,1],[15421,12,0]],"12247":[[681,12,0],[15927,12,0]],"12248":[[32961,0,0],[826,0,1],[43139,3,0],[11,0,0],[47282,0,0]],"12249":[[826,0,0]],"12258":[[1715,8,0],[4982,8,0]],"12264":[[9289,8,0]],"12266":[[43103,0,1],[30080,0,0]],"12277":[[11202,3,1]],"12279":[[51395,4,0],[28571,4,0]],"12280":[[46623,8,0],[11897,8,0]],"12288":[[829,2,0]],"12291":[[829,8,0],[31121,8,0],[9549,8,0]],"12292":[[4952,8,0],[15121,8,0],[10514,8,0],[829,8,0]],"12307":[[174116,4,0],[111310,4,0],[112284,4,0],[43518,4,0],[52440,4,0],[909,4,0],[99351,4,0],[108994,4,0],[43189,4,0],[91419,4,0],[43336,4,0],[16563,4,0],[134288,4,0]],"12308":[[27367,0,0],[37631,0,0]],"12329":[[80255,0,0]],"12330":[[43469,3,0],[5156,3,0],[833,3,0]],"12342":[[3482,3,0]],"12346":[[25670,8,0],[94241,8,0],[60488,8,0],[15855,8,1],[39407,8,0],[967,8,1],[25105,8,0],[595,8,1],[12708,8,0],[28270,8,0],[32489,8,0],[42618,8,0],[10671,8,0],[11123,8,0]],"12347":[[4952,8,0]],"12348":[[61109,8,0],[43785,8,0],[60488,8,0],[15855,8,1],[39407,8,0],[4952,8,0],[967,8,1]],"12349":[[43798,8,0],[23033,8,0],[81751,8,0],[193733,8,0],[967,8,1]],"12362":[[1859,3,0],[32194,3,0],[13528,3,0],[16535,3,1]],"12401":[[838,2,0],[11,2,0]],"12407":[[838,0,0]],"12419":[[6341,6,0],[9326,6,0]],"12432":[[9277,2,1],[103,2,0]],"12433":[[9277,2,1],[103,2,0]],"12436":[[840,8,0]],"12437":[[840,8,0]],"12438":[[5279,2,0]],"12446":[[935,0,0],[10322,0,0]],"12493":[[996,3,0],[16090,3,0]],"12495":[[15919,8,0],[40885,8,1],[239,8,0],[82792,8,0],[9289,8,0],[23574,8,0]],"12510":[[62,8,0]],"12515":[[43443,0,0],[43386,0,1],[10910,0,0]],"12516":[[11541,0,1]],"12519":[[9675,0,0]],"12529":[[1391,3,0]],"12533":[[68734,12,0],[426426,12,0],[1054867,12,0]],"12614":[[9426,10,1]],"12618":[[73873,10,0]],"12647":[[7863,0,0]],"12651":[[12614,8,0]],"12653":[[19995,8,1]],"12689":[[28571,0,0],[11002,0,0]],"12718":[[28093,3,0]],"12719":[[851,3,0],[14320,3,0],[6003,2,0]],"12720":[[1092,4,1]],"12725":[[851,0,0]],"12726":[[53939,0,0]],"12727":[[11113,0,0]],"12758":[[2383,6,0]],"12787":[[753342,8,0]],"12804":[[20283,1,0],[20283,2,0],[42122,1,0],[42122,2,0]],"12824":[[10020,2,0]],"12832":[[857,3,0]],"12841":[[860,3,0],[11005,2,0]],"12846":[[37749,4,0],[12185,4,0],[11519,4,0],[11519,9,0],[860,4,0],[34322,4,0]],"12848":[[9552,8,0],[37774,8,0]],"12862":[[9570,9,0]],"12869":[[12335,8,0],[42453,8,0]],"12870":[[42453,8,0]],"12890":[[862,3,0],[10681,3,0],[14160,3,0],[150540,3,0]],"12891":[[862,3,0]],"12892":[[862,3,0]],"12893":[[862,3,0]],"12920":[[9277,3,1],[858,3,0]],"12921":[[858,3,0]],"12924":[[95949,5,0]],"12950":[[903,0,1]],"12952":[[859,3,1],[4347,3,0],[600354,3,1]],"12954":[[859,2,0]],"12955":[[859,2,0]],"12961":[[859,8,1]],"12969":[[17887,0,0]],"12996":[[866,3,0],[87827,3,0]],"12997":[[1715,2,0],[866,2,0]],"12998":[[866,2,0]],"13005":[[866,6,0]],"13008":[[866,8,0]],"13009":[[10549,7,0],[4518,7,0],[866,7,0],[4517,7,1],[457136,7,0],[556678,7,0]],"13022":[[792,0,0]],"13026":[[43336,0,0]],"13152":[[152532,10,1]],"13179":[[16869,12,0]],"13227":[[5915,6,0],[82693,6,0],[168672,6,0]],"13235":[[9451,3,0],[9675,1,0],[9675,3,1],[65057,2,0],[65057,1,0],[65057,3,1],[129670,1,0]],"13240":[[1422,0,0],[45317,2,0]],"13242":[[921,0,0],[840430,0,0]],"13265":[[11202,1,1]],"13267":[[25673,3,1],[59087,3,0],[43258,3,0],[826,3,1],[947,3,0]],"13269":[[16081,2,0]],"13270":[[38023,4,0],[43810,4,0],[218302,4,0],[29882,4,1],[84084,4,1],[17645,4,1],[44533,4,0],[42567,4,0],[4460,4,0],[29912,4,0],[24973,4,0],[53879,4,0],[16520,4,0],[17352,4,0],[1940,4,0],[8095,4,1],[3010,4,0],[36815,4,0]],"13286":[[29376,3,0],[17640,3,0]],"13288":[[32610,5,0],[43819,5,0],[43819,5,0],[27017,5,0],[31513,5,0],[29380,5,1],[31516,5,1],[25209,5,1]],"13289":[[2769,6,0],[17281,6,1]],"13290":[[54635,8,0],[22387,8,0],[26516,8,0]],"13292":[[27367,9,0],[18770,9,1],[108994,9,1]],"13293":[[830,9,0]],"13294":[[17889,0,0]],"13296":[[872,0,0]],"13299":[[1725,0,1]],"13301":[[18900,5,0],[84511,5,0],[70591,5,0],[24961,5,0],[873,5,0],[873,5,0],[873,2,0]],"13304":[[873,8,0]],"13306":[[188927,10,0]],"13307":[[873,0,0]],"13309":[[873,0,0],[273895,2,0]],"13313":[[26522,0,0]],"13317":[[947,3,0],[907,3,1],[874,3,1]],"13321":[[947,8,1],[907,8,1],[17917,8,1],[38646,8,1],[5183,8,0],[15927,8,0]],"13323":[[46067,12,0]],"13324":[[874,0,1],[11450,0,0]],"13325":[[25016,0,0],[43136,0,1],[874,0,0]],"13326":[[28145,0,0]],"13333":[[42724,0,0],[42626,0,0],[46067,0,0],[42222,0,1],[40775,0,0],[8293,0,0]],"13336":[[995,5,1],[218086,5,0]],"13338":[[42641,4,0],[875,4,1],[42401,4,0],[193733,4,0]],"13350":[[93313,6,0]],"13352":[[113207,0,0],[29740,0,0],[92667,0,0],[74469,0,1],[43278,0,0],[126781,0,0]],"13410":[[840,9,0]],"13457":[[36955,9,0],[597,9,1]],"13520":[[37799,3,1],[60308,3,0],[396371,3,0],[556984,3,0]],"13555":[[27456,0,0]],"13556":[[85634,0,0]],"13563":[[31918,2,0],[10633,1,0],[14811,1,0],[14811,2,0],[26522,2,0],[2039,1,0],[2039,2,0]],"13565":[[5923,0,0]],"13567":[[36492,0,0],[11326,0,0]],"13568":[[114081,0,0]],"13571":[[17136,5,0],[887,5,1],[19490,5,0],[43443,5,0],[80806,5,0],[84567,5,0],[8356,5,0],[37596,5,0],[40739,5,0]],"13572":[[87445,8,0],[15,8,0],[19140,8,0],[48127,8,0],[81751,8,0]],"13574":[[2769,7,1],[46011,7,0],[3111,8,0],[3111,7,0],[18283,7,0],[4825,7,0],[16520,7,1],[1940,7,0],[33726,7,0],[1725,7,1],[25105,7,0],[8095,7,1],[396,7,1],[25560,7,0],[14030,7,0],[80844,7,0]],"13576":[[104209,0,0],[3019,0,1],[22692,0,0],[887,0,1],[104394,0,0]],"13580":[[887,0,1]],"13589":[[97,7,0]],"13626":[[3291,8,0],[614560,8,1]],"13652":[[3121,0,0]],"13718":[[891,2,0]],"13721":[[891,6,0],[16323,6,0],[11816,6,0]],"13723":[[31121,8,0],[891,8,1],[12185,8,1],[2148,8,0]],"13724":[[17978,0,0],[891,0,0],[12102,0,0],[21259,0,0]],"13726":[[10774,0,0]],"13745":[[783,5,0]],"13778":[[43188,3,0]],"13780":[[15919,2,1],[43136,2,0]],"13782":[[20139,8,0]],"13784":[[11426,0,0],[22013,0,1],[898,0,0],[23954,0,0]],"13789":[[102541,0,0],[113167,0,0]],"13802":[[43896,3,1],[52859,3,0],[15807,3,0],[30054,3,0]],"13809":[[967,4,1],[25105,4,0]],"13816":[[43130,0,0]],"13820":[[17661,0,0],[17661,0,1]],"13838":[[7093,8,0]],"13839":[[194,8,0],[2841,8,0]],"13848":[[914,0,0],[914,3,0],[30588,3,0],[28971,5,1]],"13860":[[903,3,0]],"13861":[[11694,3,0],[903,3,0],[968,3,1]],"13864":[[21622,8,0],[2006,8,0],[23518,8,0]],"13866":[[43111,7,0],[43046,7,0],[129165,7,0],[212713,7,0],[104759,7,0]],"13867":[[42470,12,0],[14328,12,0],[829,12,0]],"13944":[[20416,12,0]],"13957":[[61647,5,1],[61646,5,0],[61645,5,0],[218312,5,0],[29601,5,0],[33112,5,0],[218098,5,0]],"13958":[[218367,8,0],[218347,8,0],[61646,8,0],[61645,8,0],[188123,8,0],[61109,8,0],[43785,8,0],[60488,8,0]],"13960":[[61649,12,0],[165917,12,1],[188123,9,0],[28421,9,0],[218312,12,0],[95320,12,0],[28426,9,0],[60488,12,0],[15855,12,0],[64145,12,0],[30022,12,0]],"13963":[[94917,0,0]],"13973":[[3089,6,0]],"13974":[[16442,8,0],[120747,8,0],[2428,8,0]],"13980":[[2769,1,0],[17281,1,1]],"13981":[[909,3,0]],"13982":[[909,3,0]],"13983":[[32610,5,0],[43819,5,0],[43819,5,0],[27017,5,0],[909,5,0],[17889,5,1],[40633,5,0],[131504,5,0],[42991,5,0]],"13984":[[28000,6,0]],"13992":[[43705,0,1]],"13996":[[42342,0,0]],"14001":[[11209,0,0]],"14004":[[907,6,0]],"14005":[[11202,8,1],[38646,8,1],[5183,8,0]],"14006":[[947,8,1],[907,8,1],[36815,8,0],[25560,8,0]],"14007":[[907,7,1],[17917,7,0],[10705,7,1]],"14011":[[907,0,0],[42122,0,0]],"14027":[[150778,0,0]],"14028":[[914,0,0]],"14054":[[1051,2,1]],"14060":[[43111,0,0]],"14094":[[14902,4,0],[10236,4,0]],"14097":[[12614,8,0]],"14098":[[147357,8,0],[11165,8,0]],"14192":[[62204,10,1],[13853,10,0],[11673,10,0],[6114,10,1],[817,10,0],[8843,10,0]],"14227":[[43039,1,0],[43039,3,0]],"14229":[[143065,3,0]],"14237":[[27030,7,0]],"14250":[[935,3,0]],"14255":[[4952,3,1],[9660,3,0]],"14257":[[23148,8,0]],"14258":[[38151,8,0]],"14261":[[43136,0,1]],"14282":[[939,3,0]],"14283":[[84097,5,1],[78734,5,0],[148675,5,0],[118328,5,0]],"14284":[[19075,4,1],[15855,4,1],[204294,4,0]],"14299":[[91727,0,0],[27367,0,0]],"14353":[[50030,3,0],[43360,8,0]],"14356":[[130374,5,0],[13850,5,0]],"14371":[[22522,0,0]],"14386":[[614917,5,0]],"14392":[[12162,2,1],[12162,1,1],[97630,2,0]],"14393":[[10436,3,0],[3131,3,0],[661539,3,0]],"14411":[[72241,9,0]],"14431":[[10299,4,0],[5919,4,1]],"14433":[[5919,8,0]],"14444":[[11,9,1]],"14446":[[27029,2,0]],"14448":[[41465,8,0],[62000,8,0]],"14450":[[114057,0,0]],"14459":[[1654,9,1]],"14460":[[10776,9,0]],"14477":[[149258,4,0]],"14490":[[15600,2,0]],"14491":[[967,6,0]],"14492":[[967,8,1]],"14493":[[64605,7,0],[967,7,1],[32611,7,0],[103709,7,0],[108869,7,0],[30080,7,0],[49683,7,0],[25445,7,0],[85290,7,0],[12335,7,0]],"14494":[[43187,7,0],[967,7,1]],"14499":[[10671,12,0],[9277,12,0],[11123,12,1]],"14500":[[23383,0,0],[94608,0,0]],"14501":[[11620,0,0],[967,0,1],[5052,0,1],[26186,3,0]],"14502":[[25430,0,0]],"14504":[[43492,0,0]],"14513":[[99674,9,0],[62749,9,0],[96366,9,0],[32558,9,1]],"14520":[[14554,1,0]],"14523":[[10633,2,1]],"14526":[[13,10,0],[857,10,0]],"14528":[[16520,0,1]],"14535":[[968,2,0]],"14541":[[968,0,0]],"14563":[[42814,0,0]],"14566":[[32568,3,0]],"14569":[[22657,4,0],[43806,4,0],[53779,4,0],[15807,4,0],[48127,4,0],[65550,4,1],[11331,4,0],[24748,4,1],[20620,4,0],[39282,4,0]],"14588":[[10333,3,0]],"14590":[[11416,7,0]],"14639":[[30197,3,1],[11072,5,0],[3034,3,0]],"14643":[[22692,1,0],[22692,3,1],[31623,1,0],[17761,1,0]],"14646":[[43838,3,0],[84084,3,1],[21468,3,0]],"14647":[[4825,5,0]],"14648":[[60400,4,0],[43266,4,1],[110628,4,0],[43516,4,1],[18050,4,0],[43471,4,1]],"14653":[[21291,10,0],[38722,10,0],[1233413,10,0]],"14674":[[39938,1,0],[981,1,0],[41206,1,0],[24481,1,0],[11113,1,1]],"14676":[[166010,3,0],[981,3,1]],"14677":[[3116,3,1],[9040,3,0],[31657,3,1]],"14678":[[62567,4,1],[43824,4,0],[3022,4,0],[27367,4,1],[37631,4,0],[13528,4,0],[18019,4,0],[28000,4,1],[17281,4,1],[23724,4,0]],"14679":[[43443,6,0]],"14683":[[981,0,0]],"14685":[[23101,0,0]],"14701":[[40478,0,0]],"14702":[[1578,0,0]],"14713":[[873,10,0]],"14724":[[2075,3,0]],"14726":[[17661,4,0],[2897,4,1],[28577,4,0]],"14727":[[1712,7,0],[23574,7,0],[42737,7,0],[10236,7,0]],"14729":[[43103,0,0]],"14730":[[13528,0,0],[16559,0,0],[982,0,0]],"14743":[[983,3,0]],"14745":[[983,6,0]],"14747":[[983,8,0]],"14765":[[197,12,1],[754,12,0],[2503,12,1],[37724,12,1]],"14767":[[2924,9,0],[602,9,1]],"14779":[[2161,8,1],[10803,8,0],[15739,8,0]],"14780":[[42473,8,0],[10803,8,0]],"14824":[[43132,3,0],[37089,3,1],[3084,3,0]],"14826":[[33729,8,0],[56168,8,0],[9277,8,1]],"14827":[[7227,7,0]],"14828":[[147357,12,0]],"14829":[[578,12,1]],"14830":[[42459,0,0],[2039,0,0]],"14838":[[14328,3,0],[988,3,0]],"14839":[[988,3,0]],"14840":[[988,3,0]],"14841":[[11816,2,0]],"14843":[[31603,4,0]],"14846":[[12584,8,0],[988,8,0]],"14855":[[82474,1,1],[84299,1,1]],"14857":[[27367,3,1],[22387,3,0]],"14859":[[42852,3,0],[27367,3,1],[22387,3,0]],"14861":[[94209,5,0],[43350,5,1],[11085,5,0],[11085,5,0]],"14864":[[111470,4,0],[2202,4,0],[17641,4,0],[19049,4,1]],"14865":[[16515,6,0]],"14867":[[38804,7,0],[28571,7,1],[29993,7,1],[193547,7,0],[98328,7,0],[185197,7,0]],"14869":[[109970,0,0]],"14870":[[54569,0,0]],"14873":[[31507,0,0],[43739,0,0]],"14875":[[25430,1,0],[25430,3,0],[990,1,0],[990,2,0],[990,3,0]],"14876":[[990,3,0]],"14878":[[28571,8,1],[990,8,1],[28145,8,0]],"14879":[[990,8,1],[47249,8,1],[3010,8,0],[37774,8,0]],"14880":[[18254,12,0]],"14882":[[990,0,0]],"14895":[[11778,2,1]],"14897":[[11778,2,1]],"14915":[[1574,8,1],[10197,8,0],[400650,8,0]],"14930":[[5769,5,1],[993,5,0]],"14932":[[19957,8,0]],"14933":[[4703,7,0]],"14941":[[42593,3,0]],"14957":[[9443,3,1]],"14959":[[68094,5,0]],"14960":[[995,4,0],[65587,4,0]],"14961":[[995,6,0]],"14962":[[995,6,0],[4461,6,0],[8095,6,0],[11123,6,0]],"14963":[[151914,8,0],[22657,8,0],[995,8,0]],"14965":[[27973,0,0],[11016,0,1],[17761,0,0]],"14972":[[43739,5,0]],"14973":[[60216,8,0],[27854,8,0]],"14974":[[43865,0,0],[29884,0,0],[996,0,0],[21635,0,0]],"15005":[[31657,6,0]],"15017":[[11774,10,1],[9339,10,0],[87492,10,0]],"15020":[[10681,3,0]],"15127":[[41876,3,0]],"15131":[[16858,4,0]],"15152":[[17978,0,0]],"15175":[[1051,1,1],[9552,1,0]],"15189":[[1052,1,0],[1052,3,0]],"15191":[[3520,3,0],[1052,3,0],[7857,3,0]],"15193":[[14670,5,1]],"15197":[[38953,0,0]],"15205":[[1052,3,0]],"15226":[[4147,12,0]],"15244":[[361743,3,0]],"15293":[[1088,0,0]],"15316":[[13155,9,0]],"15327":[[1124,8,0],[155,8,0],[157336,8,0],[374720,8,0],[369972,8,0],[577922,8,0],[402431,8,1]],"15329":[[2759,7,1]],"15330":[[197,10,1]],"15332":[[754,12,0],[13475,12,0],[44048,12,0]],"15347":[[2062,5,0],[14160,5,1]],"15349":[[140607,6,0]],"15350":[[140607,6,0]],"15356":[[8619,9,0],[74,9,0],[1726,9,0],[10138,9,0],[24428,9,0],[68721,9,0],[100402,9,0],[283995,9,0],[299536,9,0],[299534,9,0],[550988,9,0],[634649,9,0],[505642,9,0]],"15378":[[21631,1,0],[1092,1,0],[17917,1,1]],"15379":[[21631,3,0]],"15384":[[1092,6,0]],"15389":[[42501,3,0],[23954,1,0],[1786,3,0]],"15425":[[9800,5,0]],"15436":[[854,9,0]],"15493":[[12162,4,0]],"15524":[[1883,7,0],[11831,7,0],[284054,7,1],[505642,7,1],[1233413,7,0]],"15532":[[4982,0,0]],"15557":[[3033,3,1],[1574,3,0]],"15565":[[1125,0,1]],"15571":[[1125,5,0],[1125,5,0],[1125,5,0]],"15573":[[1677,7,0],[1125,7,0]],"15670":[[1162,3,0]],"15671":[[42731,2,0]],"15726":[[1165,2,0]],"15727":[[1165,2,0],[205220,2,0]],"15728":[[1165,2,0]],"15730":[[1165,3,0],[11499,3,0]],"15734":[[1165,7,0],[315664,7,0],[423899,7,0]],"15735":[[11318,0,0],[5279,0,0],[1165,0,1],[36811,0,0]],"15758":[[1574,0,0]],"15788":[[11318,0,0]],"15813":[[10776,5,0],[10144,5,1],[10144,5,1],[10144,5,0],[10020,5,1],[10020,5,1],[10020,5,0],[10020,5,0],[812,5,1],[812,5,1],[812,5,0],[10530,5,1],[10530,5,1],[10545,5,0],[11970,5,0],[4523,5,0],[4523,5,0],[4523,5,0],[38757,5,0]],"15841":[[9008,6,0],[4464,6,0],[68734,6,1],[97630,6,0],[205596,6,0]],"15842":[[5503,6,0]],"15845":[[8592,10,1],[155,10,0]],"15847":[[22,9,0]],"15849":[[4437,9,0],[9350,9,0]],"15877":[[11257,8,1]],"15894":[[10681,12,0],[14160,12,0],[10193,12,0]],"15901":[[1955,2,0]],"16085":[[30080,0,0]],"16176":[[9281,8,0]],"16177":[[87827,12,0],[335984,12,0],[438631,12,1],[693134,12,1]],"16178":[[814,10,1],[11002,10,0],[8989,10,1],[9602,10,0],[522,10,1],[9327,10,1],[607,10,1],[9822,9,0],[6522,10,0],[8871,10,1],[9757,10,0],[7978,10,1]],"16294":[[274,1,1]],"16296":[[274,2,1]],"16297":[[274,2,1]],"16298":[[274,2,1]],"16327":[[16619,0,1]],"16329":[[31052,2,0]],"16331":[[1051,4,0],[9552,4,0],[10774,4,0],[9576,4,0],[12160,4,0]],"16363":[[858024,11,0]],"16364":[[12783,8,0]],"16368":[[49047,5,1]],"16391":[[1360,5,0]],"16395":[[17435,3,0]],"16396":[[17435,3,0]],"16398":[[8967,2,0]],"16403":[[2721,6,1]],"16405":[[1360,8,0]],"16431":[[332562,0,0]],"16447":[[1365,3,0]],"16448":[[1365,3,0]],"16475":[[4995,0,0]],"16483":[[1366,0,0],[1366,3,0],[312221,0,0]],"16513":[[1366,1,1]],"16514":[[1366,2,1],[1578,2,0],[9549,2,0]],"16515":[[1366,6,1]],"16519":[[4437,10,0],[11177,10,1],[13853,10,0],[199,10,0]],"16521":[[14815,12,0],[10730,12,0],[1366,12,0]],"16523":[[5122,0,0],[1366,0,0]],"16552":[[1369,12,0]],"16675":[[11386,6,0]],"16683":[[370172,12,0]],"16729":[[2567,2,0],[1422,2,1],[44826,2,0],[424694,2,0]],"16732":[[45609,4,0],[3635,4,0]],"16736":[[197,12,1],[1372,12,0],[64690,12,0],[281957,12,0]],"16745":[[25893,3,0],[1377,3,0]],"16747":[[25893,3,0],[1377,3,0],[42458,3,0]],"16748":[[43435,5,0],[179057,5,0],[11426,5,0],[39940,5,0],[43199,5,0]],"16750":[[84298,4,0],[76499,4,0],[13320,4,0]],"16751":[[11356,6,0]],"16753":[[126777,8,0],[43785,8,0],[15855,8,1],[39407,8,0]],"16755":[[2438,8,0],[39495,8,0]],"16757":[[24167,0,1],[49687,0,0]],"16759":[[38724,0,0]],"16851":[[10139,0,0]],"16861":[[39013,0,0]],"16862":[[42726,1,0],[42726,3,1],[139851,3,0]],"16863":[[10712,3,0]],"16888":[[38805,2,0]],"16893":[[42401,8,0],[1725,8,1]],"16896":[[34322,0,0]],"16897":[[11414,0,0],[38805,0,1]],"16927":[[11673,0,0]],"16935":[[31052,0,1],[1541,0,0]],"16939":[[10403,3,0]],"16940":[[38718,0,1]],"16961":[[773,3,1],[10193,3,0]],"16985":[[1417,8,1],[426426,8,0]],"16995":[[1417,8,1]],"17004":[[1417,5,0]],"17016":[[11386,1,0],[11386,3,1]],"17018":[[339419,0,0]],"17051":[[44115,0,0]],"17115":[[1164,6,0]],"17140":[[773,0,0]],"17141":[[2898,0,0]],"17144":[[773,2,0]],"17147":[[45317,6,0],[614917,6,0]],"17165":[[8293,8,1],[1245,8,0],[1439,8,0]],"17166":[[40775,7,0],[11257,7,1],[26371,7,0],[8293,7,0],[1245,7,0],[4584,7,0],[1439,7,0],[5279,7,0],[45269,7,0],[76341,7,1],[337404,7,1],[754609,7,0]],"17169":[[40082,5,0]],"17171":[[1440,3,0]],"17172":[[129670,2,0]],"17173":[[129670,2,0]],"17183":[[1440,0,0]],"17221":[[11382,8,0]],"17288":[[76203,0,0],[321697,0,0]],"17315":[[438631,2,0],[693134,2,0]],"17352":[[11159,0,0]],"17397":[[1541,3,1]],"17399":[[9281,6,1],[1541,6,0]],"17419":[[294016,0,0]],"17427":[[329865,12,0]],"17428":[[502033,12,1]],"17439":[[342737,3,0]],"17447":[[1548,3,0]],"17448":[[1548,3,0]],"17451":[[1640,2,1]],"17455":[[4922,6,0],[37799,6,1],[65754,6,1]],"17496":[[974950,2,0],[974950,1,0],[974950,3,0],[974950,5,1]],"17558":[[43039,5,1]],"17604":[[12162,0,0],[23168,0,0]],"17633":[[1574,1,0]],"17634":[[1574,2,1]],"17665":[[61280,2,0],[61280,3,0]],"17668":[[43805,4,0],[111470,4,0],[60488,4,0],[63617,4,0],[58035,4,0],[41465,4,0],[43443,4,1],[11620,4,0],[65212,4,0]],"17669":[[97226,4,0],[61646,4,0],[218312,4,0],[43443,4,1]],"17670":[[110306,8,0],[28571,8,1],[43358,8,0],[43336,8,0],[173,8,1],[17984,8,0],[433,8,0],[12335,8,0]],"17675":[[515001,7,0]],"17698":[[10765,3,0]],"17714":[[49046,12,0]],"17752":[[11426,0,1]],"17753":[[39075,1,0],[50600,0,1]],"17755":[[112284,0,0],[122884,0,0]],"17761":[[34106,4,0],[38914,4,0],[31206,4,0]],"17762":[[1585,6,0],[25673,6,1],[1712,6,0],[28577,6,0]],"17763":[[134914,8,0],[30574,8,0]],"17785":[[10858,3,0]],"17786":[[10858,3,0]],"17814":[[38714,3,0],[75641,3,0]],"17816":[[9008,6,0]],"17825":[[329865,2,0]],"17828":[[50014,2,0]],"17838":[[424694,0,1]],"17843":[[215302,3,0]],"17867":[[14160,3,0],[314365,1,0],[314365,3,1]],"17882":[[337674,0,0]],"17883":[[45317,1,0],[82693,1,0],[82693,3,0],[168672,1,0],[168672,3,0]],"17915":[[16905,5,0],[37658,5,1],[43884,5,0],[43278,5,0]],"17949":[[2148,6,0]],"17951":[[4148,8,0]],"17992":[[2604,12,0],[820,12,0],[4464,12,0],[475557,12,0],[511809,12,0],[661539,12,0]],"18050":[[1124566,0,0]],"18054":[[1164,0,0]],"18156":[[10328,0,1]],"18173":[[25566,8,0],[30890,8,0]],"18174":[[25566,8,0]],"18179":[[1623,3,0]],"18213":[[39543,3,0]],"18216":[[30080,0,0]],"18249":[[42489,0,0]],"18251":[[1633,3,0]],"18253":[[1633,3,0]],"18265":[[19995,4,1]],"18267":[[24032,3,0],[9576,3,0]],"18269":[[785084,0,1]],"18277":[[22881,0,1],[49047,0,0]],"18288":[[10476,0,0]],"18293":[[1640,5,0]],"18345":[[10161,0,1]],"18349":[[2118,2,0]],"18364":[[396,0,0]],"18365":[[396,0,1]],"18371":[[173713,12,0],[40885,12,1],[27029,12,0],[72354,12,0],[13671,12,0],[11113,12,1],[11575,12,0],[396,12,0]],"18378":[[61280,1,0],[61280,2,0]],"18387":[[5503,6,0]],"18391":[[11694,0,1]],"18492":[[1653,3,0]],"18558":[[1675,3,0]],"18574":[[77650,3,0]],"18588":[[42146,0,0]],"18593":[[104720,5,0],[43136,5,0]],"18595":[[17801,6,0],[84214,6,0],[65550,6,0],[22201,6,0]],"18596":[[1677,2,0],[1677,1,0]],"18638":[[11571,9,0],[16081,9,1],[11165,9,1]],"18639":[[2161,9,1],[9570,9,0]],"18646":[[18871,0,0]],"18656":[[47921,12,0],[1051,12,0],[551,12,0],[5919,12,0],[61280,12,0],[16323,12,0]],"18664":[[16081,6,0]],"18666":[[24010,0,0]],"18669":[[10911,1,0]],"18686":[[12626,0,0],[713,0,1],[37233,0,0],[11023,0,0]],"18735":[[1712,0,0]],"18737":[[25430,0,1],[1712,0,0]],"18738":[[80616,1,0],[25673,1,1],[25673,2,0],[3110,1,0],[3110,2,0],[1712,1,1],[1712,2,0],[2576,1,0],[2576,2,0]],"18740":[[1712,3,0]],"18741":[[1712,3,0]],"18742":[[1712,2,0]],"18744":[[25673,4,1],[43236,4,0],[2576,4,1],[2428,4,0]],"18746":[[5968,5,1]],"18749":[[9665,12,1],[581,12,1]],"18755":[[433,7,0],[4176,7,0],[24961,8,0],[24961,7,0],[16858,8,1]],"18776":[[1715,3,1]],"18778":[[4484,3,0]],"18792":[[1233413,0,0]],"18793":[[1013850,0,1]],"18794":[[10333,0,0]],"18800":[[3087,6,0],[15807,6,1],[43490,6,0]],"18803":[[41495,0,1]],"18824":[[497828,2,0]],"18844":[[1934,1,0]],"18854":[[24748,1,0]],"18868":[[1725,1,1]],"18892":[[28289,0,1],[10765,0,0]],"18953":[[168672,2,0]],"18986":[[32054,8,0],[9833,8,0]],"18998":[[46797,0,0]],"18999":[[244786,0,1],[517088,0,0]],"19019":[[43130,3,0],[3078,3,1],[24807,3,0],[34106,3,0],[27629,3,0]],"19020":[[31507,0,0],[29451,0,0],[3087,0,0],[3090,0,1]],"19043":[[42458,5,0]],"19045":[[12185,8,1],[10333,8,0]],"19057":[[4708,8,0]],"19058":[[11156,7,0]],"19070":[[2528,7,0]],"19094":[[33668,3,1]],"19102":[[11202,4,0],[5919,4,1],[70926,4,0]],"19103":[[218096,5,0],[14117,5,1],[53879,5,1],[43258,5,0],[106833,5,0],[98508,5,0],[33731,5,0],[11209,5,0],[16638,5,0],[11085,5,0],[121903,5,0],[27759,5,0],[77915,5,1],[131861,5,0],[87886,5,0],[216458,5,0]],"19109":[[185263,0,0]],"19112":[[974950,2,0]],"19131":[[84847,0,0],[14741,0,0],[42168,0,0],[42146,0,0]],"19153":[[29146,0,1]],"19157":[[4464,8,0]],"19159":[[9675,0,0]],"19242":[[4566,1,0],[4566,3,0]],"19249":[[39495,3,0],[42604,3,0]],"19250":[[218330,5,0],[218323,5,0],[218313,5,0],[218304,5,0],[218307,5,0],[10784,2,0]],"19282":[[1062722,2,0]],"19304":[[24134,1,0],[3116,1,1],[45938,1,0]],"19310":[[2907,7,0],[3573,7,0]],"19327":[[43865,0,0]],"19333":[[9576,2,0]],"19334":[[110628,6,0],[27029,6,0]],"19335":[[3116,0,0],[1835,0,0]],"19406":[[91727,0,0],[38914,0,0]],"19408":[[22871,3,0]],"19409":[[13936,6,0],[2897,6,1]],"19414":[[10178,0,0]],"19425":[[39282,5,0]],"19450":[[26617,2,0],[26617,3,0]],"19457":[[43236,1,0],[37451,1,0]],"19459":[[28577,3,0]],"19492":[[14359,0,0],[50014,0,0],[393457,0,1],[615667,0,0]],"19549":[[77412,0,0],[42812,0,0],[43874,0,0],[1859,0,0]],"19550":[[24748,0,1],[92283,0,0],[10322,0,1]],"19573":[[43136,3,0]],"19606":[[62000,1,0]],"19607":[[9062,5,1]],"19640":[[48003,5,0]],"19658":[[12162,2,1]],"19665":[[10669,1,0],[10669,2,0],[32054,1,0],[32054,2,0],[32054,3,0]],"19778":[[1888,8,0]],"19797":[[1890,0,1]],"19799":[[1890,3,0]],"19839":[[54087,0,0]],"19852":[[4922,3,0]],"20019":[[25793,2,0],[25793,1,0]],"20030":[[2721,2,0]],"20061":[[1934,2,1],[1934,3,1]],"20062":[[1934,2,1],[600354,2,0]],"20063":[[1934,2,1],[8055,2,0],[82693,2,0],[381284,2,0]],"20065":[[1934,4,0]],"20066":[[1934,6,0]],"20075":[[11121,5,0]],"20109":[[20416,12,0],[10540,12,0]],"20110":[[679,12,1]],"20124":[[17645,0,0]],"20125":[[1939,0,0],[56135,0,0],[76211,0,0]],"20136":[[12232,4,1]],"20138":[[23383,8,1],[23383,7,1]],"20140":[[14811,12,1],[10784,12,1]],"20141":[[94959,0,0],[11426,0,0],[16520,0,0],[37103,0,0],[43136,0,0],[43047,0,0]],"20152":[[16520,5,1],[17352,5,0],[1940,5,1],[25105,5,0],[11897,5,0],[18978,5,1]],"20153":[[31530,5,0]],"20154":[[4825,8,0]],"20155":[[51044,0,0]],"20158":[[55909,0,0]],"20206":[[44214,2,0]],"20209":[[4922,8,1],[614560,8,1]],"20213":[[38718,3,0]],"20292":[[9300,8,0],[782,8,0]],"20362":[[38731,0,0],[54663,0,0]],"20366":[[123452,0,0],[1976,0,1],[20139,0,0]],"20369":[[34106,0,0]],"20371":[[3087,3,0]],"20391":[[19049,0,0],[62000,0,1],[114081,0,0],[13457,0,0]],"20393":[[74286,0,0]],"20412":[[2897,1,0]],"20418":[[17761,0,0]],"20423":[[11159,2,0]],"20458":[[8967,2,0],[76203,2,1],[273895,2,0],[318846,2,0],[376867,2,1],[429197,2,0],[777245,2,0],[1028196,2,0],[911430,2,0]],"20500":[[32574,3,0],[80941,3,0]],"20504":[[348,9,1],[601,9,1]],"20537":[[1999,2,0]],"20585":[[11873,8,0],[12155,8,1],[615667,8,0],[804095,8,0]],"20593":[[74643,4,0]],"20599":[[13528,3,0]],"20600":[[11426,3,1]],"20601":[[119764,6,0],[39940,6,1],[11694,6,0]],"20629":[[2007,3,0],[9598,2,0],[9598,3,0],[76341,2,0],[76341,1,0]],"20649":[[1640,6,1]],"20674":[[74643,2,1]],"20718":[[11121,2,0]],"20766":[[401847,0,0]],"20897":[[11509,5,0],[243794,5,0]],"20925":[[11,9,1],[152,9,0],[10137,9,0],[557,9,0],[558,9,1]],"20959":[[2623,0,1]],"20968":[[24961,8,0],[16858,8,1]],"21007":[[60308,0,0],[106646,0,0]],"21008":[[43346,3,0],[5506,3,0],[31918,3,0],[1879,3,1]],"21011":[[4952,5,0],[10299,5,0],[10299,5,0],[11694,5,0],[1879,5,0]],"21012":[[11576,6,0],[1879,6,0],[42232,6,0],[31657,3,1]],"21037":[[13763,5,1]],"21041":[[11093,0,0]],"21067":[[11050,8,0]],"21151":[[95402,0,0],[10671,0,0],[15867,0,0],[18254,0,1]],"21204":[[9693,3,0]],"21244":[[9549,6,1]],"21267":[[314365,6,0]],"21277":[[16619,0,0]],"21278":[[2567,0,0]],"21279":[[2075,3,0]],"21281":[[2075,6,0]],"21282":[[2075,0,0]],"21311":[[42861,1,0]],"21315":[[11893,0,0]],"21378":[[4347,2,0]],"21379":[[5143,8,0]],"21456":[[106882,8,0],[29993,8,1],[804,8,0],[6620,8,0],[6844,8,0],[216859,8,0],[88376,8,0],[94917,8,0],[42453,8,0]],"21507":[[16563,2,0]],"21508":[[11085,6,0]],"21510":[[31206,0,0]],"21512":[[46691,3,0],[9040,3,0]],"21514":[[873,5,0]],"21516":[[11527,4,0]],"21548":[[11,9,1],[85,9,1],[609,9,0],[4437,9,0],[620,9,0],[11133,9,0],[562,9,0],[8077,9,0]],"21601":[[23069,5,0]],"21616":[[10435,8,0]],"21644":[[535,5,1],[96,5,0]],"21645":[[16769,8,0]],"21657":[[22947,0,0]],"21672":[[18129,3,0]],"21684":[[496243,2,1],[496243,1,1],[496243,3,1]],"21706":[[1900,2,0]],"21731":[[13370,5,0]],"21736":[[9552,0,0]],"21768":[[9662,5,0]],"21781":[[10299,6,0],[10243,6,0],[1654,6,0],[4985,6,0]],"21786":[[66775,8,0]],"21787":[[665,12,1],[46623,12,0],[11897,12,1],[42797,12,0],[907,12,0],[20379,12,1]],"21806":[[42160,1,0],[42160,3,0]],"21807":[[109424,3,0]],"21813":[[1892,8,0]],"21818":[[12614,0,0]],"21821":[[5919,6,1]],"21846":[[296098,8,0]],"21872":[[13528,8,1],[11897,8,0]],"21873":[[2769,8,1],[32499,8,1],[130424,8,0],[18283,8,0],[28000,8,1],[29592,8,0],[17281,8,1]],"21907":[[11645,7,1]],"21958":[[11816,1,0]],"21964":[[38646,7,1],[12310,7,0]],"21984":[[27205,8,0]],"22031":[[42586,7,0]],"22085":[[43443,4,1],[13909,4,1],[3109,4,1]],"22086":[[13936,6,0]],"22087":[[52362,6,0]],"22088":[[11571,8,0],[8095,8,1],[14030,8,1]],"22089":[[5923,8,0]],"22096":[[2161,6,0]],"22109":[[37258,0,0]],"22483":[[399055,6,0]],"22498":[[286217,2,0]],"22596":[[43811,3,0]],"22598":[[42390,3,1],[42390,3,0],[43811,3,0]],"22600":[[11881,0,1],[102144,0,0]],"22680":[[866,5,1]],"23227":[[3472,3,0]],"23352":[[4011,10,1]],"23393":[[38718,1,0]],"23401":[[9693,6,0]],"23485":[[296098,2,0],[313369,2,0],[556984,2,0],[402431,2,0]],"23550":[[11774,10,1]],"23606":[[1259,3,0]],"23655":[[32054,8,0],[49047,8,0]],"23709":[[26561,0,0]],"23782":[[9374,9,1]],"23787":[[31908,10,0]],"23788":[[6114,10,1],[424,10,0],[31908,10,0],[73873,10,0],[592984,10,0]],"23882":[[123049,0,0],[1078605,0,1]],"23913":[[535,6,0]],"23914":[[9552,6,0],[535,6,0]],"23915":[[1885,0,0]],"23931":[[11448,0,1]],"23964":[[2280,3,0],[11566,3,0],[4464,2,0],[4464,3,0]],"23965":[[2280,3,0]],"23966":[[11030,7,0],[30890,8,0],[11382,8,0]],"23968":[[2323,3,0]],"24006":[[194,12,0]],"24137":[[2493,5,0]],"24178":[[49046,2,0]],"24315":[[54494,5,0],[42593,5,1],[146121,5,0],[216484,5,0]],"24380":[[4484,1,0],[4484,3,0]],"24393":[[5618,0,0]],"24455":[[42726,3,1],[139851,3,0]],"24499":[[1675,0,0]],"24577":[[42451,3,0]],"24657":[[6003,1,0],[48561,8,0]],"24658":[[3520,3,0]],"24662":[[5000,3,0]],"24667":[[19542,6,0]],"24668":[[2587,8,0],[48561,8,0],[11257,8,1]],"24680":[[783,12,0],[1816,12,0]],"24681":[[18254,12,0],[783,12,0],[792,12,1],[9361,12,1]],"24793":[[3110,4,1],[6844,4,0],[37921,4,0],[2428,4,0]],"24797":[[44533,7,0],[8095,7,1],[36815,7,0],[2428,7,0],[31675,7,1]],"24804":[[43869,8,0],[2428,8,0]],"24811":[[10242,0,0]],"24815":[[33667,0,0]],"24820":[[43278,0,1]],"24880":[[1725,0,1]],"24882":[[5967,5,0],[5967,5,0],[5967,3,0],[2433,5,0]],"24937":[[17661,0,1],[32430,0,0],[2438,0,0]],"24939":[[43516,3,0],[11881,3,1],[2438,1,0],[2438,3,1],[10671,3,0]],"25063":[[335984,8,0]],"25162":[[2457,3,0]],"25169":[[71243,6,0]],"25171":[[61645,8,0],[61109,8,0]],"25172":[[43785,8,0]],"25173":[[37658,0,1],[43471,0,0]],"25184":[[1890,2,0]],"25211":[[8367,5,0],[1909,5,0],[25189,5,0]],"25212":[[16769,4,0]],"25316":[[20271,3,1]],"25453":[[664,9,0],[2133,9,0],[8619,9,0]],"25455":[[22881,2,0],[87827,2,0]],"25459":[[87,9,1],[847,9,0]],"25536":[[83995,3,0]],"25550":[[74643,8,0]],"25598":[[9829,1,0]],"25630":[[43103,1,0]],"25633":[[10669,6,0]],"25787":[[25009,0,0]],"25795":[[4789,3,0]],"25800":[[2525,5,0]],"25802":[[16081,8,0]],"25805":[[11706,7,0]],"25950":[[4034,3,0]],"26024":[[2438,2,0]],"26025":[[43898,6,0]],"26026":[[197578,5,0],[91818,5,0],[43529,5,0],[42518,5,0],[192939,5,0],[151857,5,0],[35561,5,0],[40639,5,0],[83360,5,0],[131770,5,0],[51395,5,0],[29372,5,0],[110306,5,0],[121010,5,0],[27854,5,0],[109881,5,0],[109881,5,0],[38804,5,0],[109887,5,0],[29993,5,0],[69605,5,0],[2897,5,1]],"26095":[[2039,3,1],[14359,3,0]],"26157":[[12537,3,0],[139383,3,0]],"26159":[[3529,3,0],[14588,3,0],[20758,3,0],[16563,3,0]],"26160":[[3529,3,0],[14588,3,0],[20758,3,0],[16563,3,0]],"26172":[[705,7,1],[132094,7,0],[42567,7,0],[94529,7,0],[65787,7,0],[89158,7,0],[29912,7,1],[10297,7,0],[43333,7,0],[21468,7,0],[53879,7,1],[43327,7,0],[94257,7,0],[8356,7,0],[98508,7,0],[2576,7,0]],"26174":[[16618,7,0],[43327,7,0],[94257,7,0],[98508,7,0],[2576,7,0],[28367,7,1],[152256,7,0]],"26265":[[37550,1,0],[37550,3,0]],"26268":[[25560,8,0],[2587,8,0]],"26471":[[2604,3,0]],"26483":[[27094,0,0]],"26511":[[2619,3,0]],"26513":[[2623,0,0],[11050,0,0],[10445,0,0]],"26872":[[15421,8,0],[13765,8,0],[46067,8,0],[1955,8,0]],"26984":[[115332,7,0],[9085,7,0]],"27014":[[40732,1,0],[40732,3,0]],"27100":[[602,9,1]],"27319":[[16869,0,1],[68718,0,1]],"27436":[[2721,1,0],[2721,3,0],[15600,3,1]],"27438":[[4781,3,0],[2721,3,0]],"27446":[[1162,0,1]],"27486":[[9479,9,0]],"27518":[[2619,3,0]],"27519":[[2619,3,0]],"27538":[[2623,3,0]],"27554":[[87267,0,0]],"27563":[[10269,0,0]],"27566":[[31657,0,0]],"27578":[[7326,0,0]],"27679":[[9675,2,0]],"27732":[[188116,9,0]],"27920":[[42852,6,0]],"27937":[[16391,8,1],[19957,8,0]],"27952":[[602,9,1]],"27968":[[18646,5,0],[2769,3,1],[17281,5,1],[17281,3,1],[11113,3,0],[37627,5,0],[37627,5,0]],"27969":[[47250,12,1],[43604,12,0],[43894,12,1],[43881,12,1],[43862,12,0],[43849,12,0],[630,9,0],[127570,12,0],[55604,9,0],[43819,12,1],[100010,9,0],[94209,12,0],[27367,9,0],[27367,12,0],[37631,12,0],[18770,9,1],[43501,12,0],[18771,12,0],[108994,9,1],[108994,12,0],[98328,12,1]],"28401":[[556984,2,0]],"28615":[[48831,3,0]],"28633":[[12473,0,0],[399055,0,0]],"28641":[[5334,0,0]],"28642":[[146,3,0]],"28778":[[114875,0,0],[33632,0,0]],"28780":[[2898,3,0]],"28898":[[11010,1,0],[11010,3,0]],"29098":[[43236,2,0],[53939,2,0]],"29137":[[25670,0,0]],"29227":[[359940,2,0],[674324,2,0]],"29233":[[17589,10,0],[1934,10,0]],"29258":[[65203,0,0]],"29259":[[83990,0,0]],"29260":[[47250,0,0],[42816,0,1]],"29279":[[15919,8,0]],"29280":[[126759,8,0],[43443,8,0],[11571,8,0],[30080,8,1],[51054,8,0]],"29313":[[15497,0,1]],"29324":[[17487,6,1]],"29330":[[129553,5,1],[84050,5,0],[49863,5,0]],"29345":[[90395,8,0],[3598,8,1],[16274,8,0],[43802,8,0],[90984,8,0]],"29369":[[3525,0,0]],"29405":[[9829,6,0],[2503,6,1],[109424,6,0]],"29519":[[30630,0,0],[22657,0,0],[13528,0,0],[84050,0,0]],"29522":[[104208,0,0],[81829,0,0],[22387,0,0],[41206,0,1]],"29525":[[190859,2,0]],"29596":[[3019,3,0],[1939,3,0]],"29597":[[3019,3,0]],"29611":[[118340,9,0],[284052,9,0],[402431,9,0]],"29618":[[16515,3,0],[37103,3,0]],"29623":[[43236,0,0]],"29637":[[43839,8,0]],"29654":[[279,10,1],[21291,10,0]],"29655":[[11620,0,0]],"29661":[[43442,0,0]],"29706":[[10765,3,0]],"29707":[[94225,5,0]],"29727":[[129105,5,0],[42294,5,0]],"29737":[[31514,8,0]],"29756":[[43898,3,0]],"29758":[[189005,5,0]],"29791":[[42719,0,0],[3033,0,0]],"29800":[[43443,7,1],[29993,7,1],[94529,7,0],[27191,7,0],[6844,7,0],[20139,7,0],[13671,7,0],[14703,7,1],[15121,7,0],[14689,7,0],[10236,7,0],[39507,7,0]],"29803":[[11293,0,0],[11072,0,0]],"29806":[[27899,3,0]],"29857":[[10549,8,0]],"29891":[[80216,8,0]],"29894":[[139204,7,0]],"29902":[[43039,0,0]],"29903":[[45938,0,0],[10774,0,1]],"29905":[[5544,3,0]],"29962":[[3061,1,0],[72856,1,0],[42816,1,0],[84090,1,0],[11706,1,0]],"29984":[[630,9,0],[55604,9,0],[100010,9,0],[27367,9,0],[98399,9,0],[18770,9,1],[18771,9,0],[108994,9,1],[830,9,0],[69977,9,0],[665,9,1],[11085,9,0]],"29999":[[83989,0,1]],"30003":[[77744,0,1]],"30008":[[14675,1,1],[43739,3,0],[41463,3,0],[17661,1,1],[17661,3,1],[32430,1,0],[52991,3,0],[8356,5,0]],"30009":[[95949,5,0]],"30012":[[15,3,1],[19140,3,0]],"30013":[[17661,6,0]],"30104":[[61646,5,0],[28373,5,0],[109016,5,0],[60488,5,0],[45216,5,0]],"30106":[[8095,8,1]],"30107":[[595,8,1]],"30123":[[20853,0,0],[64828,0,0],[31121,0,1],[75641,0,0]],"30124":[[48994,0,0],[109887,0,0],[65787,0,0],[28575,0,0],[28577,0,1]],"30126":[[46563,0,0]],"30130":[[33112,5,0],[45216,5,0],[26530,5,0],[218095,5,0],[217160,5,0],[50155,5,0]],"30137":[[46932,3,1]],"30149":[[2756,4,0],[2924,9,0]],"30154":[[3598,6,1],[34106,6,0],[3083,6,0]],"30155":[[3078,0,1],[107876,0,0],[42401,0,0]],"30174":[[20758,2,0],[26175,2,0]],"30175":[[5769,8,0],[13580,8,0]],"30176":[[3080,5,0],[43839,5,0],[29872,5,0],[43839,3,0],[43835,5,0],[13485,5,1],[13485,3,0],[53446,5,0],[13368,5,0]],"30181":[[5919,0,0]],"30207":[[3083,3,1],[80616,3,0]],"30208":[[3083,3,0],[38914,3,1],[23159,3,0],[43435,3,0]],"30210":[[80616,0,0]],"30212":[[3083,0,0]],"30225":[[120977,0,0]],"30226":[[3084,0,0]],"30228":[[112705,0,0],[1879,0,0]],"30233":[[33052,0,0],[51571,0,0],[82101,0,0],[16347,0,0]],"30234":[[22657,0,0]],"30249":[[36495,3,1],[36498,3,0],[42879,3,0]],"30253":[[218321,5,0],[90799,5,0]],"30256":[[995,5,1]],"30257":[[995,5,1],[42797,5,0]],"30258":[[51759,4,0],[43902,4,1],[58905,4,0],[113916,4,0],[115425,4,0],[83360,4,0],[63617,4,0],[28304,4,0]],"30259":[[11209,6,0],[10671,6,0],[10514,6,0]],"30267":[[3087,5,1],[43517,5,1],[38697,5,0],[113757,5,0],[17818,5,0],[43491,5,0],[34127,5,0],[43485,5,0],[217153,5,0],[43449,5,0],[94615,5,0],[52848,5,0],[216925,5,0],[14117,5,0],[3111,5,0],[41253,5,0],[13671,5,1],[42622,5,0]],"30268":[[76465,5,0],[3087,5,1]],"30284":[[14710,3,0]],"30288":[[40739,4,0],[82792,4,0],[5923,4,0]],"30294":[[3089,3,0]],"30295":[[32499,3,1]],"30383":[[31052,2,0]],"30491":[[3109,3,0]],"30495":[[43896,0,1],[3109,0,0]],"30507":[[3110,3,0]],"30511":[[3110,0,0]],"30520":[[22692,3,0],[48994,3,0]],"30521":[[22692,3,0]],"30522":[[22692,3,1],[22692,3,0]],"30523":[[43890,3,0],[33667,3,0]],"30526":[[3111,8,0],[43232,8,0],[11113,8,1]],"30527":[[43516,0,0],[43466,0,0],[62000,0,0]],"30537":[[38914,0,0]],"30545":[[4483,7,0]],"30571":[[3116,2,1],[31657,2,0]],"30585":[[97831,0,0]],"30613":[[3121,5,1]],"30614":[[7859,0,0],[313369,0,0],[346698,0,0]],"30618":[[91607,0,0]],"30686":[[18783,0,0],[114077,0,0]],"30711":[[14295,3,0],[3131,3,0],[334541,1,0],[334541,3,1]],"30715":[[8741,1,0],[8741,3,0],[8967,1,0]],"30719":[[113916,0,0],[27854,0,0]],"30723":[[27437,3,1]],"30777":[[12501,5,0]],"30780":[[71839,0,0]],"30919":[[39940,2,0]],"30924":[[10911,6,0]],"30926":[[66775,8,0]],"31021":[[3170,5,0],[22779,5,0],[14906,5,0],[15947,5,0]],"31027":[[8619,4,1]],"31066":[[16085,6,0]],"31067":[[90984,8,0],[29586,8,0],[1879,8,0]],"31068":[[43350,3,0]],"31069":[[16563,3,0]],"31070":[[9062,0,0]],"31114":[[38805,0,0]],"31204":[[126781,8,0],[23148,8,0]],"31270":[[60308,2,0]],"31439":[[83995,3,0]],"31440":[[3092,0,0],[3526,0,0]],"31498":[[15919,3,1],[3081,3,0],[32082,3,1],[10774,3,1]],"31511":[[3291,2,0],[3291,3,0],[10316,3,0],[68734,2,1]],"31550":[[3309,0,1],[20849,0,0],[19171,0,0]],"31604":[[65048,3,0]],"31710":[[45317,2,0]],"31843":[[3309,3,0]],"31844":[[3309,0,0]],"31892":[[47848,3,0]],"31930":[[24134,2,0]],"31933":[[66775,8,0],[983,8,0]],"31934":[[29578,7,0]],"31969":[[16274,8,0],[3083,8,0],[35561,8,0],[42066,8,0],[23159,8,0],[126759,8,0],[21622,8,0]],"31970":[[63617,8,0],[25392,8,0]],"32017":[[1407,10,1]],"32048":[[41876,3,0]],"32055":[[1040,7,0],[6619,7,0],[3478,7,0],[4484,7,0],[48561,7,0]],"32097":[[9289,4,1]],"32107":[[30177,3,0],[3482,3,0]],"32186":[[218345,8,0],[192939,8,0],[40639,8,0]],"32225":[[13681,0,0]],"32293":[[9289,4,1]],"32309":[[11010,2,0]],"32327":[[66027,1,0]],"32355":[[11177,10,1]],"32362":[[9086,5,0]],"32375":[[51092,3,0],[3520,3,0]],"32376":[[3520,3,0]],"32383":[[3537,3,0]],"32385":[[535,5,1]],"32398":[[3537,5,1],[3537,5,1],[3537,5,0],[11050,5,0]],"32403":[[9549,8,0]],"32427":[[3529,1,0],[43881,1,0]],"32428":[[3529,0,0],[13562,0,0],[41465,0,0]],"32439":[[43899,6,0],[17641,6,1]],"32477":[[1955,3,0]],"32478":[[1955,3,0]],"32490":[[9800,10,0]],"32491":[[71688,10,1]],"32533":[[89154,8,0]],"32535":[[2062,3,0]],"32570":[[42719,4,0]],"32636":[[3543,5,0]],"32715":[[23148,0,0]],"32765":[[5769,1,1],[5769,2,1]],"32768":[[16085,5,0]],"32770":[[3554,5,0]],"32774":[[1879,0,0]],"32790":[[16085,2,0],[14741,2,0]],"32795":[[10130,3,0]],"32796":[[65057,6,0],[840430,6,0]],"32797":[[69,7,0],[80591,7,0],[466272,7,0],[661539,7,0]],"32923":[[78318,0,0]],"32983":[[11382,3,0]],"32996":[[770,4,1],[43810,4,0],[60400,4,0],[44399,4,1],[97818,4,0],[27854,4,0],[120801,4,0]],"32999":[[45803,8,0],[37658,8,0],[43278,8,0],[16902,8,0],[26201,8,0]],"33003":[[37315,0,0]],"33028":[[17687,3,0]],"33064":[[19490,1,0]],"33085":[[25016,3,1]],"33103":[[197,10,1]],"33132":[[11878,7,0],[11165,8,0],[11953,8,0],[11645,8,0]],"33173":[[218312,5,0],[3589,5,0]],"33174":[[3109,4,1]],"33176":[[43333,7,0],[151138,7,0]],"33225":[[111315,4,0],[44890,4,0]],"33238":[[110,4,0]],"33247":[[16515,3,0]],"33249":[[42066,5,0],[126759,5,0]],"33261":[[12232,8,1],[43798,8,0],[23033,8,0],[9289,8,0]],"33273":[[27367,3,1]],"33278":[[3598,0,0]],"33303":[[254,8,0],[49051,8,0]],"33323":[[5769,3,1]],"33364":[[52844,3,0]],"33388":[[10161,3,0]],"33390":[[10161,2,0]],"33413":[[33630,4,0]],"33433":[[7863,1,0],[7863,3,0]],"33438":[[7863,6,0]],"33444":[[9300,8,0],[3635,8,0]],"33446":[[3635,8,0]],"33447":[[3635,7,0]],"33514":[[1251,3,0]],"33684":[[3131,5,0],[192136,5,0]],"33685":[[389015,6,0]],"33716":[[84214,0,0]],"33804":[[32688,5,0],[216603,5,0]],"33847":[[16633,7,0]],"33960":[[188132,9,0]],"34001":[[24684,2,0],[167073,2,0]],"34016":[[43497,5,0]],"34075":[[218342,5,0]],"34082":[[46623,8,0]],"34110":[[28089,3,0]],"34171":[[80616,3,0]],"34173":[[235422,5,0]],"34224":[[33734,6,0],[82792,6,0]],"34227":[[3598,5,0],[235645,5,0],[42066,5,0],[28658,5,0],[23159,5,0],[98482,5,0],[120588,5,0],[126759,5,0],[21622,5,1],[119764,5,0],[43497,5,0],[31206,5,1],[43435,5,0],[11426,5,0],[33743,5,0],[43199,5,0],[129553,5,1],[84050,5,0]],"34231":[[235645,5,0]],"34232":[[52429,6,0],[23159,6,0]],"34282":[[42390,3,1]],"34293":[[83633,0,0]],"34310":[[42797,5,0]],"34316":[[31206,0,0]],"34338":[[974576,2,0]],"34344":[[126759,8,0],[33734,8,0]],"34359":[[2769,5,1],[34857,5,0],[16563,5,1],[11424,5,0],[1725,5,1]],"34362":[[23159,8,0],[21622,8,0]],"34380":[[11645,4,0]],"34402":[[193435,3,0]],"34428":[[10178,6,0]],"34436":[[78331,8,0],[33734,8,0],[126781,8,0],[82792,8,0],[5923,8,0],[10236,8,0]],"34439":[[33734,6,0]],"34440":[[78331,8,0],[33734,8,0],[2006,8,0]],"34484":[[9549,6,1]],"34510":[[1422,3,1]],"34517":[[9473,5,0]],"34569":[[76372,3,0]],"34580":[[74810,3,0]],"34590":[[4024,3,0]],"34597":[[104394,0,0]],"34613":[[4034,3,0]],"34614":[[4034,3,0]],"34693":[[12102,2,1],[10998,2,0]],"34695":[[10998,2,0]],"34741":[[47250,3,1],[42816,3,1],[95854,3,0]],"34752":[[17966,3,0],[91961,3,0]],"34754":[[13847,0,0]],"34855":[[11673,8,0]],"34885":[[530915,2,0],[858024,2,0]],"35012":[[12783,7,1],[38684,7,0],[111473,7,0]],"35040":[[84847,5,0],[27327,5,0],[19610,5,1],[8446,5,0],[11176,5,0],[11176,5,0]],"35073":[[5528,5,0]],"35154":[[84087,8,1],[17641,8,0],[44711,8,0],[65488,8,0],[33364,8,0],[11202,8,1]],"35193":[[4174,0,0]],"35314":[[15598,0,0]],"35318":[[10338,3,0]],"35320":[[119764,0,0]],"35321":[[8095,0,0],[11113,0,1]],"35341":[[22522,0,0]],"35496":[[3537,5,1],[1788,5,0],[1788,5,0],[3064,5,0]],"35497":[[23283,8,0]],"35515":[[129670,0,0]],"35658":[[34148,0,0]],"35835":[[17917,3,0]],"35836":[[4708,8,0]],"35850":[[6003,2,0],[15927,2,0]],"35851":[[15927,2,0]],"36016":[[6003,4,1]],"36207":[[65283,3,0]],"36208":[[20539,3,0]],"36402":[[49046,10,0]],"36427":[[381284,2,0],[359724,2,0]],"36591":[[4348,7,0],[4347,7,0],[96724,7,1],[245700,7,0],[321612,7,0],[399404,7,0],[331482,7,1],[730047,7,0],[346698,7,0]],"36592":[[4347,0,0],[167073,0,0],[391713,0,0],[331482,0,0]],"36656":[[4348,8,0],[4347,8,0],[10528,8,0],[96724,8,0],[321612,8,0],[399404,8,0],[346698,8,0]],"36658":[[4348,8,0],[4347,8,0],[10528,8,0],[96724,8,0],[321612,8,0],[399404,8,0],[346698,8,0]],"36662":[[24684,0,0],[582014,0,0],[523607,0,0]],"36696":[[8054,8,0]],"36859":[[776503,2,1]],"36942":[[192980,0,0]],"36967":[[10604,4,1]],"37268":[[334543,3,0]],"37270":[[45269,2,1],[334543,2,0],[600583,2,0]],"37276":[[45269,2,1],[334543,2,0],[600583,2,0]],"37335":[[817758,2,0]],"37360":[[43898,1,0]],"37361":[[62694,1,0],[4461,2,0]],"37362":[[43516,1,0],[84084,1,0]],"37366":[[9552,0,0]],"37429":[[4476,8,0]],"37441":[[5769,0,0],[44006,0,0]],"37447":[[43495,3,1]],"37625":[[324786,0,0],[537116,0,0]],"37632":[[266856,0,1],[306819,0,0]],"37756":[[4518,2,0]],"37757":[[7863,5,0],[4518,5,0]],"37846":[[43780,3,0],[21735,3,1],[21735,3,0],[19542,3,0]],"37880":[[1725,6,1]],"37917":[[716612,0,0]],"37958":[[10784,8,1]],"38061":[[43495,3,1]],"38082":[[4566,2,0]],"38085":[[21887,0,0]],"38225":[[12502,0,0],[2039,0,1]],"38227":[[62694,3,0]],"38229":[[132094,7,0],[89158,7,0],[193733,7,0],[8095,7,1],[41317,7,0]],"38242":[[4461,2,0],[11202,2,1]],"38247":[[27629,3,0]],"38250":[[43266,6,0]],"38369":[[778,3,0]],"38507":[[4484,3,0]],"38508":[[4484,3,0]],"38509":[[4484,7,0]],"38516":[[11042,3,0]],"38517":[[600583,2,0]],"38646":[[37627,5,0]],"38761":[[153652,0,0]],"38803":[[83666,3,0]],"38805":[[44214,6,0],[537116,6,0]],"39012":[[25188,1,0],[25188,3,0]],"39015":[[10765,0,0]],"39117":[[24735,0,0]],"39187":[[375262,0,1],[600354,0,0],[554230,0,0]],"39388":[[4771,0,0]],"39454":[[329865,2,0]],"39516":[[1241983,5,0]],"39554":[[43516,0,1],[42401,0,0],[109881,0,0],[32275,0,0],[53879,0,0]],"39624":[[10681,5,0]],"39658":[[160588,0,0],[399055,0,0]],"39801":[[13562,0,0]],"39815":[[31200,7,0],[18254,7,0]],"39816":[[33632,0,1]],"39996":[[389,1,0],[968,1,0],[10774,1,0],[32047,3,0],[24226,1,0]],"40036":[[4922,0,0]],"40054":[[45726,3,0]],"40055":[[194820,4,0]],"40170":[[2769,8,1],[130424,8,0],[18283,8,0],[29592,8,0],[17281,8,1],[42797,8,0],[10671,8,0],[11123,8,0]],"40172":[[30295,3,1]],"40176":[[42448,0,1]],"40183":[[11209,4,0],[40630,4,0]],"40192":[[16515,3,0]],"40202":[[12614,0,0]],"40246":[[19049,4,1],[28575,4,0]],"40268":[[399055,4,0],[597208,4,0],[1062722,4,0]],"40277":[[39781,3,0]],"40399":[[24014,5,0]],"40403":[[26520,0,0],[12185,0,0]],"40460":[[45726,5,0],[17677,5,0],[42798,5,0]],"40461":[[45136,4,0]],"40471":[[74643,7,1],[171274,7,0],[400617,7,1],[475557,7,0]],"40529":[[84084,0,0]],"40542":[[11703,1,0]],"40618":[[42196,0,0],[55106,0,1]],"40802":[[491283,10,0]],"40810":[[12405,12,0],[49047,12,1]],"40811":[[12405,12,0]],"40819":[[12405,12,1]],"40835":[[399055,8,1]],"40900":[[296098,0,1]],"40945":[[42719,5,0]],"41011":[[50030,8,0]],"41091":[[55721,3,0]],"41156":[[24961,8,0],[16858,8,1]],"41220":[[42146,0,0]],"41236":[[17917,0,0]],"41249":[[48259,0,0]],"41283":[[6529,0,0],[94917,0,0],[33632,0,0],[42728,0,0],[107774,0,0],[15867,0,0],[32081,0,0],[47908,0,1]],"41285":[[10511,3,0]],"41329":[[281957,2,0]],"41331":[[314365,2,1]],"41408":[[10671,2,0]],"41410":[[30506,5,0],[34127,5,0]],"41416":[[16914,3,0]],"41551":[[332562,2,0]],"41634":[[31058,3,0]],"41709":[[183632,4,0],[43455,4,0],[43435,4,0]],"41712":[[30295,3,1]],"41747":[[175288,5,0],[43514,5,0],[149687,5,0],[43437,5,1],[16618,5,0]],"41751":[[102091,3,0],[14554,3,0]],"41754":[[16559,8,0],[36633,8,0],[19957,8,0],[29592,8,0],[42791,8,0]],"41755":[[36851,0,0]],"41831":[[53939,8,0],[22522,8,0]],"42027":[[824,10,0],[1579,10,0],[8832,10,0],[614934,10,0]],"42028":[[1579,10,0],[8832,10,0]],"42030":[[615,10,0]],"42034":[[4105,12,0],[9802,12,0],[1701,12,0],[95,12,0],[9342,12,0],[2024,12,0],[676,12,0],[557,12,0],[558,12,0],[1904,12,0],[1579,12,0],[1858,12,0],[8373,12,0],[27576,12,0],[38356,12,0],[37724,12,0],[300671,12,0]],"42035":[[1579,12,0]],"42036":[[1579,12,0]],"42060":[[36652,1,0]],"42063":[[83990,3,1],[246292,3,0],[61647,3,0]],"42065":[[113638,6,1],[17831,6,0],[43388,6,1]],"42261":[[10137,9,0]],"42262":[[5255,5,0]],"42267":[[9549,12,1],[14280,12,0],[1892,12,0],[2924,12,0],[13,12,0],[13,12,0],[686,12,0],[8358,12,0],[9806,12,0],[5255,12,0],[9806,12,1],[5255,12,0],[2062,12,0],[2062,12,0],[281957,12,0],[1184918,12,0]],"42269":[[848,9,0],[10328,9,1],[856,9,1],[165,9,0],[9374,9,1],[13,9,1],[12155,9,0]],"42270":[[12155,9,0]],"42275":[[447365,9,0]],"42406":[[5143,8,0],[30890,8,0]],"42736":[[87827,2,0]],"42910":[[10530,5,1],[10530,5,1],[10545,5,0],[9837,5,0],[9837,5,1],[4523,5,0],[4523,5,0],[4523,5,0],[402431,5,0]],"43144":[[792307,2,0],[701387,2,0]],"43147":[[264644,2,0],[375262,2,0],[792307,2,0],[701387,2,0]],"43652":[[940721,9,1]],"43993":[[5528,5,0]],"44079":[[311291,0,0]],"44138":[[399055,2,1],[597208,2,0],[1062722,2,0]],"44591":[[27854,6,0]],"44735":[[37799,0,0],[1013850,3,0]],"44831":[[31677,0,0]],"44878":[[43266,8,1],[56135,8,0]],"45124":[[5723,5,1]],"45127":[[5723,5,1]],"45400":[[391713,1,0],[391713,3,0],[331482,3,0],[346698,3,0]],"45465":[[5769,0,0],[66022,0,0],[70635,0,0]],"45467":[[5769,0,0]],"45523":[[10604,0,1]],"45543":[[11450,3,0],[9366,3,0]],"45648":[[106646,2,0],[475557,2,0],[398978,2,0]],"45730":[[628534,3,0]],"45818":[[44865,7,0]],"46008":[[16323,6,0]],"46266":[[858024,5,0]],"46588":[[8967,2,0]],"46597":[[9062,0,0]],"46610":[[27029,3,0],[92283,3,0]],"46620":[[24748,3,0],[40842,3,0]],"46621":[[24748,3,0],[40842,3,0]],"46775":[[74585,7,0]],"46780":[[42740,0,0]],"46853":[[191550,0,0]],"46876":[[11656,7,0],[10238,7,0],[5961,7,1]],"46877":[[5961,8,1]],"46946":[[42593,3,0]],"46993":[[41463,3,0]],"46994":[[41463,3,0]],"47077":[[22649,8,0],[43898,8,0],[43419,8,0],[83360,8,0],[121010,8,0],[63617,8,0],[109881,8,0],[43358,8,0],[2438,8,0],[156566,8,0],[38151,8,0],[164,8,0],[170195,8,0],[39495,8,0],[33729,8,0]],"47098":[[11326,5,0]],"47114":[[2438,4,0]],"47275":[[10867,4,0]],"47285":[[22881,2,0]],"47286":[[22881,2,0]],"47373":[[16858,2,0],[16858,3,0]],"47415":[[14811,8,0]],"47439":[[85504,0,1],[10671,0,1]],"47506":[[286217,3,0]],"47627":[[55123,0,0],[73873,0,0]],"47773":[[26520,3,0],[42448,3,0],[38731,2,0],[38731,3,0],[116014,3,0]],"47815":[[376866,7,0]],"47846":[[15927,4,0]],"47889":[[6106,3,0]],"47990":[[2289,5,0]],"49214":[[43278,1,0]],"49809":[[361743,6,0]],"49823":[[21454,3,0]],"49944":[[11896,0,0]],"50239":[[86233,5,0],[15659,5,0]],"50300":[[43786,1,0],[2897,3,1]],"50301":[[6529,3,0]],"50302":[[76568,3,0]],"50516":[[600354,2,0]],"50567":[[29021,3,0],[55859,3,0],[39219,3,0],[42458,2,0],[42458,3,0]],"50570":[[37292,0,0]],"50577":[[29021,3,0],[55859,3,0],[39219,3,0]],"50578":[[8974,6,0]],"50726":[[879,10,0],[6114,10,1],[10410,10,0],[788,10,1],[161495,10,0],[597,10,0],[2277,10,0],[453,10,0],[4922,10,1],[429197,10,1]],"50759":[[29710,3,0]],"50768":[[6615,3,0]],"50933":[[41876,3,0]],"50961":[[16958,3,0]],"50971":[[43367,0,0]],"51000":[[16902,9,0],[26201,9,0],[33931,9,0],[55236,9,0]],"51228":[[6341,6,0]],"51311":[[43902,6,0],[83360,6,1],[27191,6,0],[6844,6,0]],"51329":[[82693,0,0],[168672,0,0],[190859,2,0],[190859,0,0],[332562,2,0],[332562,0,0],[332562,3,0],[475557,2,0],[597208,2,0],[523607,2,0],[523607,0,0],[523607,3,0]],"51333":[[4922,4,0],[87827,4,1]],"51378":[[6883,6,0],[11006,6,0]],"51379":[[42688,6,0],[6883,6,0]],"51544":[[97406,0,0]],"51612":[[393457,2,0]],"51627":[[16769,3,0]],"51667":[[88,5,1]],"51675":[[24684,2,0],[167073,2,0]],"51679":[[76203,3,1]],"51686":[[12162,2,1],[12162,3,1],[97630,2,0],[97630,3,0]],"51728":[[53939,3,0],[66092,3,0]],"51767":[[11576,6,0]],"52025":[[15421,5,0],[45793,5,0]],"52029":[[42797,5,0]],"52139":[[72105,5,0]],"52154":[[8592,5,1]],"52164":[[122,10,1],[49051,10,0]],"52165":[[49051,10,0]],"52374":[[39934,0,0]],"52443":[[7326,1,0],[22947,2,0],[22947,1,0],[22947,3,0]],"52444":[[7326,3,1]],"52445":[[7326,2,0]],"52446":[[7326,2,0]],"52448":[[22947,2,0]],"52515":[[1056360,5,0]],"52583":[[1220564,0,0]],"52897":[[7326,2,0]],"53073":[[332562,2,0]],"53114":[[399055,8,1],[597208,8,0],[693134,8,0],[1062722,8,1]],"53176":[[87502,3,0]],"53182":[[782,8,0]],"53240":[[502033,0,0]],"53273":[[619,5,0],[7300,5,0]],"53277":[[39781,2,0]],"53291":[[5503,6,0]],"53299":[[1677,2,0]],"53334":[[10161,1,0],[10161,3,0],[7984,1,0],[7984,2,0],[7984,3,0],[10511,3,0]],"53657":[[65048,3,0]],"53683":[[8741,6,0]],"53714":[[314365,0,0]],"53810":[[16153,3,0],[42232,3,0]],"53923":[[614917,0,0]],"54110":[[49046,12,0]],"54240":[[8272,3,0]],"54242":[[65057,2,0],[490132,2,1]],"54272":[[106,9,0],[12159,9,1]],"54349":[[17450,3,0]],"54417":[[37799,2,0],[109424,2,0]],"54421":[[8291,5,0]],"54441":[[11257,1,0],[8293,1,0],[1245,1,0],[398818,3,1]],"54443":[[11257,3,1],[8293,3,1],[1245,3,0]],"54448":[[11257,2,0],[8293,2,0],[1245,2,0]],"54449":[[8293,5,0],[1245,5,0]],"54472":[[8321,3,0],[359940,2,0],[359940,3,0],[674324,2,0],[674324,1,0],[674324,3,0]],"54474":[[359940,2,0],[674324,2,0]],"54604":[[8291,5,0]],"54605":[[8291,5,0]],"54645":[[8346,3,0]],"54693":[[194662,0,0],[313369,0,1],[375262,0,0],[792307,2,0],[792307,0,1],[701387,2,0],[701387,0,0]],"54905":[[27854,0,1]],"54926":[[583406,4,0]],"54963":[[49046,12,0]],"55227":[[105,12,0],[744,12,0],[13,12,0],[8963,12,0],[686,12,0],[8358,12,0],[5255,12,0]],"55229":[[1891,12,1],[85,12,1],[841,12,0],[105,12,0]],"55278":[[84295,0,0]],"55477":[[11318,3,0]],"55491":[[817758,6,0]],"55493":[[549509,2,0],[549509,1,0],[549509,3,0]],"55536":[[55721,0,0],[401847,0,0]],"55613":[[399055,7,0],[597208,7,0]],"55694":[[38417,5,0],[71839,5,0],[51044,5,0]],"55710":[[318846,1,0],[318846,3,1],[429197,2,0],[429197,1,0],[429197,3,0],[646380,2,0],[646380,3,0]],"55869":[[8741,2,0]],"55870":[[8741,2,0]],"55921":[[600354,2,0]],"55934":[[515001,2,0],[515001,3,1]],"56021":[[45269,4,0]],"56024":[[74643,0,1]],"56105":[[42593,3,0]],"56106":[[10765,3,0]],"56108":[[15598,3,0]],"56205":[[10217,1,0],[10217,3,0]],"56338":[[2048,9,0],[19995,9,1],[278927,9,1],[420818,9,0]],"56370":[[497828,1,0],[497828,3,0]],"56381":[[10337,3,0]],"56395":[[8816,3,0]],"56396":[[8816,3,0]],"56397":[[8816,3,0]],"56461":[[429197,2,0],[646380,2,0]],"56539":[[401847,3,0]],"56683":[[8367,5,0],[1909,5,0],[25189,5,0]],"56765":[[564,12,0]],"56819":[[13665,0,0]],"56872":[[40082,5,0]],"56873":[[9062,3,0]],"56960":[[45609,3,0]],"57049":[[44214,2,0]],"57113":[[242582,3,0]],"57122":[[9281,3,1]],"57123":[[9281,3,1]],"57130":[[496,3,0],[475557,2,0],[475557,1,0],[475557,3,0]],"57138":[[9277,2,1]],"57147":[[9671,3,0]],"57301":[[11010,2,0]],"57336":[[22947,3,0]],"57337":[[10882,5,0],[32611,5,0],[9078,5,0],[11886,5,0]],"57427":[[666277,2,0]],"57465":[[614934,2,0]],"57546":[[9386,3,0]],"57561":[[28089,3,0]],"57570":[[2898,2,0]],"57572":[[9390,2,0]],"57583":[[12405,2,1],[44115,2,0],[273895,2,0]],"57594":[[9671,3,0]],"57596":[[7863,2,0]],"57624":[[43234,3,0]],"57625":[[43234,3,0]],"57630":[[9427,1,0]],"57631":[[9427,3,0],[12405,3,1],[44115,3,0]],"57632":[[9427,2,0]],"57641":[[47848,3,0]],"57684":[[51802,5,0],[51802,5,0],[23283,5,0],[23283,5,0],[48127,5,0],[28571,5,1]],"57755":[[1630,0,0],[28089,0,0],[359940,0,0]],"57849":[[614934,4,0]],"57862":[[274,3,1]],"57892":[[17768,5,1]],"57902":[[1358554,5,0]],"57913":[[9550,4,0]],"57922":[[9552,2,0],[9552,3,1]],"57924":[[9552,6,0]],"57925":[[9552,6,0]],"57950":[[9549,6,1]],"58007":[[9570,4,0]],"58028":[[9452,3,0]],"58066":[[9598,6,0]],"58067":[[76341,6,1]],"58093":[[9576,3,0]],"58103":[[40842,2,0]],"58137":[[9598,1,0],[9598,3,0]],"58140":[[9598,2,0]],"58180":[[42740,3,0]],"58208":[[5503,6,0]],"58220":[[9443,1,0]],"58251":[[12185,3,0],[9440,3,0]],"58302":[[40732,2,0],[40732,3,0]],"58338":[[620,9,0],[11133,9,0],[2756,9,1],[364,9,0],[9350,9,0],[36955,9,0]],"58415":[[4952,3,1],[9660,3,0],[40894,3,0],[12708,3,0]],"58423":[[40083,0,0]],"58433":[[361743,2,0]],"58454":[[9671,3,0]],"58588":[[9693,3,0]],"58697":[[600583,2,0]],"58861":[[29112,3,0],[4952,3,1]],"58862":[[29112,3,0],[4952,3,1]],"58871":[[19995,6,0]],"59174":[[346698,0,0]],"59330":[[9800,3,0]],"59369":[[16993,0,0]],"59429":[[615667,8,0]],"59446":[[9662,5,0]],"59680":[[9829,6,0]],"59700":[[152532,2,0],[346698,2,0]],"59812":[[620,9,0]],"59839":[[1934,2,1],[3131,2,0]],"59906":[[15600,3,1]],"60073":[[264644,0,1]],"60085":[[1491,4,0],[245700,4,0]],"60156":[[872585,8,0]],"60158":[[22013,0,1]],"60187":[[76203,2,1],[1317288,2,0]],"60193":[[615667,8,0]],"60207":[[854,9,0]],"60220":[[13155,9,0]],"60261":[[73247,10,0],[679,9,1],[106,9,0],[162,10,0],[280,9,1],[280,10,1],[364,10,0],[329,9,1],[330,9,0],[644,9,0]],"60561":[[25793,0,1]],"60714":[[155,8,0]],"60790":[[77078,5,1]],"60864":[[244786,2,0]],"60898":[[1182047,0,0]],"61485":[[76341,8,1]],"61950":[[10130,3,0]],"61981":[[497,0,0]],"61996":[[615,10,0]],"62049":[[10776,5,0],[10144,5,1],[10144,5,0],[10020,5,1],[10020,5,0],[10020,5,0],[812,5,0]],"62053":[[8856,5,0],[619,5,0],[18937,5,0]],"62105":[[674324,0,0]],"62120":[[8054,8,0]],"62144":[[369972,8,0],[577922,8,0]],"62434":[[582014,6,0]],"62635":[[106646,3,0]],"62758":[[45317,2,0]],"62907":[[17654,6,0]],"62946":[[19833,3,0]],"63010":[[792307,8,1]],"63422":[[44865,4,0]],"63963":[[40894,3,0]],"63989":[[338766,2,0]],"64114":[[28120,1,0]],"64116":[[10178,3,0]],"64118":[[31206,6,0],[11426,6,1],[10178,6,0],[39940,6,1],[39435,6,0],[30298,6,0]],"64131":[[10183,3,0]],"64194":[[440298,1,0]],"64709":[[10223,3,0]],"64814":[[49517,3,0],[974576,3,1]],"64817":[[10316,3,0]],"64839":[[10333,3,0]],"64841":[[10333,2,0]],"64860":[[10338,3,0]],"64868":[[11360,5,1],[22779,5,0],[11224,5,0],[12092,5,0],[114503,5,0]],"64870":[[43321,0,0]],"64875":[[9426,10,1]],"64929":[[38714,0,0]],"64954":[[502033,6,1],[674324,6,0]],"65043":[[8619,2,0]],"65357":[[146,2,0]],"65360":[[12545,5,0],[8818,5,1],[9833,5,0]],"65452":[[11159,1,0],[11159,3,0],[46435,3,0],[11109,1,0],[11109,3,0],[10503,3,0],[44009,3,0]],"65481":[[11881,3,1],[88288,3,0],[17729,3,0]],"65484":[[10511,3,0]],"65613":[[39781,2,0]],"65617":[[42618,5,0]],"65637":[[16769,2,0]],"65681":[[24153,5,1]],"65711":[[242,8,0],[3580,8,0],[157336,8,0],[374720,8,0]],"65843":[[10604,1,0],[10604,2,0],[10604,3,0]],"65854":[[42852,3,0]],"65856":[[9479,9,0]],"65891":[[10604,8,1]],"66082":[[25188,2,0]],"66169":[[10997,4,0]],"66223":[[22176,0,0]],"66552":[[46435,8,0]],"66670":[[11040,0,0]],"66675":[[24192,5,0],[11010,5,1]],"66714":[[10774,2,0]],"66728":[[467244,1,0],[467244,3,0]],"66776":[[54494,0,0],[10784,0,1]],"66777":[[10784,1,1],[27094,1,0],[16858,1,0],[16858,3,0]],"66780":[[39282,5,0],[1574,5,0]],"66787":[[18988,3,1]],"67026":[[38646,0,0]],"67111":[[614917,2,0]],"67113":[[334543,4,0],[438631,4,1],[693134,4,0]],"67204":[[82695,8,0]],"67274":[[19494,5,0],[546,5,0]],"67367":[[546554,3,0],[661374,3,0]],"67427":[[43278,3,1]],"67428":[[42815,3,0],[38914,3,1]],"67429":[[10907,5,1],[16902,5,0],[26201,5,0]],"67447":[[43864,3,0],[14638,3,0]],"67451":[[15919,1,1]],"67610":[[42486,5,0]],"67619":[[14320,4,1]],"67628":[[9570,9,0]],"67687":[[1623,3,0]],"67717":[[74643,1,1],[74643,3,0],[74643,6,0]],"67752":[[10998,3,0]],"67756":[[11002,3,0]],"67772":[[11006,6,0]],"67790":[[11010,3,0]],"67791":[[11010,2,0]],"67792":[[11010,0,0],[11010,3,0]],"67807":[[143,3,0]],"67837":[[44629,0,0],[82693,0,0]],"67884":[[42236,3,0]],"67887":[[7863,3,0]],"67916":[[53939,0,0]],"68083":[[11085,2,0]],"68128":[[17281,5,1],[37627,5,0],[37627,5,0]],"68135":[[551,5,1],[5919,5,1],[11114,5,0],[11114,5,0]],"68136":[[551,5,1],[5919,5,1],[11114,5,0],[11114,5,0]],"68137":[[1725,5,1],[433,5,0],[15121,5,1],[12335,5,0],[11114,5,0]],"68215":[[68718,2,0]],"68392":[[25793,6,0]],"68416":[[11165,6,0]],"68417":[[770,6,1],[42401,6,0],[25209,6,0],[11165,6,0]],"68424":[[43780,3,0]],"68427":[[19542,5,1]],"68437":[[9591,5,0]],"68493":[[27094,2,0]],"68542":[[44115,2,0]],"68602":[[70,2,1]],"68642":[[104394,0,0],[40478,0,0]],"68645":[[35580,6,0]],"68720":[[11240,3,0]],"68890":[[11293,0,1]],"68928":[[87492,3,0]],"69002":[[20283,3,1]],"69028":[[37853,2,0]],"69104":[[11897,3,1]],"69138":[[11450,2,0]],"69227":[[324786,2,0]],"69315":[[29263,3,0]],"69319":[[11414,3,1],[1908,3,0]],"69320":[[11414,3,1],[1908,3,0]],"69332":[[11416,2,0]],"69343":[[10784,5,1],[16858,5,1],[15739,5,0]],"69371":[[152532,6,0]],"69392":[[43350,1,0]],"69394":[[43872,5,0],[28658,5,0],[120588,5,0],[11424,5,0]],"69513":[[25670,3,0],[223,3,0]],"69517":[[43048,3,0]],"69670":[[490132,6,0]],"69792":[[11542,5,0],[14283,5,1]],"69813":[[21622,5,1]],"69814":[[40885,4,0]],"69932":[[10476,5,1]],"69948":[[17409,3,0],[76568,3,0]],"70045":[[52517,3,0],[43318,3,1]],"70129":[[11645,4,0]],"70130":[[11645,4,0]],"70172":[[17443,3,0]],"70190":[[13681,2,0]],"70244":[[31657,3,1]],"70258":[[43739,3,0]],"70259":[[18988,2,0]],"70280":[[11703,3,0]],"70282":[[11703,2,0]],"70286":[[33364,0,0]],"70296":[[22522,3,0]],"70495":[[17729,3,0]],"70496":[[215299,3,0]],"70500":[[45269,1,1]],"70568":[[107443,6,0]],"70570":[[11816,3,1]],"70667":[[37627,5,0],[16176,5,0]],"70821":[[42062,4,0],[31770,4,0],[18985,4,0],[217190,4,0]],"70846":[[12560,3,0]],"70863":[[22013,2,0],[11897,2,0]],"70940":[[52337,3,0],[37292,3,0]],"70980":[[31623,3,1],[37214,3,0]],"70981":[[100528,3,0]],"70985":[[150808,0,0],[43137,0,0],[28145,0,1]],"70997":[[32078,3,1],[25551,3,0],[15421,3,1]],"71010":[[31944,0,0]],"71070":[[614560,0,0]],"71086":[[375262,4,0],[792307,4,0]],"71097":[[23954,2,0]],"71115":[[11963,6,0]],"71241":[[12102,0,0]],"71263":[[1632,2,0]],"71416":[[17295,3,0]],"71425":[[1781,5,1]],"71534":[[120467,6,0]],"71536":[[7345,12,0],[10681,12,0],[140607,12,0],[181808,12,0],[181812,12,0]],"71580":[[205596,0,0],[600583,0,0]],"71609":[[660120,3,0],[1124566,1,0],[1124566,3,0]],"71622":[[1124566,6,0]],"71789":[[52679,3,0]],"72059":[[12311,0,0]],"72061":[[104214,1,1],[116269,1,0],[171446,1,0],[56164,1,1],[12311,1,0]],"72062":[[12311,3,0],[43471,3,0]],"72063":[[12311,3,0]],"72066":[[43847,5,0],[43849,5,0],[630,5,1],[43824,5,0],[94209,5,0],[22387,5,0],[37631,5,0],[43518,5,0],[43501,5,0],[43610,5,0]],"72067":[[12311,6,0]],"72129":[[39013,0,0],[82693,0,1],[168672,0,0],[274479,0,0]],"72204":[[37557,4,0]],"72205":[[2771,3,0]],"72206":[[2771,3,0]],"72305":[[400617,0,0]],"72466":[[674324,0,0]],"72525":[[375262,6,0],[792307,6,0]],"72554":[[12502,3,0]],"72565":[[12506,5,0],[12506,5,0]],"72584":[[523607,2,0]],"72743":[[812,5,1],[8587,5,1],[8587,5,0],[8587,5,0],[8818,5,1]],"72757":[[76203,2,1],[76203,1,0]],"72835":[[38914,3,1]],"72855":[[266856,0,0],[549509,0,0]],"72861":[[466420,5,0]],"73246":[[32568,3,0]],"73421":[[98,0,0],[69,0,0],[68722,0,0],[475557,0,1]],"73463":[[205220,2,0]],"73931":[[16323,0,0],[25221,0,0]],"73944":[[12708,3,0]],"74042":[[122,5,1]],"74319":[[190859,6,0]],"74333":[[400617,5,0],[600583,5,0],[1054867,5,0]],"74342":[[152532,3,0]],"74401":[[374720,4,0],[872585,4,1]],"74659":[[13562,1,0],[43864,1,0]],"74660":[[13562,3,0]],"74692":[[65550,8,1],[24748,8,0],[13580,8,0],[42345,8,0],[10935,8,0]],"74778":[[39282,12,0],[11,12,1],[840,12,0],[16214,12,0],[11519,12,0]],"74779":[[592,12,0],[6069,12,0],[9331,12,0],[1701,12,0],[8619,12,0]],"74781":[[32617,12,0],[11558,12,0],[38985,12,0],[17450,12,0]],"74811":[[9459,12,0],[19610,12,0]],"74874":[[123665,0,0]],"74879":[[13634,3,1],[42683,3,0]],"74973":[[193756,12,0]],"74975":[[168,12,0],[10020,12,0],[812,12,0]],"74976":[[168,12,0],[10020,12,0],[812,12,0]],"74978":[[168,12,0],[10020,12,0],[812,12,0],[411,12,0]],"74980":[[4922,9,1],[13475,9,0],[54138,9,0],[296524,9,0]],"75040":[[817758,2,0]],"75083":[[423899,10,0]],"75127":[[921,10,0]],"75242":[[11778,12,1]],"75243":[[606,12,1]],"75301":[[120,12,0]],"75375":[[13475,10,1],[57201,10,0],[188927,10,0],[505642,10,0]],"75428":[[13783,3,0]],"75429":[[13783,3,0]],"75430":[[16659,7,0]],"75479":[[713,7,0],[36758,7,0],[39780,7,0],[29963,7,0]],"75699":[[39781,3,0]],"75801":[[12537,7,0]],"75803":[[12445,10,0]],"76142":[[777270,5,0]],"76152":[[873,5,0]],"76159":[[11050,8,0]],"76788":[[334543,0,0]],"76961":[[55720,0,0]],"77071":[[332562,5,1],[346698,5,0]],"77081":[[28120,0,0],[32499,0,1]],"77133":[[18446,0,0]],"77135":[[14670,0,0]],"77158":[[42861,0,0],[52429,0,0],[14675,0,0],[43739,0,0],[43442,0,0]],"77224":[[14741,0,0]],"77697":[[26561,7,0]],"77723":[[375262,3,0],[792307,3,0]],"77895":[[15121,0,0]],"77950":[[371638,3,0]],"77951":[[371638,3,0]],"77965":[[205596,1,0]],"78160":[[398818,2,0]],"78185":[[15265,3,1]],"78188":[[15389,3,0]],"78336":[[490132,2,1],[490132,3,1]],"78428":[[361743,3,0]],"78791":[[16442,0,0]],"78795":[[15794,3,0],[29381,3,0]],"78883":[[426426,0,0]],"78934":[[15919,0,0]],"78937":[[15919,0,0]],"79185":[[46829,10,0],[785084,10,1]],"79207":[[9693,3,0]],"79209":[[9693,3,0]],"79246":[[43786,0,0]],"79952":[[61280,0,0]],"80255":[[36194,0,0]],"80570":[[16520,1,0]],"80601":[[61650,3,0],[16535,3,1],[33728,3,0]],"80625":[[16561,0,1]],"80728":[[43786,3,0]],"81409":[[252,5,0]],"81506":[[26561,3,0]],"81518":[[42232,2,0]],"81799":[[17409,3,0]],"81970":[[67880,0,0],[17487,0,0]],"81976":[[17487,3,0]],"82129":[[201074,0,0]],"82170":[[62727,0,0]],"82172":[[19140,3,0]],"82194":[[17654,3,0]],"82195":[[17654,3,0]],"82382":[[17801,0,0]],"82412":[[73194,0,0]],"82426":[[3131,5,0],[192136,5,0]],"82427":[[3131,5,0],[192136,5,0]],"82428":[[3131,5,0],[192136,5,0]],"82492":[[43306,3,0]],"82495":[[18774,0,0]],"82800":[[84295,1,1],[42390,1,0]],"82862":[[86769,3,0]],"82923":[[74643,0,0]],"83002":[[50014,0,0],[97630,0,0],[601470,0,1]],"83091":[[411,12,0],[332562,12,0],[475557,12,0],[523607,12,0],[670292,12,0]],"83235":[[80054,0,0],[133119,0,0]],"83260":[[68440,0,0]],"83281":[[264644,1,0]],"83437":[[18683,0,0]],"83664":[[760099,3,0]],"83904":[[11414,0,0]],"83905":[[18926,3,0],[36554,3,0]],"83908":[[52959,0,0]],"83986":[[102057,3,0]],"84034":[[77412,1,0],[42812,1,0],[50600,1,0],[48993,1,0],[17641,1,0],[19049,1,0]],"84223":[[22947,0,0]],"84235":[[19170,3,0]],"84237":[[67880,3,0]],"84348":[[244786,2,0],[419430,2,0],[487558,2,0]],"84496":[[150540,3,0]],"84534":[[44115,5,0]],"84635":[[22387,0,0]],"84642":[[16442,3,0]],"84643":[[40633,3,1],[40633,3,0]],"84657":[[66092,3,0]],"84851":[[2756,9,1],[9822,9,0]],"84911":[[11176,5,0],[11176,5,0]],"84912":[[19610,5,0]],"84933":[[414425,0,0],[414425,5,0]],"85449":[[29381,0,0]],"85453":[[28115,3,0],[20853,3,0],[42328,3,1]],"85651":[[24481,0,1]],"85692":[[43802,3,0],[48127,3,0]],"85848":[[43466,0,1],[120481,0,0]],"85849":[[20246,3,0]],"85855":[[16902,4,0],[83360,4,0],[84087,4,0],[60488,4,0],[23033,4,0],[15855,4,1],[16380,4,0]],"85856":[[6844,8,0]],"85895":[[25430,0,1]],"85948":[[43440,3,1]],"86000":[[31713,3,0]],"86051":[[39940,1,0],[40885,1,0],[84050,2,0]],"86110":[[285689,5,0]],"86134":[[20442,3,0]],"86190":[[20482,3,0]],"86270":[[911430,2,0]],"86357":[[44890,3,0]],"86358":[[32574,3,0]],"86525":[[45317,3,0]],"86654":[[614934,0,0]],"86659":[[15421,1,0]],"87025":[[23954,3,0]],"87214":[[20813,3,0]],"87335":[[1000837,0,0]],"87373":[[26699,3,0],[13696,3,0]],"87393":[[1939,3,0]],"87394":[[29381,3,0]],"87516":[[16347,0,0]],"87521":[[13671,2,0]],"87668":[[8429,3,0],[217948,3,0]],"87685":[[49815,0,0]],"87697":[[95046,0,0]],"88124":[[600583,0,0]],"88140":[[12405,5,1]],"88579":[[169326,3,0],[42861,3,1]],"88646":[[962,5,0]],"88664":[[43470,9,0]],"88671":[[42861,0,0]],"88673":[[126777,5,0],[995,5,1],[52360,5,0],[52859,5,0],[94835,5,0],[42678,5,0]],"88867":[[80708,0,1],[99767,0,0],[50600,0,0],[43693,0,0],[43879,0,0],[43847,0,0]],"88872":[[120481,3,0]],"88873":[[56724,3,0]],"88896":[[22522,3,0]],"88897":[[22522,3,0]],"88926":[[19833,3,0]],"89045":[[82474,3,1],[131770,3,1]],"89084":[[151911,3,0]],"89218":[[42861,4,0],[43797,4,0],[84085,4,0],[58035,4,0],[18727,4,0],[218105,4,0],[22734,4,0]],"89220":[[873,5,0]],"89230":[[147862,5,0]],"89532":[[12232,9,1],[43798,9,0],[23033,9,0],[90984,9,0]],"89535":[[111623,3,0],[14615,3,0],[43801,3,0],[33039,3,1]],"89610":[[85505,0,1],[104221,0,0]],"89628":[[974950,3,0]],"89738":[[25599,5,0],[43841,5,0],[80771,5,0]],"89803":[[32078,3,1],[25551,3,0]],"89809":[[33728,0,0]],"89816":[[23159,3,0]],"89841":[[16085,0,0]],"89905":[[54570,3,0],[31805,3,0]],"90071":[[216554,5,0]],"90371":[[86604,3,0]],"90378":[[113916,5,0],[43419,5,0],[218331,5,0]],"90379":[[23627,5,0],[23627,5,0]],"90694":[[17295,1,0],[17295,3,0]],"91051":[[161495,10,0],[453,10,0]],"91085":[[16642,12,0],[10540,12,0]],"91092":[[1632,12,0]],"91144":[[89,12,0],[329,12,1],[1893,12,0],[511809,12,0]],"91231":[[147357,7,0],[23148,7,0],[39282,7,0]],"91240":[[8095,9,1]],"91371":[[11778,3,0]],"91585":[[487558,3,1]],"91671":[[898713,0,0],[1155828,0,0]],"91875":[[1366,12,0],[526,12,0]],"92178":[[23148,7,0],[39282,7,0],[17450,7,0]],"92330":[[484718,10,0]],"92371":[[60308,12,0]],"92784":[[376867,1,0],[376867,3,1],[465914,3,0]],"93123":[[84085,0,0],[42401,0,0]],"93188":[[549509,4,1]],"93258":[[165,9,0],[879,9,0],[329,9,1],[330,9,0],[644,9,0]],"93399":[[644495,10,0]],"93494":[[19833,3,0]],"93631":[[28433,3,0],[25364,3,0]],"93805":[[42852,0,0],[84087,0,0],[27367,0,1],[37631,0,0],[50066,0,0],[43610,0,0],[72354,0,0]],"93906":[[80708,1,0],[43277,1,0]],"93959":[[826,6,1]],"93961":[[25560,8,0]],"93962":[[8095,8,1],[25560,8,0]],"94011":[[15374,5,0]],"94036":[[42196,0,0]],"94166":[[87306,8,1]],"94167":[[43492,0,0]],"94762":[[20640,3,1],[43137,3,0]],"94817":[[26186,3,0]],"95015":[[218326,5,0],[109481,5,0],[117250,5,0]],"95040":[[20271,1,0],[20271,3,1]],"95227":[[42212,5,1]],"95237":[[24192,8,0]],"95332":[[15421,8,0],[22522,8,0]],"95456":[[26451,3,0]],"95605":[[26520,3,0]],"95621":[[25566,0,0]],"95665":[[28907,5,0],[35032,5,0],[31516,5,1],[872,5,0],[52959,5,0],[14030,5,1]],"95782":[[26617,3,0]],"96052":[[45803,4,0]],"96251":[[31868,5,0],[113757,5,0],[43489,5,0],[34127,5,0],[98017,5,0]],"96252":[[2769,4,1]],"96427":[[31623,4,1],[28367,4,0]],"96732":[[89154,4,0]],"96801":[[16672,1,0]],"96819":[[17687,3,0]],"96849":[[40716,5,0]],"96924":[[27094,3,0]],"97183":[[27191,3,1]],"97184":[[27191,3,1]],"97777":[[52362,0,1],[27452,0,0],[31667,0,0],[62727,0,0]],"97832":[[32489,0,0]],"97986":[[84274,3,0]],"98005":[[173568,3,0],[173569,3,0],[173570,3,0],[173572,3,0]],"98217":[[31713,3,0]],"98442":[[17889,4,0],[41609,4,0],[43436,4,0],[43350,4,0]],"98501":[[148675,4,0],[41465,4,0]],"98570":[[62727,0,0]],"98751":[[235422,5,0],[43792,5,1],[27686,5,1],[118908,5,0],[95949,5,0]],"99667":[[38914,1,0]],"99726":[[42688,6,0]],"100047":[[85507,0,1]],"100131":[[41206,3,0],[25431,3,0],[33575,3,0]],"100250":[[48259,3,0]],"100388":[[18197,3,0]],"100579":[[218321,5,0],[50001,5,0],[81751,5,0],[17136,5,0],[44323,5,0]],"100580":[[43797,5,0]],"100583":[[27899,3,0]],"100762":[[188123,9,0],[28421,9,0],[28423,9,0],[28426,9,0],[34127,9,1],[6844,9,1]],"100981":[[42740,3,0]],"100983":[[12537,8,0]],"101427":[[9647,10,0]],"101498":[[71839,6,0]],"101608":[[11976,10,0]],"101711":[[33025,5,0],[142876,5,0],[96134,5,0],[96139,5,0],[110189,5,0],[110189,5,0],[15855,5,0]],"102344":[[679,9,1],[280,9,1]],"102365":[[218365,5,0],[218313,5,0]],"102434":[[4011,10,1]],"102445":[[41768,3,0],[26748,3,0]],"102503":[[81847,3,1]],"102504":[[22301,4,0]],"102586":[[42232,7,0],[37598,7,0],[34599,7,0]],"102783":[[217163,5,0]],"102873":[[18320,8,0],[329865,8,0],[438631,8,1],[693134,8,0]],"102935":[[46614,3,0]],"103020":[[32558,4,0]],"103049":[[42615,3,0],[173573,3,0]],"103085":[[29112,6,0]],"103355":[[143841,3,0]],"103441":[[104219,0,0]],"103446":[[131770,8,0],[51395,8,0],[32120,8,0]],"103496":[[197578,4,0]],"103507":[[131773,8,0],[84084,8,1],[75888,8,1]],"103668":[[43504,3,0]],"103676":[[188132,9,0],[29372,9,0]],"104767":[[31675,5,0]],"104796":[[143841,3,0]],"105108":[[603,9,1]],"105511":[[13321,4,0]],"105570":[[36488,3,0]],"105584":[[64328,5,1]],"105648":[[65057,3,1]],"105735":[[193435,3,0]],"105780":[[564,12,0],[855,12,1],[49047,12,1],[109424,12,0],[575264,12,0]],"105993":[[30295,3,1]],"106012":[[78331,8,0]],"106179":[[37086,0,0]],"106200":[[16,5,0]],"106321":[[1241983,2,0]],"106607":[[23159,3,0]],"107201":[[14275,6,0]],"107372":[[411,10,1],[112336,10,0]],"107441":[[9281,3,1]],"107455":[[30095,3,0],[32961,3,1],[53939,3,0]],"107683":[[16442,6,1]],"107778":[[16442,3,0]],"108143":[[1669,12,0]],"108625":[[182756,3,1]],"108810":[[17281,7,1],[11113,8,1],[11113,7,1]],"108906":[[29884,3,0],[192938,3,0]],"108914":[[173580,8,0]],"108916":[[65754,0,0],[258480,0,0]],"109001":[[29263,3,0]],"109410":[[28285,0,1],[42635,0,0],[92311,0,0],[111815,0,0]],"109413":[[96700,5,0],[13485,5,0],[108220,5,0],[120801,5,0],[32430,5,0],[116500,5,0],[53446,5,0],[31980,5,0]],"109414":[[32430,6,0]],"109456":[[17984,9,0],[433,9,1],[12335,9,1],[9570,9,0]],"109556":[[32688,5,0]],"109560":[[25793,0,0]],"109870":[[9374,9,1],[8077,9,0]],"110001":[[22160,5,0],[24782,5,0],[37135,5,1]],"111486":[[43234,3,0]],"111987":[[72241,9,0]],"112253":[[14811,0,0]],"112630":[[411,9,0]],"112923":[[253,5,0]],"112972":[[51759,0,0],[111754,0,0]],"113046":[[5176,12,0],[60308,12,0],[359724,12,0],[661539,12,0]],"113055":[[313369,12,0],[369972,12,0]],"113073":[[4476,12,0],[9772,12,0],[8619,12,0],[69,12,0],[58,12,0],[5176,12,0],[286217,12,0],[424694,12,1],[359724,12,0],[370172,12,0],[661539,12,0]],"113284":[[84214,0,1]],"113461":[[273895,5,1]],"113505":[[600583,0,0]],"113509":[[44041,3,0]],"113515":[[205220,3,0]],"113526":[[399404,2,0],[614560,2,0]],"113702":[[35806,3,0]],"113725":[[40885,2,0]],"113799":[[109667,1,0]],"114269":[[56150,4,0]],"114367":[[43278,3,0],[43278,3,1],[88192,3,0]],"114408":[[281957,2,0],[438631,2,0],[693134,2,0]],"115033":[[329865,3,0]],"115334":[[43236,0,0]],"115554":[[48989,3,0]],"115573":[[66027,0,1],[45938,0,0],[42458,0,1],[42256,0,0]],"115849":[[27367,3,1],[22387,3,0]],"115869":[[64142,3,0]],"116100":[[856,9,1]],"116263":[[1062722,12,0]],"116326":[[43266,3,0],[42567,3,0]],"116723":[[43277,8,0]],"116842":[[42815,3,0]],"116849":[[11426,2,1],[53879,2,0]],"117092":[[667869,5,0]],"117206":[[475557,10,0],[523607,10,0]],"117499":[[56164,0,0]],"117617":[[65550,0,0]],"117708":[[55106,12,0]],"117720":[[43318,3,1]],"117773":[[24481,2,0]],"117774":[[14675,6,0],[3083,6,0],[25430,6,0],[39435,6,0],[82792,6,0]],"117850":[[43490,3,0]],"117854":[[151911,5,0],[76382,5,0],[15401,5,0],[42288,5,0],[45219,5,0]],"117992":[[266856,5,0],[273481,5,0]],"118217":[[23104,5,0],[218289,5,0],[218094,5,0],[217159,5,0],[217165,5,0]],"118227":[[129105,5,0],[191478,5,0]],"118290":[[2897,8,0]],"118313":[[188132,9,0]],"118415":[[1064213,2,1],[1064213,1,1],[1064213,3,1],[1064213,6,1]],"118442":[[218096,5,0]],"119323":[[22638,8,0],[10910,8,1]],"119339":[[22638,5,0],[23383,5,0]],"119397":[[770,6,1],[223,6,0],[42401,6,0]],"119400":[[35262,8,0],[32921,8,0],[43443,8,0]],"119462":[[74469,3,1],[74469,3,1]],"119537":[[15807,9,0]],"119538":[[38697,5,0],[17818,5,0]],"119788":[[42448,3,0]],"120030":[[34662,5,0]],"120032":[[20482,6,1],[2897,6,1]],"120164":[[107443,12,0]],"120229":[[1456349,3,0]],"120312":[[78734,3,0]],"120313":[[43805,4,0],[123665,4,0]],"120314":[[108994,6,0]],"120450":[[60525,8,0]],"120518":[[18712,6,0]],"120530":[[118910,3,0]],"120546":[[69847,3,0]],"120929":[[126596,7,0],[15421,7,0],[18988,7,0],[22522,7,1],[13765,7,0],[46067,7,0]],"121202":[[15807,9,0]],"121235":[[218096,5,0]],"121315":[[173715,12,0]],"121316":[[76464,5,0],[26533,5,0],[52362,5,0],[43511,5,0]],"121676":[[54570,3,0]],"121680":[[348,8,0],[8293,8,1],[1245,8,0],[1439,8,0]],"121873":[[39013,3,0]],"122016":[[31058,3,0]],"122081":[[16642,12,0]],"122423":[[254320,3,0],[375262,2,0],[375262,1,0],[792307,2,0],[792307,1,0],[701387,2,0]],"122449":[[14275,6,0]],"122944":[[13665,3,0]],"122953":[[28569,3,1]],"122963":[[33728,3,0]],"122964":[[33728,3,0]],"123192":[[571,9,0]],"123773":[[43461,6,0]],"123777":[[19542,8,1]],"123868":[[11165,4,0]],"123997":[[10139,3,1]],"124022":[[15374,5,0]],"124309":[[84274,0,1],[113430,0,0]],"124377":[[40687,0,0]],"124457":[[10784,8,1]],"124697":[[49046,12,0]],"124933":[[40885,0,1]],"125026":[[42196,0,0]],"125363":[[14675,3,0]],"125482":[[43277,0,1],[36652,0,1]],"125561":[[205685,3,1],[41131,3,1],[41131,3,0]],"125815":[[94225,5,0]],"125841":[[13562,0,0],[78734,0,1]],"126028":[[82792,12,0],[25167,12,0]],"127018":[[41597,3,0]],"127200":[[60216,8,0],[30506,8,0],[131764,8,1],[25392,8,0]],"127523":[[121695,4,0]],"127558":[[823147,0,0]],"127575":[[42295,3,1]],"127576":[[63617,9,1]],"127627":[[52859,6,0],[27854,6,0]],"127678":[[33667,6,0]],"127779":[[106825,4,0]],"128357":[[17966,3,0]],"128616":[[502033,2,0]],"129422":[[83989,1,0]],"129561":[[1317288,2,0],[1317288,1,0],[1317288,3,0],[1317288,6,0]],"129889":[[10674,5,0]],"130185":[[43514,5,0],[150433,5,0]],"130186":[[121695,4,0],[31770,4,0],[21622,4,0],[119764,4,0]],"130214":[[13155,9,0]],"130385":[[39075,0,0],[104216,0,0]],"130640":[[44264,0,0]],"131121":[[23051,3,0]],"131399":[[701387,2,0]],"131408":[[31805,3,0],[43786,3,0],[17661,3,1]],"131519":[[505642,5,0]],"131618":[[30177,0,1]],"131680":[[68734,3,1]],"131742":[[34148,0,0]],"132251":[[17645,8,0],[217155,8,0],[16535,8,0]],"132577":[[28120,3,0]],"132608":[[411,12,0],[19995,12,0],[57158,12,0]],"132832":[[45269,3,1]],"132841":[[11010,3,0]],"132983":[[45317,3,0]],"132984":[[45317,3,0]],"133237":[[25016,3,1],[84090,3,0]],"133259":[[9062,1,0]],"133580":[[13697,3,0]],"134121":[[14275,6,0]],"134331":[[218093,5,0]],"134774":[[1233413,0,0]],"134806":[[81030,5,0],[217157,5,0]],"134932":[[399055,12,0]],"135161":[[413518,7,0],[730047,7,0]],"135166":[[218315,5,0],[218305,5,0],[98482,5,0]],"135362":[[43155,3,0],[84090,3,0]],"135363":[[43234,3,0]],"135392":[[61646,3,0]],"135651":[[1233413,0,1]],"135844":[[40633,3,0],[43047,3,0]],"136427":[[254320,3,0]],"136495":[[244786,3,0],[313369,1,1],[313369,3,0]],"136543":[[18513,3,0]],"137064":[[1640,3,1]],"137125":[[4476,12,0]],"137220":[[334543,2,0]],"137427":[[329865,1,0],[438631,2,0],[438631,3,0],[693134,2,0]],"137476":[[42451,3,0]],"137885":[[171624,4,0],[28391,4,0],[44399,4,1],[37292,4,0]],"137992":[[51619,3,0],[43136,3,0]],"138156":[[43836,5,0]],"138330":[[47282,3,0]],"138407":[[37257,2,0]],"138410":[[38291,3,0]],"138618":[[9806,12,0],[155,12,0],[27205,12,1],[157336,12,0],[374720,12,1],[872585,12,0],[1184918,12,0]],"138693":[[126381,3,0]],"139098":[[502033,3,0]],"139317":[[35806,3,0]],"139930":[[28577,3,0]],"140029":[[17917,0,0]],"140037":[[31515,5,0]],"141609":[[48989,3,0]],"141611":[[17661,3,1],[48994,3,0],[27191,3,1]],"142391":[[37799,5,1],[508442,5,1],[614560,5,0]],"143163":[[99185,3,0]],"143286":[[46592,3,0]],"143558":[[22595,1,0]],"143921":[[581,12,1]],"143925":[[61280,12,0],[16323,12,0]],"144063":[[39938,3,1]],"144066":[[2897,3,1]],"144256":[[42731,3,0]],"144300":[[43898,3,0]],"145605":[[65203,1,0]],"145830":[[42614,3,0]],"145831":[[104215,0,0]],"145870":[[80616,3,0],[80616,3,0],[29912,2,0]],"146141":[[104212,0,0]],"146672":[[218313,5,0],[218298,5,0],[112492,5,0],[27628,5,0],[17889,5,0],[43497,5,0],[43449,5,0],[32552,5,0],[41503,5,1],[16085,5,0]],"146708":[[38731,2,0]],"146712":[[92285,3,0]],"146951":[[14689,0,0]],"147010":[[171354,3,0]],"148516":[[43881,3,0]],"148560":[[29592,3,0]],"148737":[[376867,6,0]],"148849":[[84097,1,0]],"148855":[[28293,5,0]],"148862":[[151914,5,0]],"148863":[[31798,5,0],[20325,5,1]],"149016":[[56724,3,0]],"149117":[[43277,3,0]],"149130":[[28564,3,1]],"149379":[[11575,9,1]],"150432":[[1999,3,0]],"154865":[[776503,3,1]],"156483":[[398818,2,0],[581734,2,1]],"157211":[[5928,0,0]],"157395":[[37672,3,0]],"158916":[[614934,12,0]],"159503":[[24481,3,0]],"160124":[[8447,7,0]],"161932":[[65057,3,1]],"163297":[[45726,5,0]],"164730":[[84090,3,0]],"164972":[[30054,3,0]],"168041":[[30054,3,0]],"168702":[[105,5,0]],"168846":[[1064213,2,1]],"170497":[[102057,3,0]],"172069":[[615667,0,0]],"172365":[[1788,5,0]],"174514":[[55721,3,0]],"174875":[[3525,5,1]],"175505":[[43968,5,0],[29380,5,1],[2769,5,1],[98328,5,0],[11424,5,0],[131504,5,0],[65488,5,0],[82792,5,0],[1725,5,1],[25167,5,0],[17917,5,1],[28145,5,0]],"176489":[[399055,3,0]],"178107":[[5179,5,0],[15374,5,0]],"181891":[[19114,5,0],[16082,5,1],[873,5,0]],"182778":[[61280,0,0]],"187067":[[82247,9,0],[11904,9,0]],"191937":[[263115,3,0]],"192700":[[620,5,0]],"197796":[[29376,3,0],[17640,3,0]],"206919":[[419430,0,0],[583406,0,1]],"208693":[[467244,2,0]],"210193":[[5618,3,0]],"211197":[[277216,3,0]],"211980":[[381284,3,0]],"213644":[[1062722,7,1]],"215055":[[615643,0,0]],"217638":[[18254,3,0]],"218277":[[110502,3,0]],"218437":[[13320,3,0]],"221522":[[49046,3,0]],"221850":[[205596,3,1]],"222668":[[131770,3,1]],"223115":[[173749,3,0],[43898,3,0]],"223210":[[43100,3,0]],"223211":[[43100,3,0]],"223239":[[69,12,0],[6977,12,0],[44264,12,0],[86829,12,0]],"223247":[[339403,12,0],[339403,12,0]],"223264":[[43504,3,0]],"223516":[[84175,1,0],[84175,3,0]],"223803":[[80806,3,0],[61880,3,0]],"224249":[[12405,5,0]],"224385":[[332562,3,0]],"224395":[[2897,8,0],[39219,8,0]],"224402":[[36851,8,0]],"224513":[[301502,0,0]],"224960":[[16081,8,0]],"225318":[[579974,5,1]],"225633":[[361743,3,0]],"225697":[[21711,3,1]],"226001":[[402431,0,0]],"226366":[[595586,0,0]],"227027":[[80941,3,0]],"227094":[[49517,3,0]],"227311":[[65048,3,0]],"227454":[[306819,0,1]],"227557":[[698,9,0]],"227565":[[1317288,2,0],[1317288,3,0],[1317288,6,0]],"228173":[[11386,0,0]],"229373":[[119183,3,0]],"229801":[[429197,10,1]],"229811":[[406997,10,0],[420809,10,0]],"229931":[[60243,3,0]],"231234":[[17889,4,0]],"231264":[[115109,9,1],[60400,9,0],[49609,9,0],[29882,9,0],[74012,9,1],[84084,9,0],[188116,9,0],[36336,9,0]],"231355":[[783,7,1]],"231414":[[46592,3,0]],"231709":[[82695,5,0]],"231710":[[82695,5,0]],"231713":[[82695,2,0]],"231716":[[82695,5,0]],"232058":[[74810,3,0]],"232198":[[43278,3,0],[43278,3,1]],"233130":[[334543,5,0]],"233172":[[43469,3,0]],"233221":[[43199,3,0]],"233289":[[25905,0,0]],"234352":[[389015,0,0],[525661,0,0],[346698,2,0]],"234675":[[62000,3,0]],"235356":[[42797,5,0]],"235544":[[62567,0,0]],"236446":[[21735,3,0]],"236465":[[14703,0,0]],"237405":[[319091,5,0],[332562,0,0],[332562,5,1],[361743,5,0]],"239247":[[218097,5,0]],"239271":[[1182047,0,0]],"239295":[[64318,3,0]],"239794":[[5123,5,0]],"239917":[[4789,3,0],[26451,3,0]],"240293":[[65048,3,0]],"240294":[[65048,3,0]],"254234":[[119183,3,0]],"256928":[[155,9,0],[508570,9,0]],"266920":[[381284,2,0],[359724,2,0]],"267962":[[86837,0,0]],"291263":[[419430,2,0],[419430,1,0],[419430,3,1],[487558,2,0]],"293939":[[25016,3,1]],"342032":[[17729,5,0],[32489,5,0]],"342158":[[776503,2,1]],"343201":[[54615,3,0]],"346617":[[76372,3,0]],"352394":[[9281,8,0]],"363761":[[858024,2,0]],"406204":[[4011,10,1],[162,10,0],[364,10,0],[10410,10,0],[788,10,1],[522,10,1],[22,10,0],[285,10,0]],"409198":[[21734,3,0]],"418836":[[53161,4,1]],"420075":[[3175,7,1]],"421542":[[15867,8,0]],"424103":[[914,5,0],[43802,5,0]],"442956":[[120,5,0]],"444892":[[660120,3,0],[1124566,3,0]],"449538":[[37724,5,1]],"466505":[[416477,3,0]],"472101":[[74643,5,1]],"472630":[[414425,3,0]],"475380":[[582014,2,0]],"491282":[[43001,3,0]],"522463":[[48993,3,1]],"543094":[[2721,2,0]],"543194":[[1213,7,0]],"543922":[[46614,3,0]],"544496":[[66027,3,0]],"544755":[[183632,4,0]],"548412":[[364,10,0]],"548444":[[11228,12,0]],"549480":[[1317288,11,0]],"550956":[[1494,7,0]],"552346":[[213,8,0]],"553920":[[313297,9,0]],"554823":[[17820,5,0]],"554887":[[609,12,0],[562,12,0],[861,12,0],[1637,12,1]],"555329":[[49009,10,0]],"556172":[[50839,3,0]],"556356":[[641662,0,0]],"556501":[[3086,3,0]],"556858":[[94251,3,0]],"558227":[[1062722,10,1]],"558267":[[93456,5,0],[381284,2,0]],"558338":[[109667,3,0]],"559155":[[1284120,10,0]],"559910":[[51104,9,0],[11202,9,0]],"560044":[[15457,5,0]],"562946":[[11133,9,0]],"563074":[[44398,7,0]],"563826":[[46195,5,0]],"564042":[[3170,5,0],[29682,5,0]],"564940":[[438631,3,0]],"567200":[[62694,3,0]],"567214":[[218094,5,0]],"568692":[[1211472,3,0]],"568911":[[11,8,1]],"570728":[[31918,6,0]],"572396":[[74810,3,0]],"572622":[[597,12,1],[1893,12,0]],"575926":[[75641,3,0]],"577468":[[614934,12,0]],"579405":[[193756,12,0],[516486,12,0]],"582417":[[77650,3,0]],"582807":[[398978,7,0]],"582922":[[556984,5,0]],"584069":[[10476,5,1]],"584535":[[11356,3,0],[16561,3,0],[14741,3,0],[26686,3,0]],"587802":[[661539,2,0]],"589494":[[297761,10,1]],"589598":[[43103,3,1]],"589936":[[12537,8,0]],"590542":[[41357,3,0]],"591344":[[84097,0,0]],"592459":[[30177,3,0]],"605481":[[43001,3,0]],"661870":[[194662,3,1]],"801564":[[82247,9,0]],"927618":[[82247,9,0]],"927619":[[82247,9,0]],"927620":[[82247,9,0]],"927850":[[414425,5,0],[1233413,5,0]],"928158":[[284054,5,1],[505642,5,0],[872585,5,1],[1233413,5,1],[1233413,5,0]],"928942":[[1891,12,1],[85,12,1],[841,12,0],[1637,12,1],[9804,12,0],[664,12,0],[3536,12,0]],"930394":[[83989,3,0],[113207,3,0]],"930791":[[183587,1,0]],"931140":[[1241983,5,0]],"931310":[[27686,5,1]],"931800":[[194662,3,1]],"931948":[[85350,2,0]],"931952":[[615643,1,0],[615643,3,0]],"932556":[[497828,2,0]],"932923":[[116014,3,0]],"932967":[[376867,0,1],[490132,0,1]],"935104":[[46614,5,0]],"936187":[[39282,5,0],[1574,5,0]],"936194":[[879,10,0],[424,10,0]],"937652":[[74643,6,0]],"938558":[[16082,5,0]],"938721":[[20271,3,1]],"939928":[[691,5,0],[50541,5,0],[13665,5,1],[10438,5,0],[6280,5,0],[18937,5,0]],"939990":[[76341,8,1]],"940188":[[9325,5,0]],"941022":[[2623,5,1]],"942536":[[537996,5,0]],"943043":[[95004,0,0]],"943044":[[95004,0,0]],"947929":[[40842,2,0]],"948648":[[266856,2,0],[399404,2,0]],"951475":[[43346,5,0]],"957031":[[245700,5,0]],"957046":[[279,7,1],[37606,7,0]],"957314":[[11202,8,1]],"957523":[[35070,5,0]],"957661":[[398978,8,0]],"957666":[[9833,8,0],[286217,8,0]],"957815":[[11202,8,1]],"957889":[[591538,8,0]],"957928":[[14280,12,0],[279,12,1]],"957990":[[879,10,0]],"958171":[[874,7,1]],"958242":[[426063,8,0]],"958383":[[11393,8,0]],"958487":[[433,9,1],[12335,8,0],[42453,8,0],[9570,9,0]],"958488":[[10876,7,0],[4922,7,0],[281957,7,0],[438631,7,0],[466420,7,0]],"958533":[[2769,4,1]],"958540":[[8077,9,0],[563,9,0]],"958722":[[6114,7,1],[62764,7,0]],"958903":[[10873,10,0]],"958921":[[581032,8,0]],"959007":[[10299,8,0]],"959193":[[15,8,0],[965,8,0],[75888,8,1]],"959496":[[20379,6,1]],"960058":[[12310,7,0]],"960161":[[549509,8,0]],"960261":[[209274,4,0]],"960350":[[376867,4,0]],"960362":[[57103,7,0]],"960585":[[290,7,0]],"960711":[[11620,7,0],[52365,7,0]],"960844":[[42852,12,0],[19957,12,0],[79180,12,0],[907,12,0]],"960971":[[9549,8,0]],"961143":[[76341,10,1]],"961347":[[39013,2,0],[39013,3,0]],"961533":[[35196,8,1],[12159,8,0]],"961610":[[475557,6,0]],"961612":[[11673,8,0]],"963406":[[400650,5,0]],"963669":[[466272,2,0]],"964679":[[1054867,0,0]],"964726":[[4922,6,0],[37799,6,1],[65754,6,1]],"966022":[[614934,6,0]],"966188":[[25793,2,0]],"967387":[[76203,2,1],[273895,2,0],[318846,2,0],[376867,2,1],[429197,2,0],[777245,2,0],[1028196,2,0],[911430,2,0]],"968818":[[1653,5,1]],"969171":[[313369,4,1]],"969704":[[339403,6,0]],"969705":[[339403,6,0]],"969845":[[376867,2,1]],"970192":[[296098,8,0],[511809,8,0]],"974456":[[31530,5,0],[21622,5,0],[3111,5,0]],"975566":[[31798,5,0],[20325,5,1],[43792,5,1],[43787,5,0],[21622,5,0],[50155,5,0],[50155,5,0],[118908,5,0]],"978127":[[193756,12,0]],"978148":[[12783,8,0]],"978515":[[110306,8,0]],"980431":[[60488,8,0],[15855,8,1],[39407,8,0]],"981164":[[9459,12,0]],"982902":[[4437,9,0],[120,9,1],[1452,9,0]],"984113":[[414425,4,0]],"984533":[[466420,8,0],[1317288,8,0]],"985375":[[1579,12,0]],"986346":[[62,8,0],[38646,8,1]],"988821":[[43103,2,0]],"989083":[[14698,8,0]],"989084":[[80216,8,0],[14698,8,0]],"989154":[[16638,8,0]],"989235":[[277216,3,0]],"990139":[[284054,8,1],[1233413,8,0]],"991827":[[1056360,2,0]],"992097":[[120467,3,0]],"993210":[[61647,6,0]],"995644":[[76600,8,0]],"997661":[[145247,10,0],[348678,10,0],[438631,10,0]],"998190":[[111582,5,0],[60562,5,1],[42518,5,0]],"999556":[[17589,10,0],[1934,10,0],[82695,10,1]],"999565":[[76203,6,0],[329865,6,0],[438631,6,1]],"999608":[[18513,3,0]],"1000433":[[8095,8,1]],"1001672":[[915935,2,0]],"1002919":[[614560,7,0]],"1003189":[[68718,2,0]],"1004835":[[120467,2,0]],"1004836":[[120467,2,0]],"1005573":[[8095,8,1]],"1005626":[[3109,8,0]],"1005639":[[50030,3,0]],"1008292":[[284054,5,0]],"1008413":[[50014,2,0]],"1008623":[[104219,3,0]],"1009004":[[52847,5,0],[131781,5,0],[184802,5,0],[111625,5,0],[40633,5,0]],"1009150":[[43469,3,0]],"1009388":[[42861,8,1]],"1010130":[[15807,4,0]],"1010740":[[3109,8,0],[28270,8,0]],"1011851":[[80616,3,0],[80616,3,0]],"1012037":[[39938,3,1]],"1012323":[[151914,5,0],[14117,5,1],[53879,5,1],[106833,5,0],[98508,5,0],[33731,5,0],[121903,5,0],[87886,5,0],[216458,5,0],[11319,5,0]],"1012324":[[38697,5,0],[113757,5,0]],"1012327":[[43518,8,0],[43501,8,0]],"1012329":[[83838,7,0],[12617,7,0]],"1014937":[[12162,5,0]],"1015599":[[114063,0,0]],"1015668":[[31798,5,0],[61649,5,0],[80720,5,0],[218113,5,0],[43511,5,0]],"1016227":[[1220564,2,0]],"1017262":[[38757,5,0]],"1018096":[[426426,8,0]],"1019068":[[11778,3,0]],"1020669":[[43818,8,1],[37631,8,0],[19049,8,1],[43436,8,1],[25209,8,0],[103934,8,0],[185197,8,0],[43350,8,0],[13671,8,0],[138990,8,0],[207681,8,0]],"1023139":[[487558,0,0],[492188,0,0]],"1023711":[[76203,8,0],[120467,8,1],[296098,8,0],[511809,8,0]],"1023809":[[334543,5,0],[49046,5,1],[974576,5,0]],"1024844":[[245700,8,0]],"1025726":[[39940,8,1]],"1025729":[[97818,8,0]],"1027025":[[97630,2,0],[168672,2,0],[152601,2,0],[400617,2,0]],"1027081":[[1939,8,0],[54139,8,0],[29577,8,0],[1810,8,0],[89158,8,0],[43333,8,0]],"1027224":[[101383,4,1]],"1027225":[[101383,4,1]],"1027339":[[43837,9,0],[3593,9,0],[188127,9,0],[131766,9,1],[183632,9,0],[63617,9,1],[150778,9,0],[92399,9,0],[72241,9,0]],"1027550":[[106646,2,0]],"1027806":[[14241,9,0],[35002,9,0]],"1031200":[[12162,2,1]],"1031219":[[43864,0,0]],"1031530":[[89154,8,0]],"1031811":[[227306,12,0]],"1032070":[[503,9,0]],"1032536":[[8619,9,0],[19995,8,1],[12155,8,1]],"1033779":[[614934,2,0]],"1034086":[[258480,3,0]],"1034665":[[277216,3,0]],"1037857":[[549509,6,0]],"1038667":[[590223,9,0]],"1040471":[[38726,5,0],[23018,5,0]],"1040861":[[76203,8,0]],"1041066":[[2134,9,1]],"1041089":[[1028196,2,0],[1028196,3,0]],"1041394":[[266856,2,0],[266856,3,0],[399404,2,0],[551332,3,0]],"1042211":[[88192,3,0]],"1042213":[[19995,9,1],[76600,9,1],[83533,9,1]],"1045774":[[13320,7,0]],"1046160":[[391713,2,0],[1317288,2,0]],"1046612":[[329865,4,0]],"1048633":[[51054,8,0]],"1049272":[[278927,9,1],[420818,9,0]],"1049456":[[244786,12,1]],"1049695":[[691,8,0],[1955,8,0],[15927,8,0]],"1050728":[[9552,6,0]],"1052763":[[9552,8,0]],"1052766":[[10784,12,1],[9552,12,1],[19610,12,0],[840,12,0],[38985,12,0],[16214,12,0],[11519,12,0],[601,12,1],[10110,12,0],[856,12,0]],"1053821":[[17654,9,0]],"1054643":[[104214,0,0]],"1055231":[[84175,3,0]],"1055232":[[84175,2,0]],"1055233":[[84175,2,0],[581734,2,1]],"1055234":[[84175,2,0]],"1055235":[[84175,0,0]],"1055287":[[90358,12,0],[23101,12,0],[111315,12,0],[51802,12,0],[3592,9,0],[151970,12,0],[44875,9,0],[44875,12,0]],"1056121":[[583406,2,0],[505642,5,0],[1233413,2,0],[1233413,1,0],[1233413,3,1]],"1056657":[[9350,12,0]],"1056755":[[42489,2,0]],"1059118":[[25793,3,1]],"1060367":[[630,5,1],[59964,5,0],[50155,5,0]],"1060877":[[27854,8,0]],"1064549":[[14506,10,0]],"1065675":[[56402,3,0]],"1067439":[[43155,6,0],[62567,6,0]],"1070138":[[475557,10,0]],"1071607":[[72105,5,0]],"1071724":[[27191,7,0],[21468,7,0],[2897,7,0]],"1072336":[[52620,3,0]],"1072337":[[52620,3,0]],"1072338":[[52620,3,0]],"1075037":[[558915,0,0]],"1076281":[[746,5,1]],"1076793":[[502033,3,0]],"1077076":[[15807,4,0]],"1077876":[[332562,5,1],[346698,5,0]],"1080589":[[205596,2,0],[1241983,2,0]],"1080929":[[424,8,1]],"1080935":[[615643,0,1]],"1081073":[[155,9,0],[27205,9,1],[140607,9,0],[181808,9,0],[420814,9,0],[370172,9,0]],"1082918":[[150778,3,0]],"1083910":[[130424,8,0]],"1084741":[[49047,6,1]],"1085085":[[42852,3,0]],"1085298":[[369972,9,1]],"1087907":[[152601,5,0]],"1089521":[[858024,2,0]],"1091341":[[152601,5,0]],"1092564":[[52517,3,0]],"1095253":[[194662,2,1]],"1095271":[[525661,10,1]],"1095994":[[329,12,1],[424,12,0],[857,12,1],[74,12,0],[72976,12,0]],"1096002":[[43436,4,0]],"1096786":[[56164,8,1],[81687,8,0],[43869,8,0],[115109,8,0],[43516,8,1],[18050,8,0],[43471,8,1]],"1098701":[[285689,5,0]],"1099045":[[12162,6,1]],"1099886":[[335984,12,0],[438631,12,1]],"1100808":[[38953,12,0],[14811,12,1],[681,12,0],[1924,12,0]],"1102140":[[718032,2,0],[1054867,2,1]],"1103587":[[49046,4,1]],"1104829":[[19610,12,0],[840,12,0],[38985,12,0],[16214,12,0],[11519,12,0],[601,12,1]],"1105079":[[334541,0,0]],"1107369":[[147846,0,0]],"1108963":[[568124,5,0]],"1109054":[[39013,2,0]],"1109565":[[19072,9,1],[56931,9,1]],"1110377":[[29586,8,0]],"1110466":[[398818,2,0]],"1113553":[[872585,6,1]],"1115092":[[22414,5,0]],"1115473":[[45938,3,0]],"1115736":[[8845,12,0],[5503,12,0],[9331,12,0],[414,12,0],[10586,12,1]],"1116091":[[44214,2,0]],"1116427":[[3109,8,0],[33364,8,0]],"1117303":[[14280,12,0]],"1118257":[[28434,8,0],[94529,8,0],[4460,8,0],[33218,8,0],[16520,8,1],[98508,8,0],[193733,8,0],[8095,8,1],[36815,8,0],[25560,8,0],[14030,8,1]],"1118402":[[562,9,0]],"1120513":[[27327,5,0]],"1120518":[[31561,8,0],[14320,8,1],[15421,8,0]],"1120794":[[2587,8,0]],"1121299":[[42231,5,1]],"1125548":[[62,8,0],[1891,8,0]],"1125663":[[18978,8,1],[18978,7,1]],"1128245":[[80086,8,0]],"1128330":[[99185,3,0]],"1128331":[[99185,3,0]],"1128336":[[94241,8,0]],"1128883":[[62000,3,0]],"1129208":[[286217,9,0]],"1130432":[[32921,8,0],[17818,8,0]],"1132111":[[174150,8,0]],"1132129":[[16442,8,0],[43517,8,0],[120747,8,0]],"1133292":[[82693,6,0],[168672,6,0]],"1133294":[[152532,3,0]],"1133921":[[43306,3,0]],"1135102":[[503919,4,0],[426063,4,0]],"1137341":[[62000,8,0]],"1140231":[[583406,2,0],[583406,3,0]],"1141683":[[381284,2,0],[381284,3,0]],"1141734":[[1233413,6,0]],"1144738":[[46021,7,0]],"1146292":[[46614,3,0]],"1147115":[[43892,5,1],[218343,5,0],[45240,5,0],[43810,5,0],[43797,5,0],[43781,5,0],[31770,5,1],[28907,5,1],[46014,5,0],[44747,5,0],[8356,5,0]],"1147355":[[28270,8,0],[32489,8,0],[42618,8,0],[7227,8,0]],"1147553":[[166010,3,0]],"1149584":[[37724,5,1]],"1150548":[[600354,3,1]],"1151457":[[59436,8,0]],"1151862":[[218332,5,0],[13936,5,1]],"1155165":[[974576,6,0]],"1155688":[[16858,8,1]],"1156888":[[244786,6,1],[313369,6,0]],"1157975":[[911430,9,0]],"1158010":[[603,9,1],[1452,9,0]],"1159503":[[16638,8,0]],"1159587":[[792307,7,1]],"1160002":[[1939,3,0]],"1160631":[[296098,2,0],[446354,2,0],[511809,2,0],[804095,2,0],[523607,2,0]],"1162965":[[84299,3,1]],"1163670":[[11571,9,0]],"1164689":[[1299655,3,0]],"1167084":[[43277,6,0]],"1167728":[[118910,3,0]],"1170238":[[74469,3,1],[74469,3,1]],"1172324":[[300792,5,0]],"1172514":[[375262,8,0],[858024,8,0]],"1172565":[[3537,5,0]],"1173151":[[28966,9,1]],"1173843":[[18937,5,0]],"1173967":[[216863,5,0]],"1174558":[[194290,5,0]],"1174596":[[20379,6,1]],"1174632":[[35561,8,0]],"1175620":[[915935,1,0],[915935,3,1]],"1175622":[[915935,3,1]],"1177365":[[41110,7,0]],"1178828":[[475557,5,1]],"1179273":[[858024,7,0]],"1179651":[[277834,5,0],[568124,5,0]],"1180099":[[840430,0,1]],"1180805":[[1284120,10,0]],"1182098":[[43896,6,0]],"1182551":[[974576,8,0]],"1182556":[[824,10,0]],"1183917":[[466420,0,0]],"1187023":[[152601,5,0]],"1187538":[[1890,3,0]],"1188046":[[824,12,0]],"1188380":[[329865,2,0]],"1188667":[[1712,6,0]],"1189043":[[10776,9,0]],"1190481":[[26522,3,0]],"1190635":[[10910,0,0]],"1190668":[[398818,0,0],[661539,0,0],[1317288,2,0],[1317288,0,0]],"1192281":[[28145,3,0]],"1192580":[[1241983,2,0]],"1194364":[[152,9,0]],"1195602":[[165,9,0]],"1196264":[[398818,2,0]],"1200864":[[583406,0,0]],"1201896":[[487558,2,0]],"1202850":[[817,10,0]],"1202928":[[310593,5,0]],"1202999":[[12405,12,1]],"1204854":[[11165,4,0]],"1206190":[[199,10,0]],"1206211":[[35002,9,0]],"1206239":[[84295,3,0]],"1208374":[[218298,5,0],[27628,5,0],[17889,5,0],[43497,5,0],[43449,5,0],[32552,5,0],[52847,5,0],[131781,5,0],[184802,5,0],[41503,5,1],[40633,5,0],[43326,5,0],[69605,5,0],[133792,5,1],[38724,5,0],[33725,5,1],[57103,5,0],[104602,5,0],[248,5,0],[74088,5,1],[17696,5,0],[73348,5,0],[32489,5,0],[52959,5,0],[42458,5,0],[180929,5,0]],"1209689":[[11257,8,1]],"1211781":[[447365,9,0]],"1212070":[[98864,0,0]],"1215399":[[338766,3,0]],"1216195":[[502033,0,0]],"1216876":[[20283,0,0]],"1216966":[[198277,5,0]],"1217131":[[217150,5,0]],"1217469":[[619,5,0]],"1219336":[[191227,3,0]],"1219529":[[314365,3,1],[523607,3,0]],"1220666":[[19833,3,0]],"1224468":[[840430,3,0]],"1225953":[[1056360,0,0]],"1226286":[[11897,8,0]],"1226665":[[110502,3,0]],"1227278":[[1125,5,0],[46195,5,0]],"1228404":[[873,5,0]],"1228470":[[414425,3,0]],"1229796":[[740985,3,0]],"1229800":[[109445,5,1],[354912,5,1],[330457,5,0]],"1229970":[[96,5,0]],"1230605":[[38096,0,0]],"1230729":[[23148,3,0]],"1231780":[[46195,5,0]],"1233046":[[13665,5,1]],"1234404":[[24782,5,0]],"1234405":[[10019,5,0],[9302,5,0],[1701,5,0],[95,5,0],[26149,5,0],[676,5,0],[241771,5,0],[319091,5,0],[392982,5,0],[493099,5,0],[514439,5,0],[667869,5,0],[641960,5,0],[822124,5,0],[626332,5,0],[1061699,5,0],[826338,5,0]],"1235005":[[15347,5,1],[17529,5,0],[42476,5,0],[47737,5,0],[12268,5,0]],"1235786":[[140607,12,0],[181812,12,0]],"1236222":[[718032,2,0],[1054867,2,1]],"1236458":[[150540,3,0]],"1236846":[[1125,5,0]],"1237020":[[43137,3,0]],"1237144":[[583406,3,0]],"1238222":[[393457,3,0]],"1240219":[[9660,3,0]],"1242031":[[1062722,10,1]],"1242110":[[334541,2,0]],"1242315":[[71839,5,0],[17677,5,0]],"1242428":[[9444,5,0],[9444,5,0]],"1242722":[[398818,5,0]],"1242746":[[6280,5,0]],"1242766":[[218299,5,0]],"1244595":[[9576,3,0]],"1244627":[[40633,5,0]],"1244630":[[9051,5,0]],"1244929":[[912,5,1],[94608,5,0],[94468,5,0],[40083,5,0],[33638,5,0],[10236,5,1],[37672,5,0],[109251,5,0],[45840,5,0],[9576,5,0],[88451,5,0],[10269,5,0],[10269,5,0],[10269,5,1],[18683,5,0]],"1246014":[[1371,5,0]],"1246314":[[10438,5,0],[6280,5,0]],"1247088":[[37309,5,0],[30801,5,0],[44747,5,0]],"1247139":[[11450,2,0]],"1249768":[[660,9,1],[11,9,1]],"1249772":[[2759,7,1]],"1249773":[[197,10,1],[857,10,0]],"1250547":[[14689,9,0]],"1252934":[[582014,2,0],[582014,1,0],[582014,3,1]],"1253595":[[10015,12,0],[941,12,0]],"1254614":[[661914,0,0],[661914,5,0]],"1260756":[[98328,5,0]],"1261694":[[109424,0,0]],"1266686":[[1064213,0,0]],"1267329":[[76203,0,1]],"1271102":[[11,9,1],[152,9,0]],"1271107":[[87,9,1]],"1271429":[[42489,3,0]],"1271932":[[13,9,1],[19995,9,1],[293167,9,0]],"1273046":[[614911,9,0]],"1273306":[[11165,4,0]],"1273514":[[600354,6,0]],"1276935":[[52844,3,0]],"1277673":[[502033,12,1]],"1277674":[[502033,12,1]],"1279644":[[168672,3,0],[361743,3,0]],"1280031":[[549509,3,0]],"1281196":[[194662,3,1]],"1281409":[[467244,12,1]],"1283798":[[97818,4,0]],"1283803":[[217162,5,0]],"1283999":[[61646,3,0]],"1286377":[[31052,3,0]],"1287613":[[152532,2,0]],"1287614":[[152532,6,0]],"1287739":[[39254,9,0]],"1287961":[[244786,2,0]],"1288175":[[76094,5,0]],"1288283":[[82792,5,0],[76344,5,0],[54494,5,0]],"1289015":[[76600,8,0]],"1289047":[[601470,10,1]],"1289624":[[29372,9,0],[29372,12,0],[40719,12,0],[218090,12,0],[40716,12,0],[28392,12,0],[18712,12,0],[3109,12,0]],"1289625":[[197578,12,0],[192939,12,0],[218310,12,0],[165745,12,0]],"1290466":[[674324,0,0]],"1290679":[[568,9,0]],"1290687":[[36955,9,0],[95,9,0]],"1292104":[[581734,2,1]],"1292186":[[824,12,0]],"1294674":[[329865,12,1]],"1295620":[[25566,3,0]],"1299194":[[872585,8,0]],"1300796":[[1000837,2,0]],"1300979":[[166010,3,0]],"1301927":[[114077,3,0]],"1302182":[[6069,12,0]],"1309322":[[54139,8,0]],"1310031":[[264644,3,0]],"1313001":[[87445,5,0]],"1313359":[[313369,2,0]],"1313754":[[581734,4,0]],"1314116":[[25016,3,1]],"1314457":[[281957,10,0]],"1314532":[[19542,8,1],[44334,8,0],[44334,7,0]],"1315700":[[438631,10,0]],"1315936":[[399055,8,1]],"1316341":[[25385,9,0]],"1316504":[[601470,10,1]],"1316599":[[87492,10,0]],"1316996":[[242,5,0]],"1317305":[[46435,10,1]],"1317643":[[746,8,1]],"1317730":[[545611,2,1],[545611,1,1],[545611,3,1]],"1318806":[[403,10,1]],"1318830":[[264660,9,1]],"1318874":[[297761,10,1]],"1319490":[[403,10,1]],"1319625":[[556678,10,0]],"1319743":[[13475,10,1]],"1321897":[[194,8,0]],"1322015":[[872585,10,0]],"1322016":[[438631,7,0]],"1322087":[[2135,10,0]],"1323076":[[1360,10,1]],"1323090":[[8843,10,0],[8619,10,0],[49009,10,0]],"1323533":[[296098,3,0]],"1323935":[[42121,2,0]],"1324461":[[753342,7,0],[558449,7,0]],"1324651":[[60308,3,0]],"1325212":[[57212,8,0],[530915,8,0],[402431,8,1]],"1325276":[[17917,8,1]],"1327025":[[118340,9,0],[284052,9,0],[447365,9,0]],"1327026":[[12444,9,0],[118340,9,0]],"1327027":[[284052,9,0]],"1327028":[[118340,9,0],[283995,9,0],[370172,9,0],[402431,9,0]],"1327029":[[82695,12,1],[370172,12,0],[402431,12,0]],"1327030":[[155,12,0],[27205,12,1]],"1327149":[[13,10,0]],"1327762":[[45269,8,0]],"1327909":[[199,10,0]],"1328732":[[80216,8,0]],"1329385":[[989662,10,0]],"1329417":[[10410,10,0]],"1331557":[[25385,9,0]],"1331648":[[2135,10,0]],"1332196":[[60525,8,0],[426,8,0],[213,8,0],[170195,8,0],[28145,8,0],[11123,8,0],[17599,8,0]],"1333223":[[44826,12,1],[87827,12,0]],"1333241":[[46067,8,0],[25566,8,0],[856,8,0],[4518,8,0]],"1334182":[[281957,8,0]],"1334485":[[13475,12,0]],"1334537":[[906126,10,0]],"1335121":[[194662,12,0]],"1335146":[[12162,12,1]],"1335159":[[245700,8,0],[974576,8,0]],"1335496":[[839369,3,0]],"1335564":[[58595,9,0]],"1335568":[[49047,12,1]],"1335586":[[56135,8,0],[217155,8,0],[120481,8,0],[28434,8,0],[42567,8,0],[4460,8,0],[89158,8,0],[29912,8,1],[43333,8,0],[33218,8,0],[16520,8,1],[98508,8,0],[8095,8,1]],"1336164":[[3036,10,0]],"1336275":[[13765,5,0],[12545,5,0]],"1336475":[[18978,8,1]],"1337169":[[162110,8,0]],"1337411":[[424694,12,1]],"1337418":[[8619,9,0]],"1337458":[[87827,12,0],[296098,12,0],[614560,12,0]],"1337464":[[1574,12,1]],"1338227":[[264660,9,1]],"1338374":[[2604,12,0],[581,12,1],[8963,12,0]],"1338830":[[11202,12,1],[562,12,0],[2756,12,0],[1669,12,0]],"1338832":[[562,12,0],[2756,12,0],[1669,12,0]],"1338969":[[49047,12,1],[777270,12,0]],"1338976":[[10130,12,0],[424,12,0],[197,12,0],[8818,12,0],[2118,12,0],[857,12,1],[8741,12,0],[9008,12,0],[824,12,0],[4464,12,0],[616,12,0],[74,12,0],[1372,12,0],[19995,12,0],[13475,12,0],[57212,12,0],[82695,12,1],[72976,12,0],[296098,12,0],[140607,12,0],[313369,12,0],[511809,12,0],[614934,12,0],[414906,12,0],[402431,12,0]],"1339446":[[1726,12,0]],"1339450":[[673,9,0],[13475,9,0],[54138,9,0],[140607,9,0],[333339,9,0],[181812,9,0]],"1340005":[[44826,9,1],[54138,9,0]],"1340116":[[45269,12,0]],"1340118":[[15927,12,0],[679,12,0]],"1340197":[[1725,5,1]],"1340345":[[426426,12,0]],"1341040":[[36336,9,0]],"1341138":[[558,12,0],[27576,12,0],[38356,12,0],[300671,12,0]],"1341403":[[8619,12,1],[74,12,0],[155,12,1],[27205,12,1],[157336,12,0],[374720,12,1],[523607,12,0],[872585,12,0],[693134,12,1]],"1341534":[[84185,5,0],[300792,5,0],[373441,5,0]],"1341726":[[376866,5,0]],"1341735":[[467244,12,1]],"1341781":[[1891,12,1],[85,12,1],[820,12,0],[1637,12,1],[9804,12,0],[664,12,0],[3536,12,0],[157336,12,0],[374720,12,1]],"1341848":[[8871,10,1]],"1341854":[[8592,12,0],[4476,12,0],[603,12,1],[2133,12,0],[22,12,0],[3683,12,0]],"1341858":[[9665,12,1],[603,12,1],[2133,12,0],[3683,12,0],[68734,12,0],[190859,12,0],[76341,12,1]],"1342601":[[12159,9,1]],"1342626":[[16642,12,0],[603,12,1],[2133,12,0],[3683,12,0],[68734,12,0],[190859,12,0]],"1342656":[[402431,12,0]],"1342669":[[530915,2,0]],"1343387":[[218299,5,0],[218096,5,0]],"1343898":[[45269,12,0]],"1343967":[[3010,7,0],[52959,7,0],[42586,7,0]],"1344001":[[43779,12,0],[45220,12,1],[218100,12,0],[32430,12,1]],"1344868":[[43798,9,0],[23033,9,0]],"1345594":[[402431,12,0]],"1345595":[[424,12,0],[568,12,1],[197,12,0],[98,12,1],[4147,12,0],[1677,12,1],[2503,12,1],[27576,12,0],[37724,12,0]],"1346114":[[809,5,0]],"1346934":[[8054,8,0]],"1346943":[[348,9,1]],"1347722":[[785084,10,1]],"1348060":[[43689,8,1],[43879,8,0]],"1348280":[[28421,9,0]],"1351566":[[31515,5,0]],"1351956":[[5769,8,0]],"1352424":[[284054,12,0],[1233413,12,0]],"1352668":[[103930,7,0]],"1352969":[[2604,12,0],[9350,12,0],[1904,12,0],[8909,12,0],[16869,12,0],[68718,12,0],[193756,12,0],[296524,12,0],[466272,12,0]],"1353178":[[42066,8,0]],"1353255":[[338766,6,0]],"1354554":[[52859,9,0],[19140,9,0],[48127,9,0]],"1355977":[[131766,9,1],[183632,9,0],[63617,9,1]],"1357062":[[157336,9,1],[577922,9,1],[361743,9,0]],"1360103":[[20526,12,0]],"1360317":[[785084,0,0]],"1360848":[[49046,12,0]],"1363079":[[346698,2,0]],"1363758":[[600583,6,0]],"1363919":[[218413,3,0]],"1363962":[[198277,5,0]],"1364417":[[466272,12,0]],"1365899":[[1124566,2,0]],"1366120":[[109445,5,1],[354912,5,1],[330457,5,0]],"1367494":[[313369,12,0],[313369,12,0],[369972,12,0],[369972,12,0]],"1367505":[[661539,12,0]],"1367815":[[974950,12,0]],"1367818":[[284052,9,0]],"1367961":[[28288,5,1]],"1368085":[[104439,12,0],[31507,12,0]],"1368864":[[606,12,1],[8592,12,0],[9361,12,1],[8909,12,0],[76341,12,1]],"1368865":[[526,12,0],[942,12,0],[9268,12,0],[5551,12,0],[1251,12,1],[3683,12,0],[190859,12,1],[273481,12,0],[363676,12,0],[475557,12,0]],"1368866":[[332562,12,0],[475557,12,0],[523607,12,0],[670292,12,0]],"1368867":[[2924,9,0],[13,9,1],[9822,9,0],[58,9,1]],"1368871":[[70981,9,0],[753342,9,0]],"1369390":[[19490,6,0]],"1369449":[[16618,8,0],[16618,7,0]],"1370944":[[9549,8,0]],"1371401":[[277216,3,0]],"1372903":[[792307,8,1]],"1373238":[[29993,7,1],[97,7,0]],"1373716":[[57201,9,0]],"1373723":[[614911,9,0]],"1373737":[[331482,0,0]],"1374561":[[115109,8,0]],"1376136":[[11645,8,0]],"1376819":[[856,12,1]],"1376902":[[19995,12,0],[20526,12,0],[76600,12,0],[911430,12,1]],"1377128":[[38356,9,0],[333339,9,0]],"1377130":[[44603,9,0]],"1377220":[[8592,12,0],[9361,12,1],[35588,12,0],[9772,12,0],[9008,12,0],[8619,12,0],[69,12,0],[87827,12,0],[335984,12,0],[438631,12,1],[693134,12,1]],"1377225":[[1894,9,0],[74,9,0],[398978,9,0],[402431,9,0]],"1377422":[[4105,12,0]],"1377835":[[502033,12,1]],"1378068":[[10553,10,0],[9800,10,0]],"1378166":[[744,12,0],[1669,12,1]],"1378168":[[744,12,0],[1669,12,1],[174,12,0],[8963,12,0],[95,12,0],[676,12,1],[22,12,0],[58,12,0]],"1378169":[[11050,12,0],[11509,12,0],[744,12,0],[1632,12,0],[2119,12,0],[881,12,0],[8963,12,0],[9772,12,0],[564,12,0],[3536,12,0],[1904,12,0]],"1378170":[[14328,12,0],[11558,12,0],[1578,12,0],[11050,12,0],[1816,12,0],[11509,12,0],[744,12,0],[9665,12,1],[4105,12,0],[2119,12,0],[8845,12,0],[5503,12,0],[9331,12,0],[414,12,0]],"1378171":[[11050,12,0],[841,12,0],[11509,12,0],[744,12,0],[4105,12,0],[2119,12,0],[881,12,0],[8963,12,0],[9802,12,0],[664,12,0],[1701,12,0],[95,12,0],[9342,12,0],[2024,12,0],[676,12,0],[557,12,0],[558,12,0],[1904,12,0],[1579,12,0],[1858,12,0],[324786,12,1],[872585,12,0]],"1378199":[[20379,9,1]],"1378226":[[5503,12,0],[9331,12,0],[278,12,0],[414,12,0],[497,12,0]],"1378228":[[424,12,0],[568,12,1]],"1378236":[[10328,9,1],[2924,9,0],[644,9,0],[411,9,0],[1858,9,0],[38356,9,0]],"1378695":[[38356,12,0],[68734,12,0],[447332,12,0],[670292,12,0]],"1378696":[[121,12,1],[254,12,1],[1858,12,0],[38356,12,0],[68734,12,0],[447332,12,0],[670292,12,0]],"1378701":[[281338,9,0]],"1378828":[[120,12,0],[121,12,0],[122,12,1],[254,12,1],[2062,12,0],[4922,12,0],[10681,12,0],[37799,12,0],[65754,12,0],[57158,12,0],[181808,12,0]],"1378829":[[676,9,0]],"1379990":[[1858,9,0],[13475,9,0],[100402,9,0],[299536,9,0],[299534,9,0],[414906,9,0]],"1380470":[[88288,3,0]],"1381186":[[545611,0,0]],"1383415":[[53879,8,0]],"1383455":[[11897,8,0]],"1383612":[[545611,2,1],[545611,1,1],[545611,3,1]],"1384061":[[9289,8,0]],"1384144":[[11165,8,0]],"1384145":[[2428,8,0],[11165,8,0]],"1384146":[[8095,12,0],[15121,12,1],[36815,12,0],[5923,12,0]],"1384147":[[11165,12,0],[551,12,0],[5919,12,0]],"1384149":[[11202,12,1],[11558,12,0],[61280,12,0],[16323,12,0]],"1384373":[[127585,9,0]],"1384386":[[70981,9,0],[127585,9,0],[286217,9,0]],"1384723":[[205596,2,0]],"1384724":[[205596,2,0]],"1385904":[[1233413,4,1]],"1386912":[[330459,9,0]],"1387271":[[614934,2,0]],"1387483":[[188116,9,0]],"1389133":[[414906,12,0]],"1389134":[[414906,12,0]],"1389537":[[2268,9,1]],"1390353":[[64690,12,0]],"1390362":[[70981,9,0]],"1391110":[[38953,12,0]],"1391571":[[9350,12,0],[1637,12,1],[602,12,0],[98,12,1],[4147,12,0],[1677,12,1],[1125,12,1]],"1391572":[[581,12,1],[35588,12,0],[602,12,0]],"1391695":[[61791,9,0],[49051,9,0],[505642,9,0]],"1392095":[[157336,9,1],[369972,9,1]],"1392609":[[109424,12,0],[361743,12,1],[575264,12,0]],"1393119":[[109424,12,0],[286217,12,0],[530915,12,1],[370172,12,0],[361743,12,1],[575264,12,0]],"1393326":[[9822,9,0]],"1393490":[[426063,10,0]],"1394004":[[12405,12,1]],"1394070":[[61791,9,0],[119450,9,0],[278927,9,1],[281338,9,0],[414906,9,0]],"1394130":[[8845,12,0],[5503,12,0],[9331,12,0],[414,12,0],[8909,12,0],[194662,12,0],[227306,12,0],[281957,12,0],[369972,12,0]],"1394131":[[194662,12,0],[227306,12,0],[281957,12,0],[369972,12,0]],"1394284":[[12444,9,0]],"1394755":[[57201,9,0]],"1394921":[[860,12,0],[4437,12,0],[5548,12,0],[861,12,0]],"1394922":[[40160,12,0],[3537,12,0],[17450,12,0],[860,12,0],[4437,12,0],[5548,12,0],[861,12,0]],"1394924":[[14815,12,0],[10730,12,0],[11778,12,1],[40160,12,0],[3537,12,0],[860,12,0],[4437,12,0],[5548,12,0],[861,12,0]],"1394950":[[558,12,0],[12162,12,1],[12162,12,1],[97630,12,1]],"1394952":[[127585,9,0],[281957,9,0]],"1395024":[[109424,12,0],[581032,12,0]],"1395183":[[581734,2,1],[581734,1,1],[581734,3,0],[581734,6,0],[858024,1,0],[858024,3,0]],"1395255":[[1677,12,1],[6977,12,0],[44264,12,0],[86829,12,0]],"1395258":[[602,9,1]],"1395266":[[2133,9,0]],"1395446":[[60308,12,0]],"1395458":[[44826,9,1]],"1395597":[[977326,5,0]],"1395709":[[82695,12,1]],"1395713":[[1893,12,0],[45269,12,0],[44826,12,1]],"1395729":[[1892,12,0],[10110,12,0],[856,12,0],[89,12,0]],"1396191":[[13765,5,0]],"1396403":[[370172,5,1],[346698,5,1]],"1396479":[[666277,2,0]],"1397310":[[601,12,1],[10110,12,0],[856,12,0]],"1397822":[[3536,12,1]],"1397846":[[364,9,0],[4922,9,1]],"1398855":[[562,12,0],[2756,12,0],[1669,12,0]],"1399030":[[14815,12,0],[1924,12,0],[85,12,1],[679,12,0]],"1399032":[[2756,9,1],[364,9,0]],"1399140":[[40140,12,0],[11293,12,0],[32617,12,0],[891,12,1],[11145,12,0],[11542,12,0],[9576,12,0],[526,12,0],[10015,12,0],[941,12,0],[24679,12,1],[33,12,0]],"1399141":[[11145,12,0],[11542,12,0],[97,12,0],[1816,12,0],[2604,12,0],[820,12,0],[9350,12,0],[855,12,1],[1574,12,1],[1125,12,1],[16869,12,0],[466272,12,0],[516486,12,0]],"1399142":[[40140,12,0],[55106,12,0],[32617,12,0],[891,12,1],[11145,12,0],[11542,12,0],[9576,12,0]],"1399303":[[44603,9,0],[566525,9,0]],"1399635":[[9479,9,0]],"1399996":[[1632,12,0],[278,12,0],[497,12,0]],"1399997":[[1632,12,0],[9665,12,1],[278,12,0],[497,12,0]],"1400072":[[18254,12,0],[274,12,0],[3131,12,0],[2567,12,0],[44826,12,1]],"1400160":[[504608,5,1],[977326,5,0]],"1400369":[[568,12,1]],"1400560":[[2048,9,0],[39254,9,0],[68721,9,0]],"1400561":[[85,9,1],[609,9,0]],"1400741":[[788,10,1],[522,10,1],[8619,10,0],[49009,10,0]],"1400906":[[7345,12,0],[140607,12,0],[330459,12,0]],"1401106":[[664,9,0]],"1401114":[[121,9,1],[122,9,1]],"1401259":[[526,12,0],[942,12,0]],"1401288":[[399055,12,0],[1062722,12,0]],"1401606":[[523607,10,0]],"1401687":[[197,12,0],[8818,12,0],[2118,12,0],[8741,12,0],[824,12,0],[4464,12,0],[616,12,0],[74,12,0],[1372,12,0],[13475,12,0]],"1401788":[[337401,9,0]],"1401796":[[1893,9,0],[1894,9,0],[22,9,0],[58,9,1],[285,9,0],[330459,9,0]],"1401799":[[49051,9,0],[57158,9,0],[76600,9,1],[83533,9,1]],"1401803":[[24428,9,0],[68721,9,0],[283995,9,0],[447365,9,0]],"1401965":[[44603,9,0],[100402,9,0],[550988,9,0]],"1401968":[[603,9,1],[10138,9,0],[24428,9,0]],"1401971":[[24428,9,0],[293167,9,0]],"1402031":[[568,9,0],[597,9,1],[44826,9,1],[278927,9,1],[420818,9,0]],"1403399":[[9383,9,0]],"1403458":[[333339,9,0]],"1403468":[[44603,9,0]],"1403490":[[374720,12,1]],"1403525":[[12159,9,1]],"1403576":[[17589,10,0]],"1404200":[[14506,10,0]],"1404212":[[2503,12,1],[37724,12,1]],"1404218":[[855,12,1]],"1404221":[[98,9,1],[673,9,0],[12444,9,0],[12445,9,0]],"1404224":[[43810,5,0],[43797,5,0],[43781,5,0],[31770,5,1],[162236,5,0],[107973,5,0],[106825,5,0],[120481,5,0],[110669,5,0]],"1404529":[[9383,9,0]],"1404716":[[194662,12,0]],"1404763":[[121,12,1],[254,12,1],[1858,12,0]],"1404853":[[337404,10,0],[792307,10,1]],"1404903":[[227306,12,0]],"1405313":[[530915,10,0]],"1405343":[[10911,9,1]],"1405703":[[9647,10,0]],"1405780":[[600354,8,0]],"1405795":[[339403,12,0],[424694,12,1]],"1405871":[[375262,2,0]],"1405872":[[375262,2,0]],"1406069":[[121,12,0],[122,12,1],[254,12,1],[57158,12,0],[76600,12,0]],"1406189":[[424694,12,1]],"1406614":[[14280,12,0],[409,12,1],[22,12,0],[2503,12,1],[4922,12,0],[37799,12,0],[65754,12,0],[330459,12,0],[181808,12,0],[614560,12,0],[508442,12,0]],"1406825":[[244786,12,1]],"1406922":[[364,9,0],[2268,9,1]],"1407213":[[974950,12,0]],"1407849":[[73873,10,0]],"1408337":[[68721,9,0],[283995,9,0],[566525,9,0]],"1408347":[[27205,9,1]],"1408373":[[109424,12,0],[286217,12,0],[530915,12,0],[581032,12,0],[370172,12,0]],"1408378":[[777270,12,0]],"1408384":[[370172,9,0],[1236470,9,0]],"1408666":[[1062722,10,1]],"1408718":[[12159,9,1]],"1409259":[[909,5,0],[31513,5,0]],"1409262":[[909,5,0],[31513,5,0]],"1409485":[[562,12,0]],"1409486":[[515001,2,0]],"1409489":[[515001,6,0]],"1409491":[[49051,8,0],[515001,8,0]],"1409817":[[57201,10,0]],"1409821":[[530915,10,0],[337404,10,0],[414906,10,0]],"1410149":[[279,10,1]],"1410188":[[155,9,0],[49047,9,1]],"1410193":[[420814,9,0]],"1410551":[[324786,12,1],[324786,12,0],[600583,12,0]],"1411066":[[62204,10,1]],"1411068":[[337404,10,0]],"1411075":[[120,10,1]],"1411090":[[98,9,1]],"1411245":[[1924,12,0],[15927,12,0],[679,12,0]],"1411259":[[174,10,0]],"1411385":[[740985,3,0]],"1411533":[[12445,9,0],[1234821,9,0]],"1411835":[[9383,9,0],[557,9,0],[558,9,1]],"1412188":[[424,10,0],[13,10,0]],"1412741":[[8741,12,0]],"1413169":[[13,12,0],[686,12,0],[8358,12,0],[5255,12,0]],"1413175":[[17654,9,0],[299534,9,0]],"1413451":[[8845,12,0],[5503,12,0],[9331,12,0],[414,12,0]],"1413509":[[280,9,1]],"1414090":[[597,10,0]],"1414179":[[1054867,12,0]],"1414984":[[152532,10,1]],"1415087":[[1233413,9,0]],"1415328":[[1360,10,1]],"1415341":[[9339,10,0],[9757,10,0],[399404,10,1],[525661,10,1],[523607,10,0],[760329,10,0]],"1415487":[[4922,9,1],[945961,9,0]],"1415490":[[4922,9,1]],"1416153":[[359724,12,1],[661539,12,0]],"1416171":[[87827,9,1]],"1416446":[[597,10,0]],"1416947":[[693134,12,1],[911430,12,1]],"1417399":[[429197,10,1],[592984,10,0]],"1417675":[[174150,8,0],[17818,8,0]],"1417826":[[155,9,0],[27205,9,1],[157336,9,1]],"1417828":[[27205,9,1],[157336,9,1],[577922,9,1]],"1417979":[[49046,9,0]],"1418022":[[10540,12,0],[38557,12,0],[105,12,0]],"1418382":[[945961,9,0]],"1418384":[[653346,9,0]],"1418395":[[121,9,1],[122,9,1],[2048,9,0],[254,9,1],[19995,9,1],[61791,9,0],[49051,9,0],[57158,9,0],[119450,9,0],[281338,9,0],[76600,9,1],[83533,9,1]],"1418397":[[119450,9,0],[653346,9,0]],"1418464":[[337401,9,0]],"1418481":[[39254,9,0]],"1418825":[[14815,12,0],[10730,12,0],[1366,12,0],[11778,12,1],[40160,12,0]],"1419012":[[324786,12,1],[324786,12,0]],"1419579":[[254,9,1]],"1419631":[[313369,5,1],[313369,5,1],[313369,5,0],[615777,5,0]],"1419678":[[43892,5,1],[218343,5,0],[38726,5,0]],"1420154":[[296524,12,0]],"1420157":[[361743,9,0],[911430,9,0]],"1421706":[[6069,12,0]],"1421850":[[1124566,0,0]],"1422068":[[36955,9,0]],"1422411":[[361743,12,1],[911430,12,1]],"1422795":[[281957,10,0]],"1423863":[[6114,12,1]],"1423864":[[562,9,0]],"1424606":[[57158,12,0]],"1424621":[[57158,9,0]],"1424894":[[505642,10,0]],"1425395":[[332562,12,0],[523607,12,0]],"1425616":[[446354,2,0],[331482,2,0]],"1425978":[[1892,12,0],[89,12,0],[280,12,1],[2924,12,0],[329,12,1],[597,12,1],[857,12,1],[19995,12,0],[8373,12,0],[38356,12,0],[300671,12,0],[76600,12,0]],"1426773":[[22,9,0],[58,9,1],[285,9,0],[330459,9,0]],"1427553":[[1934,12,0]],"1427554":[[783,12,0],[1934,12,0]],"1427843":[[71688,10,1],[120467,10,1],[413518,10,0],[614934,10,0],[792307,10,1]],"1427869":[[74810,3,0]],"1428201":[[120,9,1],[121,9,1],[122,9,1]],"1428470":[[46435,10,1]],"1428521":[[644495,10,0]],"1428914":[[457136,10,0]],"1429321":[[399055,12,0],[1062722,12,0]],"1430076":[[792307,10,1]],"1430231":[[398978,8,0]],"1430237":[[9598,9,1],[563,9,0],[9383,9,0]],"1430408":[[120467,10,1],[402431,10,0]],"1430474":[[399404,10,1]],"1431067":[[17654,9,0]],"1431628":[[792,12,1]],"1433021":[[35588,12,0],[602,12,0],[564,12,0]],"1433182":[[34233,7,1]],"1433199":[[3036,10,0]],"1433208":[[387,12,0],[387,12,0]],"1433981":[[12614,8,0]],"1435048":[[217150,5,0]],"1435071":[[174,10,0]],"1435657":[[1054867,4,0]],"1437482":[[401847,3,0]],"1437491":[[511809,0,1]],"1437621":[[402431,10,0]],"1438419":[[502033,12,1]],"1438644":[[76341,12,1]],"1438649":[[1895,10,0],[7978,10,1]],"1439056":[[670292,9,0]],"1439094":[[87827,9,1],[530915,9,1]],"1439679":[[83995,3,0]],"1441034":[[147357,8,0]],"1441176":[[592984,10,0]],"1441250":[[9342,12,0]],"1442148":[[9598,9,1],[22,9,0],[58,9,1],[285,9,0]],"1442566":[[620,9,0]],"1443032":[[614560,10,0]],"1443695":[[15374,5,0]],"1443945":[[614560,10,0]],"1445370":[[399055,12,0],[1062722,12,0]],"1445426":[[1893,9,0],[1894,9,0]],"1445838":[[1184918,12,0]],"1445972":[[44826,9,1]],"1446434":[[43780,9,0]],"1446531":[[11,12,1],[97,12,0]],"1446533":[[11,12,1]],"1446684":[[12155,9,0]],"1447969":[[52358,5,0],[61649,5,0],[112492,5,0],[43511,5,0],[8356,5,0]],"1449178":[[411,9,0],[2268,9,1],[87827,9,1]],"1449499":[[11257,8,1]],"1452721":[[120,9,1],[121,9,1],[122,9,1]],"1453624":[[313297,9,0]],"1453989":[[590223,9,0]],"1454884":[[58595,9,0]],"1454928":[[1895,10,0]],"1454930":[[614934,10,0]],"1454936":[[590223,9,0]],"1455302":[[145247,10,0],[348678,10,0],[438631,10,0]],"1455401":[[578,12,1],[16769,12,0]],"1456366":[[1913,10,0]],"1456374":[[98,9,1],[2048,9,0],[1726,9,0],[335984,9,1]],"1456432":[[82474,8,0],[28391,8,0]],"1456906":[[313369,5,1],[313369,5,0],[316029,5,0]],"1457025":[[150540,3,0]],"1457324":[[122917,12,0]],"1457326":[[799766,9,0]],"1457835":[[614560,10,0]],"1458040":[[39219,8,0]],"1458095":[[799766,9,0]],"1458272":[[26617,2,0]],"1458341":[[13155,9,0]],"1458579":[[3683,12,0],[190859,12,0]],"1458580":[[299536,9,0],[634649,9,0]],"1459321":[[206647,5,1]],"1459440":[[192938,3,0]],"1459875":[[530915,12,0]],"1461547":[[34233,8,0]],"1461600":[[49047,8,0]],"1461611":[[614911,9,0]],"1461612":[[49047,9,1],[333339,9,0],[402431,9,0]],"1461613":[[49047,9,1],[286217,9,0],[420814,9,0],[614911,9,0]],"1461632":[[281957,9,0]],"1462065":[[4518,10,1],[18320,10,0],[457136,10,0]],"1462448":[[19171,7,0]],"1462845":[[194662,12,0],[281957,12,0]],"1463140":[[22,10,0],[285,10,0],[112336,10,0]],"1463387":[[284054,12,0],[1233413,12,0]],"1463390":[[2118,12,0],[2503,12,1]],"1463400":[[1233413,12,0]],"1463422":[[293167,9,0]],"1463450":[[296524,9,0]],"1463855":[[72241,9,0]],"1464366":[[13528,8,1]],"1464564":[[43501,8,0],[45184,8,0],[25209,8,0],[43232,8,0],[43007,8,0],[28367,8,0]],"1464774":[[23724,4,0]],"1465095":[[43517,8,0]],"1466245":[[313369,12,0],[332562,12,0],[359724,12,0],[523607,12,0]],"1466973":[[121695,8,0]],"1466996":[[82695,10,1]],"1466997":[[281957,10,0]],"1467258":[[10242,7,1],[10299,7,0],[23148,7,0]],"1468112":[[9598,9,1],[140607,9,0],[181808,9,0],[348350,9,0],[181812,9,0]],"1470158":[[423899,10,0]],"1470161":[[42797,7,0],[871,7,0],[42530,7,0]],"1472787":[[12445,9,0],[530915,9,1]],"1473164":[[264660,9,1]],"1473396":[[426426,2,0]],"1474332":[[318846,3,1]],"1475773":[[14698,8,0]],"1475873":[[600583,12,0]],"1478124":[[42121,5,0]],"1482130":[[1913,10,0]],"1483863":[[12444,9,0]],"1484176":[[8909,12,0]],"1484191":[[13475,9,0]],"1484209":[[296524,9,0],[505642,9,0]],"1484966":[[525661,10,1]],"1484993":[[40775,7,0],[11257,7,1],[26371,7,0],[8293,7,0],[1245,7,0],[4584,7,0]],"1485316":[[873,5,0]],"1485319":[[11253,10,0]],"1486063":[[97818,8,0],[120801,8,0]],"1487492":[[758866,1,0],[758866,3,0]],"1489133":[[17599,12,0]],"1492920":[[873,5,0],[873,5,0]],"1493346":[[8592,10,1]],"1495606":[[42232,2,0]],"1496217":[[581032,8,0]],"1497556":[[974950,12,0]],"1498158":[[554230,0,0],[858024,0,1]],"1501240":[[1056360,2,0]],"1505938":[[974950,0,0]],"1506044":[[90395,8,0],[36336,9,0]],"1506377":[[61791,9,0],[119450,9,0],[281338,9,0],[76600,9,1],[83533,9,1]],"1507551":[[37605,9,0]],"1511311":[[962,12,0],[94207,12,0]],"1511682":[[133781,10,0],[161495,10,0]],"1511706":[[2119,12,0]],"1511710":[[602,12,0],[616,12,0]],"1511737":[[664,12,0],[8373,12,0]],"1512019":[[9350,9,0]],"1513636":[[11,12,1]],"1513639":[[679,9,1],[9350,9,0],[563,9,0],[12445,9,0]],"1513801":[[1124,8,0]],"1513913":[[548,8,0],[346,8,0]],"1513968":[[508442,5,1],[1171816,5,0]],"1517110":[[426063,7,0]],"1517940":[[1054867,6,1]],"1518623":[[39940,8,1]],"1518636":[[46614,5,0],[46614,5,0]],"1519399":[[614560,4,1]],"1523497":[[27030,7,0]],"1525043":[[661539,0,0]],"1525886":[[601470,10,1]],"1525888":[[1407,10,1]],"1525893":[[530915,10,0]],"1525925":[[208134,10,0]],"1527438":[[516486,12,0]],"1527453":[[615667,10,1]],"1527896":[[785084,10,1]],"1529358":[[375262,8,0],[858024,8,0]],"1529487":[[12232,9,1],[43798,12,1],[98195,12,0],[22178,12,0],[3589,12,0],[45219,12,0],[26174,12,0]],"1529488":[[52360,12,0]],"1530231":[[335984,9,1],[438631,9,1],[693134,9,1]],"1530530":[[190859,3,0]],"1530889":[[28293,5,0]],"1531026":[[3062,12,0],[31511,12,0],[29740,12,0],[84100,12,0],[16905,12,0],[43884,12,0],[43278,12,0],[67880,12,0],[16902,9,0],[16902,12,0],[26201,9,0],[26201,12,0],[33931,9,0],[16442,12,0],[55236,9,0],[3087,12,1],[15807,9,0],[43517,12,0],[120747,9,0],[38697,12,0],[43491,12,0],[43470,9,0],[62000,12,0],[702,12,0]],"1531095":[[600583,8,0]],"1531503":[[1858,9,0],[38356,9,0],[293167,9,0]],"1531575":[[1934,12,0]],"1532202":[[279,8,1]],"1532477":[[229,12,0]],"1532478":[[188123,9,0]],"1532753":[[508570,9,0]],"1532757":[[484718,10,0]],"1532774":[[42797,5,0],[873,5,0]],"1533060":[[359724,6,1]],"1533174":[[974950,10,0]],"1533516":[[376867,5,0],[465914,5,0],[646380,5,0]],"1533794":[[95,9,0],[1452,9,0],[335984,9,1]],"1534172":[[22387,8,0],[43436,8,1],[103934,8,0],[130424,8,0],[44711,8,0],[42618,8,0],[10671,8,0]],"1535098":[[873,5,0]],"1535849":[[12185,8,1]],"1536092":[[112336,10,0]],"1536196":[[194,12,0]],"1536575":[[2268,9,1],[70981,9,0]],"1536880":[[174,12,0]],"1537411":[[940721,9,1]],"1537964":[[403,10,1]],"1538366":[[129670,3,0]],"1538705":[[8592,12,0]],"1538974":[[10019,5,0]],"1539086":[[45269,2,1]],"1539854":[[74810,3,0]],"1542808":[[409,8,1],[12445,8,0]],"1543109":[[15600,2,0]],"1544356":[[426063,8,0]],"1544638":[[9361,12,1]],"1544697":[[105,12,1]],"1545460":[[5176,12,0]],"1545540":[[2756,12,0],[280,12,1],[35588,12,0],[9008,12,0],[2024,12,0],[22,12,0],[58,12,0]],"1545917":[[25793,2,0]],"1545987":[[693134,9,1]],"1545988":[[348350,9,0],[530915,9,1],[181812,9,0],[414906,9,0]],"1546115":[[24153,12,0],[11542,12,0],[860,12,0],[24679,12,1],[278,12,0],[497,12,0],[1125,12,1],[872585,12,0]],"1546237":[[42294,12,0]],"1546442":[[4147,12,0],[1904,12,0],[581032,12,0]],"1546668":[[108213,8,1]],"1546810":[[87827,9,1]],"1547309":[[597,12,1],[16869,12,0],[419704,12,0],[466272,12,0]],"1547427":[[338766,2,0]],"1547897":[[4105,12,0],[9804,12,0],[9802,12,0],[9772,12,0],[2133,12,0]],"1548067":[[314365,2,1]],"1548068":[[314365,2,1]],"1548962":[[286217,9,0],[337401,9,0],[414906,9,0]],"1549008":[[216015,5,0]],"1550166":[[339403,12,0],[369972,12,0]],"1550316":[[526,12,0],[10015,12,0],[941,12,0],[24679,12,1],[33,12,0]],"1550344":[[1574,12,1]],"1550399":[[33,12,0]],"1550516":[[515001,2,0]],"1550832":[[557,12,0],[155,12,0],[27205,12,1],[60308,12,0]],"1551041":[[27576,12,0]],"1551213":[[11816,12,0],[38557,12,0],[11509,12,0]],"1551705":[[281957,12,0]],"1551727":[[1677,12,1]],"1551853":[[8845,12,0],[5503,12,0]],"1551870":[[9350,12,0]],"1551918":[[402431,12,0]],"1551930":[[1677,2,0]],"1552027":[[414,12,0],[2567,12,0]],"1552062":[[676,12,0],[1858,12,0],[13475,12,0],[38356,12,0],[284054,12,0]],"1555021":[[1233413,8,0]],"1555637":[[4922,12,0],[37799,12,0],[157336,12,0],[374720,12,1],[361743,12,1]],"1556401":[[375262,3,0]],"1556556":[[22522,12,0],[46067,12,0]],"1557015":[[23148,3,0]],"1557019":[[23148,3,0]],"1557102":[[84097,12,1],[234207,12,0],[24807,12,0],[3598,12,0],[34106,12,0],[3083,12,0],[120109,12,0],[96695,12,0],[43787,12,0],[18783,12,0],[21622,12,0],[119764,12,0],[31206,12,1],[11426,12,1],[10178,12,0],[43199,12,0],[33734,12,0]],"1557103":[[43832,9,0]],"1557939":[[490132,2,1],[490132,3,1]],"1558256":[[8845,12,0]],"1559022":[[12614,8,0],[10110,8,0]],"1559479":[[21711,12,0],[3034,12,0],[11519,12,0],[601,12,1]],"1560423":[[799766,9,0]],"1561352":[[281957,9,0]],"1561360":[[511809,12,0],[1184918,12,0]],"1561557":[[516486,12,0]],"1561880":[[1924,12,0],[15927,12,0],[679,12,0]],"1562054":[[16769,12,0],[11050,12,0]],"1562476":[[399055,12,0]],"1562587":[[1578,12,0],[9576,12,0]],"1563428":[[558,12,0]],"1566640":[[9570,9,0]],"1568475":[[76341,9,0]],"1568519":[[57212,12,0],[37724,12,0],[140607,12,0],[330459,12,0],[181808,12,0],[530915,12,1],[414906,12,0]],"1568551":[[457136,10,0]],"1570605":[[329865,12,0]],"1571003":[[615777,8,0],[1054867,8,0]],"1571661":[[776503,0,1]],"1572120":[[1155828,3,0],[1241983,3,0]],"1572468":[[10776,9,0]],"1572550":[[10328,9,1]],"1574035":[[306819,8,0]],"1575769":[[634649,9,0]],"1576382":[[19610,12,0]],"1576786":[[1124566,0,0]],"1579645":[[29601,5,0],[19136,5,0]],"1580317":[[18771,9,0],[665,9,1],[9289,9,1]],"1580410":[[54430,9,0],[3592,9,0],[44875,9,0]],"1581754":[[43443,7,1],[16618,7,0]],"1582124":[[10911,9,1]],"1582185":[[43790,5,0]],"1582741":[[1151272,12,0]],"1582778":[[49046,10,0]],"1583007":[[1585,12,0]],"1583610":[[9549,8,0]],"1583629":[[136799,5,0]],"1584984":[[29266,8,0]],"1585448":[[1417,10,1],[906126,10,0]],"1585484":[[51759,12,0],[22649,12,1],[43902,12,0],[43898,12,0],[50104,12,0]],"1585730":[[324786,12,1]],"1585744":[[76341,10,1]],"1586342":[[49046,9,0]],"1586974":[[218389,12,0]],"1588033":[[32558,9,1]],"1590194":[[1155828,3,0],[1241983,3,0]],"1590413":[[100402,9,0],[299536,9,0],[299534,9,0]],"1591301":[[921,10,0]],"1592416":[[3681,5,0]],"1594191":[[517839,10,0]],"1595460":[[165,9,0]],"1600049":[[57412,5,0]],"1600624":[[1726,9,0],[945961,9,0]],"1602137":[[545611,2,1]],"1605934":[[25560,8,0]],"1606670":[[1236470,9,0]],"1607016":[[933260,2,0],[933260,1,0],[933260,3,0]],"1609221":[[209274,4,0],[440298,4,0]],"1611816":[[681,12,0]],"1615123":[[600583,4,0]],"1615801":[[13850,5,1]],"1616357":[[915935,6,0]],"1617585":[[1417,10,1],[906126,10,0]],"1619090":[[670292,9,0]],"1620075":[[10452,7,0]],"1620101":[[38985,12,0]],"1620820":[[933260,10,1]],"1621772":[[281957,9,0]],"1623922":[[41131,3,1],[41131,3,0]],"1630908":[[337401,9,0]],"1630960":[[974950,10,0]],"1632590":[[9062,2,0]],"1633109":[[11576,9,1]],"1633636":[[12311,5,0],[43862,5,0]],"1635034":[[296524,9,0]],"1635458":[[9549,12,1],[1637,12,1],[568,12,1]],"1635482":[[989662,10,0]],"1636656":[[411,10,1],[49051,10,0]],"1638257":[[857,10,0],[155,10,0]],"1638298":[[313369,2,0],[661539,2,0]],"1639084":[[1233413,2,0]],"1640416":[[65754,12,0]],"1640439":[[1064213,0,1]],"1643383":[[530915,3,0]],"1643717":[[615777,8,0],[1054867,8,0]],"1644442":[[545611,6,1]],"1645436":[[118340,10,0],[420809,10,0],[426063,10,0]],"1647681":[[840,9,0],[78,9,0]],"1652832":[[426063,10,0]],"1653450":[[30298,6,0]],"1654393":[[5503,6,0]],"1657806":[[545611,7,0]],"1658802":[[566076,0,0]],"1658881":[[58595,9,0]],"1659551":[[600583,12,0]],"1660384":[[180929,5,0]],"1661944":[[76341,9,0],[577922,9,1]],"1664278":[[97,12,0]],"1665518":[[974950,4,0]],"1672758":[[891,12,1],[16323,12,0]],"1673684":[[614917,2,0]],"1674161":[[25196,5,1]],"1674268":[[496243,6,0]],"1674269":[[496243,8,0]],"1674271":[[496243,8,0]],"1675333":[[391713,2,0]],"1680198":[[29266,8,0]],"1680227":[[106,9,0]],"1680840":[[416477,3,0]],"1681304":[[376867,6,0]],"1684737":[[49046,3,0]],"1684738":[[49046,3,0]],"1685991":[[424694,12,1]],"1686530":[[10910,8,1],[10910,7,1]],"1686766":[[11123,12,1]],"1687185":[[313297,9,0]],"1687187":[[254,9,1]],"1691976":[[505642,9,0]],"1696096":[[740985,3,0]],"1702466":[[974950,3,0]],"1704679":[[511809,7,0],[402431,7,1]],"1708712":[[858,5,0]],"1710243":[[16642,12,0],[10540,12,0],[792,12,1]],"1711289":[[549509,5,1]],"1711549":[[603,12,1],[227306,12,0],[614934,12,0]],"1713005":[[606,12,1],[10130,12,0]],"1715665":[[854,9,0],[8840,9,0],[1893,9,0]],"1715666":[[676,9,0],[1894,9,0],[1726,9,0],[10138,9,0]],"1720297":[[974950,12,0]],"1720783":[[361743,9,0]],"1724191":[[1233413,9,0]],"1724280":[[653346,9,0]],"1725178":[[5548,12,0]],"1725639":[[197,12,0]],"1726478":[[11224,5,0],[43008,5,0],[52841,5,0],[60792,5,0],[11576,5,0],[10299,5,0],[11694,5,0],[14689,5,0]],"1726479":[[11224,5,0],[43008,5,0],[11694,5,0]],"1726480":[[11224,5,0]],"1728539":[[12155,9,0]],"1728544":[[348350,9,0]],"1729100":[[1317288,7,0]],"1731486":[[583406,2,0]],"1734656":[[670292,12,0]],"1737811":[[398978,9,0],[945961,9,0]],"1737913":[[218090,5,0]],"1738865":[[974950,12,0]],"1739435":[[740985,3,0]],"1746449":[[76341,9,0]],"1751470":[[503,9,0]],"1752656":[[4476,12,0]],"1752929":[[881,12,0]],"1756519":[[614560,12,0]],"1757688":[[40140,9,1]],"1759289":[[111582,5,0],[180004,5,0],[60562,5,1],[42518,5,0],[34127,5,0],[150433,5,0],[45628,5,0],[52278,5,0],[46014,5,0],[111625,5,0]],"1761303":[[11673,10,0]],"1765068":[[506528,0,0],[506528,5,0],[402431,0,0]],"1767602":[[13,9,1]],"1769785":[[334541,2,0]],"1769787":[[334541,2,0]],"1771489":[[466420,2,0]],"1773119":[[22522,8,0]],"1774880":[[575264,9,0]],"1775557":[[426426,0,0]],"1776717":[[9660,3,0]],"1776967":[[1379266,10,0]],"1777376":[[313369,5,1],[313369,5,0],[316029,5,0]],"1778308":[[9444,5,0],[9444,5,0]],"1780427":[[376867,3,1]],"1782996":[[1985,6,0]],"1784639":[[286217,12,0],[300671,12,0],[335984,12,0],[438631,12,1]],"1784812":[[18050,8,0],[43471,8,1]],"1785342":[[4978,5,0]],"1795140":[[583406,3,0]],"1795141":[[583406,3,0]],"1795273":[[915935,2,0]],"1797253":[[1062722,12,0]],"1800171":[[29912,7,1]],"1800678":[[23148,5,0]],"1802871":[[1184918,5,0]],"1806958":[[18320,10,0]],"1811901":[[46059,6,0]],"1817246":[[1233413,10,0]],"1819678":[[76341,9,0]],"1827747":[[899524,10,0]],"1833707":[[10197,5,0]],"1840038":[[70447,3,0]],"1849327":[[1640,5,0]],"1850874":[[27033,3,0]],"1857900":[[1151272,12,0]],"1859513":[[16085,6,0]],"1859985":[[503,9,0]],"1864229":[[6114,12,1]],"1877120":[[106,9,0]],"1883451":[[549509,2,0]],"1883491":[[11673,7,1]],"1887252":[[839369,3,0]],"1889722":[[8840,9,0]],"1893777":[[1056360,2,0],[1056360,3,1]],"1896957":[[1241983,4,0]],"1897470":[[42222,6,0]],"1900227":[[740985,3,0]],"1900728":[[13936,12,1],[17352,12,1],[11209,12,1]],"1903121":[[43790,5,0],[18646,5,0]],"1905550":[[56150,6,0]],"1905971":[[693134,2,0]],"1908039":[[582014,2,0]],"1908660":[[10333,8,0]],"1912330":[[10895,5,1],[10895,5,1],[11360,5,0],[14906,5,0],[218090,5,0],[44140,5,0]],"1918002":[[6844,7,0]],"1918003":[[6844,7,0]],"1918004":[[6844,7,0]],"1925067":[[487558,3,1]],"1925068":[[487558,3,1]],"1927762":[[1220564,11,0]],"1928587":[[634649,9,0]],"1928605":[[127585,9,0]],"1929766":[[120,12,0],[121,12,0],[122,12,1],[254,12,1]],"1931171":[[26973,5,0]],"1934875":[[1028196,3,0]],"1938904":[[545611,5,0]],"1942773":[[777270,12,0]],"1943253":[[10873,10,0]],"1946490":[[43836,5,0]],"1954397":[[17654,9,0]],"1955042":[[399404,10,1]],"1967860":[[9549,12,1]],"1976191":[[508442,12,0]],"1977653":[[8818,12,0],[98,12,1]],"1980730":[[24153,12,0]],"1980734":[[78,9,0]],"1982162":[[335984,9,1],[369972,9,1],[438631,9,1],[693134,9,1]],"1982175":[[181808,9,0]],"1987502":[[38557,12,0]],"1988036":[[549509,2,0]],"1989226":[[9549,12,1],[279,12,1]],"1990728":[[420814,9,0]],"1993083":[[348,9,1]],"1993856":[[933260,10,1]],"1999290":[[879,9,0]],"1999629":[[80708,3,0],[42390,3,0]],"2001193":[[614934,6,0]],"2006056":[[974950,5,0],[974950,5,1],[974950,5,0]],"2008872":[[49051,9,0],[57158,9,0],[799766,9,0]],"2010181":[[502033,2,0]],"2011281":[[11688,5,0]],"2011870":[[614560,12,0]],"2014531":[[39254,9,0],[550988,9,0]],"2016242":[[4978,5,0]],"2020333":[[54138,9,0],[140607,9,0],[348350,9,0],[181812,9,0]],"2022555":[[76341,10,1]],"2032981":[[313297,9,0]],"2034418":[[1062722,0,0]],"2040358":[[523607,2,0]],"2040550":[[4105,12,0]],"2040594":[[517839,10,0]],"2041440":[[76341,12,1]],"2042617":[[136799,5,0]],"2043642":[[887,12,0],[11209,12,1],[284,12,0]],"2044072":[[44140,5,0]],"2045768":[[264660,9,1]],"2047034":[[758866,2,0]],"2052395":[[244786,12,1]],"2052630":[[110189,5,0]],"2052631":[[110189,5,0]],"2064905":[[109881,5,0]],"2065773":[[10138,9,0]],"2066653":[[438631,9,1]],"2066709":[[398978,9,0]],"2069054":[[39391,5,0]],"2071378":[[2133,9,0]],"2072121":[[97767,5,0],[218098,5,0],[217169,5,0]],"2072737":[[98399,9,0],[18770,9,1],[18771,9,0]],"2083691":[[19136,5,0]],"2096524":[[1236470,9,0]],"2103373":[[466,3,0]],"2105063":[[44864,7,0]],"2117031":[[911430,9,0]],"2124103":[[1233413,9,0]],"2138761":[[1233413,9,0]],"2143124":[[217169,5,0]],"2144533":[[76600,8,0]],"2147888":[[508570,9,0]],"2150611":[[369972,9,1],[438631,9,1]],"2167388":[[1151272,12,0]],"2168146":[[194,12,0]],"2173229":[[181808,9,0]],"2187912":[[496243,2,1]],"2188183":[[615643,5,0]],"2209004":[[387,12,0]],"2209419":[[502033,3,0]],"2211578":[[974576,2,0]],"2213707":[[1241983,2,0]],"2217262":[[413518,10,0]],"2225280":[[13765,8,0]],"2231128":[[87827,5,0]],"2234128":[[615643,2,0]],"2236947":[[48127,9,0],[32558,9,1]],"2241239":[[1124566,2,0]],"2246303":[[1233413,2,0]],"2248353":[[11253,10,0]],"2257426":[[9277,12,0]],"2260827":[[912,5,1],[94608,5,0],[94468,5,0],[40083,5,0],[33638,5,0],[10236,5,1],[37672,5,0],[109251,5,0],[45840,5,0],[9576,5,0],[88451,5,0]],"2265787":[[53879,12,0],[16520,12,1],[40739,12,0],[11571,9,0],[11571,12,0]],"2275927":[[120747,9,0]],"2277465":[[13936,5,1],[4825,5,0]],"2287273":[[758866,3,0]],"2288299":[[64682,8,1],[614934,8,0]],"2317182":[[111997,12,0],[126777,12,0],[43837,9,0],[218321,12,0],[188127,9,0],[83360,12,0],[96175,12,0],[31805,12,0],[218116,12,0],[996,12,0],[44001,12,0],[8974,12,0],[567,12,0],[6844,12,0]],"2320121":[[496243,3,1]],"2320763":[[583406,5,1]],"2325919":[[1064213,2,1]],"2326151":[[965150,0,0]],"2333715":[[989662,10,0]],"2336105":[[64142,12,0],[61647,12,0]],"2337560":[[933260,10,1]],"2349366":[[77078,7,0]],"2350022":[[11145,12,0]],"2350735":[[11165,9,1],[11519,9,0]],"2356073":[[702,7,0]],"2360102":[[614917,3,0]],"2363851":[[150778,9,0],[92399,9,0],[72241,9,0],[22201,12,0],[426,12,0]],"2366683":[[198469,7,0]],"2367841":[[105,12,0]],"2373362":[[701387,3,0]],"2375712":[[143065,3,0]],"2384712":[[515001,8,0]],"2384736":[[977326,5,0]],"2390085":[[673,9,0]],"2408703":[[740985,0,0]],"2413513":[[370172,5,1],[346698,5,1]],"2414778":[[402431,10,0]],"2416824":[[974950,5,0],[974950,5,1],[974950,5,0]],"2421308":[[673,9,0]],"2423196":[[28288,5,1]],"2423663":[[28293,5,0]],"2424045":[[29872,5,0]],"2440123":[[9833,5,0]],"2442423":[[10671,12,0]],"2450182":[[579974,5,1]],"2451598":[[661914,3,0]],"2453012":[[777270,2,0]],"2453013":[[777270,2,0]],"2453014":[[777270,2,0]],"2464199":[[974950,3,0]],"2492432":[[29601,5,0]],"2492578":[[1578,12,0]],"2492815":[[1155828,5,0]],"2493381":[[581032,12,0]],"2503473":[[398978,9,0]],"2503474":[[420818,9,0]],"2504167":[[615667,10,1]],"2518227":[[666277,3,0]],"2519213":[[44864,7,0]],"2522903":[[17599,12,0]],"2530871":[[29266,8,0]],"2538064":[[582014,2,0]],"2538557":[[549509,2,0]],"2538766":[[575264,9,0]],"2541804":[[438631,8,1]],"2572046":[[873,5,0]],"2589340":[[1233413,12,0]],"2623987":[[556678,10,0]],"2637574":[[190859,2,0]],"2674668":[[49046,9,0]],"2710966":[[1211472,3,0]],"2856871":[[535,5,0]],"2896532":[[577922,9,1]],"2922313":[[426426,12,0]],"3042719":[[531454,5,0]],"3042720":[[531454,5,0]],"3042721":[[531454,5,0]],"3062599":[[38722,10,0]],"3069660":[[803796,5,1]],"3070339":[[16559,8,0]],"3076572":[[646380,3,0]],"3079958":[[14900,5,0]],"3118386":[[15457,5,0]],"3132841":[[653346,9,0]],"3135538":[[792307,8,1]],"3148018":[[693134,9,1]],"3152246":[[11318,8,1]],"3155251":[[549509,2,0]],"3170125":[[556984,5,0]],"3186844":[[243794,5,0]],"3289714":[[217173,12,0]],"3332816":[[17599,12,0]],"3375284":[[17661,5,1]],"3381598":[[11558,12,0]],"3397759":[[644495,10,0]],"3442046":[[45272,5,0]],"3469777":[[545611,5,0]],"3483179":[[112674,5,0]],"3652886":[[899524,10,0]],"3708932":[[10137,9,0]],"3783295":[[505642,5,0]],"3812390":[[1056360,2,0]],"3836194":[[621,5,0]],"3890906":[[13850,5,1]],"3936283":[[49046,9,0]],"3936288":[[361743,9,0]],"3966014":[[11899,5,0]],"3967628":[[858024,3,0]],"3986967":[[11886,5,0]],"3986969":[[1366,5,0],[11319,5,0]],"3986972":[[11319,5,0]],"3986977":[[11970,5,0],[10674,5,0]],"3990071":[[12335,9,1]],"3990073":[[10269,5,0],[10269,5,0],[10269,5,1],[18683,5,0],[11860,5,0]],"3990077":[[11860,5,0]],"3994907":[[658,9,1]],"3994918":[[42593,5,1]],"3994922":[[42593,5,1]],"3994930":[[28971,5,1]],"3994938":[[2897,2,1]],"3996559":[[74130,5,1]],"3997294":[[12335,9,1]],"3997308":[[28971,5,1]],"3997423":[[40842,5,1]],"3997531":[[1891,12,1]],"3997535":[[13665,5,1]],"3997537":[[597,5,1]],"3997565":[[606,12,1]],"3997569":[[10328,9,1]],"3997570":[[744,5,1]],"3997579":[[88,5,1]],"3997581":[[88,5,1]],"3997623":[[856,9,1]],"3997722":[[597,9,1]],"3997741":[[65,5,1]],"3997743":[[65,5,1]],"3997779":[[332562,5,1]],"3997940":[[1816,5,0]],"4009234":[[106825,5,0]],"4027149":[[9479,9,0]],"4031328":[[39507,3,0]],"4085912":[[37853,12,0]],"4091704":[[792307,5,0],[701387,5,0]],"4104790":[[43039,7,0]],"4104800":[[48110,7,0]],"4178063":[[1155828,3,0]],"4178065":[[1155828,3,0]],"4330768":[[466420,5,0]],"4347623":[[97,12,0]],"4361767":[[29266,8,0]],"4369969":[[15374,5,0]],"4393960":[[216863,5,0]],"4498774":[[899524,10,0]],"4499989":[[940721,9,1]],"4500020":[[753342,9,0]],"4500037":[[1171816,5,0]],"4524079":[[1241983,2,0]],"4550262":[[216603,5,0]],"4550283":[[3554,5,0]],"4550555":[[216876,5,0]],"4550558":[[18776,9,0]],"4550601":[[111315,5,0]],"4550605":[[42719,5,0]],"4550607":[[15876,9,1],[21876,9,0],[2161,9,0]],"4725532":[[974950,10,0]],"4909629":[[1236470,9,0]],"5019593":[[1211472,3,0]],"5171118":[[1155828,5,0]],"5227920":[[1234821,9,0]],"5456157":[[911430,9,0]],"5496906":[[911430,12,1]],"5519743":[[803796,5,1]],"5955653":[[1379266,10,0]],"5955654":[[1379266,10,0]]};
+
+  // Inquire only sends public catalogue parameters through the existing TMDB gateway.
+  // Nothing in this queue reads or updates account or library records.
+  const directoryCache=new Map(),directoryPending=new Map();
+  let cooldown=0;
+  async function basherApi(action,args={},force=false){
+    if(!['universal','profile','facets','guide','season','details','discover','availability','entry'].includes(action))throw Error('Unknown catalogue operation.');
+    const key=JSON.stringify([action,args]), old=directoryCache.get(key);
+    if(old&&!force&&Date.now()-old.at<300000)return old.value;
+    if(directoryPending.has(key))return directoryPending.get(key);
+    if(!navigator.onLine)throw Error('Connect to find more titles.');
+    if(cooldown>Date.now())throw Error('Please wait a moment before searching again.');
+    const epoch=metadataCacheEpoch;
+    const task=(async()=>{
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),24000);
+      try{
+        const apiKey='sb_publishable_hXjrysPU7Me8JbCWwasTYw_b7QfOQ8Z';
+        const session=await cloud.session?.().catch(()=>null);
+        const r=await fetch('https://dmwxmyoowfdljjbupgni.supabase.co/functions/v1/tmdb-basher',{method:'POST',signal:controller.signal,cache:'no-store',credentials:'omit',
+          headers:{apikey:apiKey,Authorization:'Bearer '+(session?.access_token||apiKey),'Content-Type':'application/json'},body:JSON.stringify({...args,action})});
+        if(r.status===429){cooldown=Date.now()+1000*Math.min(120,Math.max(2,Number(r.headers.get('retry-after'))||15));throw Error('Too many requests. Please wait a moment.');}
+        if(!r.ok)throw Error('Catalogue unavailable ('+r.status+'). Try again shortly.');
+        const value=await r.json();
+        if(!isObject(value)||value.error)throw Error('Unable to read this entry.');
+        if(epoch===metadataCacheEpoch){
+          directoryCache.set(key,{at:Date.now(),value});
+          while(directoryCache.size>42)directoryCache.delete(directoryCache.keys().next().value);
+        }
+        return value;
+      }finally{clearTimeout(timer);}
+    })();
+    directoryPending.set(key,task);
+    try{return await task;}finally{if(directoryPending.get(key)===task)directoryPending.delete(key);}
+  }
+  function ledgerAwards(id){
+    const rows=oscarIndex[Number(id)]||[];
+    return {wins:rows.filter(e=>e[2]).length,nominations:rows.length};
+  }
+  function ledgerAward(id,title,role=''){
+    if(title?.type==='tv')return '';
+    const film=Number(title?.tmdbId||title?.id||title), index=awardCategories.indexOf(role);
+    const matches=(oscarIndex[Number(id)]||[]).filter(e=>e[0]===film&&(index>=0?e[1]===index:!role||role==='All'));
+    return matches.some(e=>e[2])?'winner':matches.length?'nominee':'';
+  }
+  function dirButton(label,action,cls=''){
+    return el('button',{type:'button',class:'button quiet dl-action '+cls,onclick:()=>void perform(action)},label);
+  }
+  function quickButton(t){
+    const b=dirButton('•••',()=>quickMenu(t),'dl-more');
+    b.setAttribute('aria-label','Archive actions for '+t.title);b.title='Archive actions';return b;
+  }
+  function quickMenu(raw){
+    const item=findItem(raw.key),t=normalizeTitle(raw,raw.type);
+    if(!t||transition)return;
+    const key=t.key,gen=state.generation;
+    if(!item)state.runtimeCache.set(key,t);
+    const choice=(name,action,cls='')=>dirButton(name,()=>{
+      if(gen!==state.generation||transition)return;
+      if(!findItem(key))addResult(key);
+      if(findItem(key))action();
+    },cls);
+    openQuickModal(t.title,el('div',{class:'dl-stack'},
+      !item?choice('Add to Watchlist',()=>{closeModal();offerUndoAdd(key);},'dl-gold'):null,
+      item?.status!=='watched'&&!item?.television?.tracking?[
+        item?.status==='watching'?choice('Return to Watchlist',()=>{closeModal();moveTitle(key,'watchlist');}):null,
+        ...[['next','Up Next'],['now','Start watching']].map(([stage,label])=>item?.status==='watching'&&stage===item.watching?null:choice(label,()=>{closeModal();moveTitle(key,stage);})),
+        dirButton('Mark watched',()=>confirmAction('Mark watched?',t.title+' will be placed in Watched. You can rate it later.','Mark watched',()=>{
+          if(gen!==state.generation||transition)return;
+          if(!findItem(key))addResult(key);
+          if(updateItem(key,{status:'watched'})){closeModal();toast('Moved to Watched.');}
+        }))]:null,
+      dirButton(item?.rating!=null?'Edit rating':'Rate',()=>openRating(key,item?null:t),'dl-gold'),
+      !isLean()?choice(item?'Edit folders':'Save to Watchlist and choose folders',()=>assignFolders(key)):null,
+      dirButton('Details',()=>openDetails(key)),item?dirButton('Remove from Archive',()=>confirmRemoveTitle(key),'danger'):null));
+  }
+  function offerUndoAdd(key){
+    const item=findItem(key);if(!item||!canUndo(item))return;
+    const gen=state.generation;
+    toast('Added to Watchlist');
+    $('toast').append(dirButton('Undo',()=>{if(gen===state.generation&&canUndo(findItem(key)))undoAddition(key);},'dl-gold'));
+  }
+
+  // A bounded device journal is isolated by signed-in account or Explore.
+  function journalKey(part){return KEYS.prefs+':'+(state.account?.id||'explore')+':'+part;}
+  function journal(part){const items=read(journalKey(part),[]);return Array.isArray(items)?items.filter(isObject):[];}
+  function entityRef(e,media){
+    if(!e||!['person','company','collection'].includes(e.kind)||!Number.isSafeInteger(Number(e.id))||Number(e.id)<1||!str(e.name).trim())return null;
+    return {kind:e.kind,id:Number(e.id),name:e.name.slice(0,200),image:validArtPath(e.image),media:media==='tv'?'tv':'movie',key:e.kind+':'+e.id+':'+media};
+  }
+  function recordHistory(record){
+    if(!record||!record.name||transition)return;
+    write(journalKey('history'),[record,...journal('history').filter(r=>r.key!==record.key)].slice(0,36));
+  }
+  function rememberProfile(entity,media=state.media){recordHistory(entityRef(entity,media));}
+  function rememberQuery(input){
+    const query=str(input).trim().slice(0,150);
+    if(query)recordHistory({kind:'query',key:'query:'+state.media+':'+query.toLowerCase(),name:query,media:state.media});
+  }
+  function rememberFilm(t){
+    recordHistory({kind:'title',key:t.key,name:t.title,media:t.type,title:{type:t.type,title:t.title,tmdbId:t.tmdbId,year:t.year,posterPath:t.posterPath}});
+  }
+  function journalOpen(r){
+    modalScroll=null;modalFocus=null;closeModal();
+    if(r.kind==='title'){
+      const t=normalizeTitle(r.title);if(!t)return;
+      state.runtimeCache.set(t.key,t);return openDetails(t.key);
+    }
+    if(r.kind==='query'){
+      if(r.media!==state.media)switchMedia(r.media);
+      return iqSelectQuery(r.name);
+    }
+    return openLedgerProfile(r,r.media);
+  }
+  function historyPanel(){
+    const list=journal('history');
+    openQuickModal('Recent activity',el('div',{class:'dl-stack'},list.length?list.map(r=>{
+      const type=r.kind==='query'?'Search':r.kind==='title'?(r.media==='movie'?'Movie':'TV show'):r.kind==='company'?'Studio':r.kind==='collection'?'Collection':'Person';
+      const remove=dirButton('×',()=>{write(journalKey('history'),journal('history').filter(v=>v.key!==r.key));historyPanel();});
+      remove.setAttribute('aria-label','Forget '+r.name);
+      return el('div',{class:'dl-row'},dirButton([r.name,el('small',{},type)],()=>journalOpen(r)),remove);
+    }):el('p',{class:'muted'},'Your searches and recently opened titles will appear here on this device.'),
+    list.length?dirButton('Clear recent activity',()=>{write(journalKey('history'),[]);historyPanel();},'dl-gold'):null));
+  }
+  function followButton(entity,media=state.media){
+    const r=entityRef(entity,media);if(!r)return null;
+    const followed=()=>journal('following').some(f=>f.key===r.key);
+    function update(){
+      button.textContent=followed()?'Following':'Follow';
+      button.setAttribute('aria-pressed',String(followed()));
+    }
+    const button=dirButton('',()=>{
+      if(followed())write(journalKey('following'),journal('following').filter(f=>f.key!==r.key));
+      else write(journalKey('following'),[{...r,added:now()},...journal('following')]);
+      update();renderJournalBar();toast((followed()?'Following ':'Unfollowed ')+r.name);
+    },'dl-follow');
+    update();return button;
+  }
+  function renderJournalBar(){
+    const host=$('dl-journal');if(!host)return;
+    const updates=journal('following').filter(x=>x.alert).length;
+    host.replaceChildren(dirButton('Recent',historyPanel),dirButton(updates?'Following · '+updates:'Following',followingPanel,updates?'dl-gold':''));
+  }
+  function followingPanel(){
+    const list=journal('following');
+    openQuickModal('Following',el('div',{class:'dl-stack'},
+      list.length?dirButton('Check for new releases',()=>checkFollowing(true),'dl-gold'):el('p',{class:'muted'},'Follow a person, studio or collection for release updates on this device.'),
+      list.map(r=>el('section',{class:'dl-followed'},el('div',{class:'dl-row'},dirButton([r.name,el('small',{},r.media==='tv'?'TV shows':'Movies')],()=>journalOpen(r),'dl-gold'),
+        dirButton('Unfollow',()=>{write(journalKey('following'),journal('following').filter(f=>f.key!==r.key));renderJournalBar();followingPanel();})),
+        (r.releases||[]).map(t=>dirButton([t.title,el('small',{},new Date(t.releaseDate+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))],()=>journalOpen({kind:'title',title:t}))),
+        r.error?el('small',{},'Could not refresh. Try again later.'):r.checked&&!r.releases?.length?el('small',{},'No upcoming or recent releases listed.'):null))));
+    write(journalKey('following'),list.map(f=>({...f,alert:false})));renderJournalBar();
+    if(list.some(f=>!f.checked))void checkFollowing(false);
+  }
+  let checkingFollowing=false;
+  async function checkFollowing(force=false){
+    if(checkingFollowing||transition||!navigator.onLine){if(force)toast(checkingFollowing?'Already checking releases.':'Connect to check releases.');return;}
+    const gen=state.generation,today=new Date(),cutoff=new Date(+today-30*864e5).toISOString().slice(0,10);
+    const refs=journal('following').filter(f=>force||!f.checked||Date.now()-f.checked>21600000);
+    if(!refs.length)return;
+    checkingFollowing=true;
+    if(force)toast('Checking releases…');
+    let updates=0;
+    try{
+      for(const r of refs){
+        if(state.generation!==gen||transition||!navigator.onLine)break;
+        let patch;
+        try{
+          const key=r.media==='tv'?'first_air_date':'primary_release_date';
+          const data=await basherApi('profile',{kind:r.kind,id:r.id,media:r.media,...(r.kind==='company'?{titlesOnly:true,sort_by:key+'.asc',[key+'.gte']:cutoff}:{})},force);
+          const releases=unique(normalizeResults(data,r.media)).filter(t=>t.releaseDate>=cutoff).sort((a,b)=>a.releaseDate.localeCompare(b.releaseDate)).slice(0,12)
+            .map(({title,type,key,tmdbId,releaseDate,posterPath})=>({title,type,key,tmdbId,releaseDate,posterPath}));
+          const alert=releases.some(t=>!r.releases?.some(p=>t.key===p.key&&(t.releaseDate>today.toISOString().slice(0,10))===(p.releaseDate>new Date(r.checked||0).toISOString().slice(0,10))));
+          patch={releases,checked:Date.now(),alert:alert||r.alert,error:false};
+        }catch{patch={checked:Date.now(),error:true};}
+        if(state.generation!==gen||transition)break;
+        if(patch.alert)updates++;
+        write(journalKey('following'),journal('following').map(f=>f.key===r.key?{...f,...patch}:f));
+      }
+      if(state.generation===gen){
+        renderJournalBar();
+        if($('modal').open&&$('modal-title').textContent==='Following')followingPanel();
+        if(force||updates)toast(updates?'New releases in Inquire · Following':'Release check finished.');
+      }
+    }finally{checkingFollowing=false;}
+  }
+
+
+  const ledgerCredits=new Map();
+  function keepCredits(key,data){
+    ledgerCredits.set(key,data);
+    if(ledgerCredits.size>70)ledgerCredits.delete(ledgerCredits.keys().next().value);
+  }
+  function ledgerFacts(t){
+    const data=ledgerCredits.get(t.key)||{}, c=data.credits||{},crew=Array.isArray(c.crew)?c.crew:[];
+    const jobs=re=>crew.filter(p=>re.test(p?.job));
+    const links=(label,source,role,legacy=[],kind='person')=>{
+      const names=new Set(), nodes=[];
+      const records=Array.isArray(source)&&source.length?source:legacy;
+      for(const r of records){
+        const name=str(typeof r==='string'?r:r?.name);
+        if(!name||names.has(name))continue;
+        names.add(name);
+        const entry={id:Number(r?.id),name,kind,image:r?.profile_path||r?.logo_path||r?.poster_path};
+        nodes.push(dirButton(name,()=>{
+          if(entry.id)return openLedgerProfile(entry,t.type,role);
+          modalScroll=null;modalFocus=null;closeModal();return iqSelectQuery(name);
+        },'dl-credit'));
+      }
+      if(!nodes.length)return null;
+      const join=arr=>arr.flatMap((b,i)=>i?[', ',b]:[b]);
+      const count=isLean()?3:6;
+      return detailFact(label,[join(nodes.slice(0,count)),nodes.length>count?el('details',{class:'dl-extra'},
+        el('summary',{},'More '+label.toLowerCase()+' ('+(nodes.length-count)+')'),join(nodes.slice(count))):null]);
+    };
+    return [
+      links('Creator',data.created_by,''),
+      links('Director',jobs(/^Director$/i),'Directing',t.type==='tv'&&data.created_by?.length?[]:t.directors),
+      links('Cast',c.cast,'Acting',t.actors),
+      links('Writers',crew.filter(p=>p?.department==='Writing'||/screenplay|writer|story|author/i.test(p?.job)),'Writing'),
+      links('Producers',jobs(/producer/i),'Producing'),
+      links('Music',jobs(/composer|original music|music by/i),'Music',t.composers),
+      links('Cinematography',jobs(/photography|cinematograph/i),'Cinematography'),
+      links('Studios',data.production_companies,'',t.studios,'company'),
+      links('Collection',data.belongs_to_collection?[data.belongs_to_collection]:[],'',[],'collection')];
+  }
+  function expandedStats(items){
+    if(!items.length)return null;
+    const best=(label,key)=>{
+      const group=new Map();
+      for(const t of items.filter(t=>t.rating!=null)){
+        for(const entry of new Set(t[key]||[])){
+          if(!group.has(entry))group.set(entry,[]);
+          group.get(entry).push(t);
+        }
+      }
+      const top=Array.from(group).filter(([,ts])=>ts.length>=2).sort((a,b)=>average(b[1])-average(a[1])||b[1].length-a[1].length||a[0].localeCompare(b[0]))[0];
+      if(!top)return null;
+      return stat(label,top[0]+' · '+formatRating(average(top[1])),()=>openStatTitles(top[0],top[1]));
+    };
+    const winners=new Set();
+    if(state.media==='movie')for(const row of Object.values(oscarIndex))for(const [film,role,won] of row)if(!role&&won)winners.add(film);
+    const winning=items.filter(t=>winners.has(t.tmdbId));
+    const high=[best('Highest rated actor','actors'),best('Highest rated director','directors')].filter(Boolean);
+    return el('section',{class:'panel section-block'},el('h2',{},'Watched highlights'),
+      favoriteStat(items,'Most watched actor','actors'),favoriteStat(items,'Most watched director','directors'),
+      favoriteStat(items,'Studio','studios'),favoriteStat(items,'Genre','genres'),
+      items.some(t=>t.composers?.length)?favoriteStat(items,'Composer','composers'):null,
+      state.media==='movie'?stat('Films with Oscar-winning performances',winning.length,winning.length?()=>openStatTitles('Oscar-winning performances',winning):null):null,
+      high,high.length?el('p',{class:'fine'},'Rating averages require at least two rated titles per person.'):null);
+  }
+
+  // Ulysses episode ledger. Only personal records and a small schedule travel
+  // with the title. Summaries and images stay out of the private snapshot.
+  function tvInt(n,min=0){return Number.isSafeInteger(n)&&n>=min&&n<=99999;}
+  function tvRef(r){
+    if(!isObject(r))return null;
+    const s=r.s??r.season_number,e=r.e??r.episode_number;
+    return tvInt(s)&&tvInt(e,1)?{s,e,date:titleDate(r.date||r.air_date)}:null;
+  }
+  function tvGuide(raw){
+    if(!isObject(raw)||!Array.isArray(raw.seasons))return null;
+    const seasons=[...new Map(raw.seasons.map(r=>[r?.n??r?.season_number,r?.count??r?.episode_count]))
+      .entries()].filter(([n,count])=>tvInt(n)&&tvInt(count)).sort((a,b)=>a[0]-b[0]).map(([n,count])=>({n,count}));
+    if(!seasons.length)return null;
+    const end=raw.ended===true||['Ended','Canceled','Cancelled'].includes(raw.status);
+    return {seasons,ended:end,type:str(raw.show_type||raw.type).slice(0,50),last:tvRef(raw.last||raw.last_episode_to_air),
+      next:tvRef(raw.next||raw.next_episode_to_air)};
+  }
+  function cleanTelevision(raw){
+    // Called while bootstrapping before any module-level caches are ready.
+    const v=isObject(raw)?raw:{};
+    const tv={tracking:v.tracking===true,mode:valid(v.mode,['hold','dropped'],'active'),
+      spoilers:v.spoilers===true,guide:tvGuide(v.guide),seasons:{},episodes:{}};
+    for(const group of ['seasons','episodes']){
+      const episode=group==='episodes';
+      for(const [k,row] of Object.entries(isObject(v[group])?v[group]:{})){
+        if(!(episode?/^(0|[1-9]\d{0,4})\.[1-9]\d{0,4}$/:/^(0|[1-9]\d{0,4})$/).test(k)||!isObject(row))continue;
+        const clean={};
+        if(number(row.rating)!==null&&row.rating>=0&&row.rating<=10)clean.rating=row.rating;
+        if(str(row.note))clean.note=row.note.slice(0,4000);
+        if(episode){
+          const days=Array.isArray(row.days)?row.days.map(titleDate).filter(Boolean):[];
+          if(days.length)clean.days=days;
+          if(row.remind===true)clean.remind=true;
+        }
+        if(Object.keys(clean).length){
+          if(episode&&tvInt(row.runtime,1))clean.runtime=row.runtime;
+          if(episode&&titleDate(row.date))clean.date=row.date;
+          tv[group][k]=clean;
+        }
+      }
+    }
+    return tv;
+  }
+  function mergeTelevision(base,ours,theirs){
+    if(!theirs)return cleanTelevision(ours);
+    if(!ours)return cleanTelevision(theirs);
+    const before=cleanTelevision(base),a=cleanTelevision(ours),b=cleanTelevision(theirs);
+    // Field-level reconciliation preserves parallel edits on different episodes,
+    // including simultaneous rating and note changes on the same episode.
+    for(const key of ['tracking','mode','spoilers','guide'])if(!equal(before[key],a[key]))b[key]=a[key];
+    for(const group of ['seasons','episodes']){
+      for(const key of new Set([...Object.keys(before[group]),...Object.keys(a[group])])){
+        const prior=before[group][key]||{},local=a[group][key]||{},remote=b[group][key]||{};
+        if(equal(prior,local))continue;
+        for(const field of new Set([...Object.keys(prior),...Object.keys(local)])){
+          if(equal(prior[field],local[field]))continue;
+          if(field==='days'&&Array.isArray(local.days)&&Array.isArray(remote.days)){
+            const priorDays=prior.days||[];
+            if(equal(local.days.slice(0,priorDays.length),priorDays)&&equal(remote.days.slice(0,priorDays.length),priorDays)&&!equal(local.days,remote.days)){
+              remote.days=remote.days.concat(local.days.slice(priorDays.length));continue;
+            }
+          }
+          if(field in local)remote[field]=local[field];else delete remote[field];
+        }
+        b[group][key]=remote;
+      }
+    }
+    return cleanTelevision(b);
+  }
+  function tvToday(){
+    const day=new Date();
+    return new Date(day.getTime()-day.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  }
+  const tvKey=(s,e)=>s+'.'+e;
+  const tvLabel=(s,e)=>'S'+String(s).padStart(2,'0')+'E'+String(e).padStart(2,'0');
+  const tvSeasonLabel=n=>n===0?'Specials':'Season '+n;
+  const tvAir=date=>date?new Date(date+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'Air date pending';
+  const tvSeen=(tv,s,e)=>!!tv?.episodes?.[tvKey(s,e)]?.days?.length;
+  function tvProgress(tv,today=tvToday()){
+    const g=tv?.guide;
+    const last=g?.last,next=g?.next;
+    let count=0,seen=0,first=null;
+    const limits=new Map();
+    // Specials and bonus episodes never block main-series completion.
+    const pending=next?.s>0&&next.date&&next.date<=today;
+    const through=pending?next:last?.s?last:null;
+    for(const {n,count:size} of g?.seasons||[]){
+      if(!n)continue;
+      let released=size;
+      if(through){
+        if(n>through.s)released=0;
+        if(n===through.s)released=through.e;
+      }else if(next?.s&&n>=next.s)released=n===next.s?Math.max(next.e-1,0):0;
+      count+=released;
+      limits.set(n,released);
+      if(!first)for(let e=1;e<=released;e++){
+        if(!tvSeen(tv,n,e)){first={s:n,e};break;}
+      }
+    }
+    for(const [k,r] of Object.entries(tv?.episodes||{})){
+      if(!r.days?.length)continue;
+      const [n,e]=k.split('.').map(Number);
+      if(e<=limits.get(n))seen++;
+    }
+    const paused=tv?.mode==='hold'||tv?.mode==='dropped';
+    const done=count>0&&seen===count;
+    const label=paused?(tv.mode==='hold'?'On Hold':'Dropped'):done?(g?.ended?'Completed':'Caught Up'):first?'Next · '+tvLabel(first.s,first.e):'Episodes';
+    return {count,seen,first,paused,done,label,upcoming:next&&!pending?next:null};
+  }
+  function tvReconcileStage(item){
+    const tv=item.television;if(!tv?.tracking)return;
+    const p=tvProgress(tv);
+    if(p.done&&!p.paused)item.status='watched';
+    else if(item.status==='watched'||p.paused){
+      item.status='watching';item.watching='next';
+    }
+  }
+  const tvGuides=new Map(),tvSeasonCache=new Map(),tvChecks=new Map();
+  async function tvGetGuide(title,force=false){
+    if(!force&&tvGuides.has(title.key)&&Date.now()-(tvChecks.get(title.key)||0)<900000)return tvGuides.get(title.key);
+    const guide=tvGuide(await basherApi('guide',{id:title.tmdbId},force));
+    if(!guide)throw new Error('No season guide is available for this series yet.');
+    if(force||!equal(tvGuides.get(title.key),guide)){
+      for(const key of tvSeasonCache.keys())if(key.startsWith(title.key+':'))tvSeasonCache.delete(key);
+    }
+    tvChecks.set(title.key,Date.now());tvGuides.set(title.key,guide);return guide;
+  }
+  async function tvGetSeason(title,s,force){
+    const key=title.key+':'+s,previous=tvSeasonCache.get(key);
+    if(!force&&previous&&(Date.now()-previous.time<900000||!navigator.onLine))return previous.episodes;
+    const data=await basherApi('season',{id:title.tmdbId,season:s},!!force||!previous);
+    if(!Array.isArray(data?.episodes)||Number(data.season_number)!==s)throw new Error('The season guide could not be loaded.');
+    const episodes=[...new Map(data.episodes.filter(r=>tvInt(r?.episode_number,1)&&Number(r.season_number)===s)
+      .map(r=>[r.episode_number,{s,e:r.episode_number,date:titleDate(r.air_date),runtime:tvInt(r.runtime,1)?r.runtime:null,
+        name:str(r.name),overview:str(r.overview)}])).values()].sort((a,b)=>a.e-b.e);
+    tvSeasonCache.set(key,{time:Date.now(),episodes});
+    if(tvSeasonCache.size>24)tvSeasonCache.delete(tvSeasonCache.keys().next().value);
+    return episodes;
+  }
+  function tvSave(key,guide,edit,{start=false,stage='now',render=true}={}){
+    const item=findItem(key);
+    if(transition||item?.type!=='tv')return false;
+    const tv=cleanTelevision(item.television);
+    if(guide)tv.guide=guide;
+    if(start)tv.tracking=true;
+    edit(tv);
+    const changes={television:cleanTelevision(tv)};
+    if(tv.tracking&&(start||item.television?.mode!==tv.mode)){
+      const p=tvProgress(tv);
+      changes.status=p.done&&!p.paused?'watched':'watching';
+      changes.watching=p.paused?'next':stage;
+    }
+    if(equal(item.television,changes.television)&&(!changes.status||changes.status===item.status&&changes.watching===item.watching))return true;
+    return updateItem(key,changes,{render});
+  }
+  function tvApplyGuide(item,guide,render=false){
+    const old=item?.television;
+    if(!old||!guide)return false;
+    const p=tvProgress({...old,guide});
+    const changed=old.tracking&&!p.paused&&((item.status==='watched')!==p.done);
+    const calendarShift=Object.keys(old.episodes).some(k=>{
+      const r=old.episodes[k];return r.remind&&guide.next&&k===tvKey(guide.next.s,guide.next.e)&&r.date!==guide.next.date;
+    });
+    if(equal(old.guide,guide)&&!changed&&!calendarShift)return false;
+    return tvSave(item.key,guide,tv=>{
+      for(const ref of [guide.next,guide.last]){
+        if(!ref?.date)continue;
+        const entry=tv.episodes[tvKey(ref.s,ref.e)];
+        if(entry?.remind)entry.date=ref.date;
+      }
+    },{start:changed,stage:'next',render});
+  }
+  let tvPending=null;
+  async function tvCheckReleases(force=false){
+    if(transition||!navigator.onLine||!cloud.configured())return;
+    const gen=state.generation;
+    if(tvPending?.gen===gen)return tvPending.promise;
+    const relevant=state.data.items.filter(item=>item.type==='tv'&&item.television&&
+      item.television.mode==='active'&&(item.television.tracking||Object.values(item.television.episodes).some(ep=>ep.remind))&&
+      (force||!item.television.guide?.ended&&(Date.now()-(tvChecks.get(item.key)||0)>3*3600000)));
+    let changed=false,failures=0;
+    const run=async()=>{
+      while(relevant.length&&state.generation===gen&&!transition){
+        const row=relevant.shift();
+        try{
+          const guide=await tvGetGuide(row,true);
+          if(gen!==state.generation||transition)return;
+          const live=findItem(row.key);
+          if(!live||live.addedAt!==row.addedAt)continue;
+          tvChecks.set(row.key,Date.now());
+          if(tvApplyGuide(live,guide))changed=true;
+        }catch{failures++;}
+      }
+    };
+    const job={gen};tvPending=job;
+    job.promise=Promise.all([run(),run()]).then(()=>{
+      if(gen!==state.generation||transition)return;
+      if(changed&&state.media==='tv'&&['library','profile'].includes(state.page))renderPage();
+      if(force&&failures)toast('Some TV schedules could not be refreshed. Saved progress is unchanged.');
+    }).finally(()=>{if(tvPending===job)tvPending=null;});
+    return job.promise;
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void tvCheckReleases();});
+  function tvButton(label,action,kind='',attrs={}){
+    return el('button',{type:'button',class:'tv-btn '+kind,onclick:action,...attrs},label);
+  }
+  function tvSelect(label,options,value,action){
+    const menu=el('select',{'aria-label':label,class:'tv-select',onchange:()=>action(menu.value)},
+      options.map(([id,text])=>el('option',{value:String(id),selected:String(id)===String(value)},text)));
+    return menu;
+  }
+  function tvDetailLink(t,item){
+    const p=item?.television?.tracking?tvProgress(item.television):null;
+    return tvButton([el('strong',{},'Seasons & episodes'),el('span',{},p?p.label+'  ›':'Browse  ›')],()=>tvOpen(t),'tv-detail');
+  }
+  function tvCardLink(item){
+    const p=tvProgress(item.television);
+    return tvButton(p.label,()=>tvOpen(item),'tv-card',{'aria-label':item.title+' · '+p.label+' · Episodes'});
+  }
+  function tvArchiveTools(){
+    const count=tvCalendarEntries().filter(x=>x.ref.date&&x.ref.date<=tvToday()).length;
+    return el('div',{class:'tv-archive'},tvButton('Episode calendar'+(count?' · '+count+' ready':''),()=>tvCalendar(),'tv-accent'));
+  }
+  function tvOpen(title,initial={},back=null){
+    const {key}=title,gen=state.generation,body=el('section',{class:'tv-ledger'});
+    const active=()=>gen===state.generation&&$('modal').open&&$('modal-body').contains(body);
+    const live=()=>findItem(key);
+    let guide=live()?.television?.guide||tvGuides.get(key),s=initial.s,episodes=[],request=0,expanded=null,reveal=false;
+    const parent=()=>back?back():void perform(()=>openDetails(key));
+    const head=()=>el('div',{class:'tv-line'},tvButton(back?'‹ Back':'‹ About',parent),tvButton([tycheIcon('refresh'),'Refresh'],()=>load(true),'tv-small'));
+    openQuickModal(title.title,body);
+    $('modal-body').scrollTop=0;
+    function save(change,start=false){
+      return active()&&tvSave(key,guide,change,{start});
+    }
+    async function load(force=false){
+      const current=++request;
+      const same=()=>active()&&request===current;
+      body.replaceChildren(head(),loading('Loading episodes…'));
+      try{
+        if(force||!guide||!tvGuides.has(key)||Date.now()-(tvChecks.get(key)||0)>=900000){
+          try{guide=await tvGetGuide(title,force);}
+          catch(error){if(!guide||force)throw error;}
+        }else guide=tvGuides.get(key);
+        if(!same())return;
+        if(live()?.television)tvApplyGuide(live(),guide,true);
+        const p=tvProgress({...live()?.television,guide});
+        if(!guide.seasons.some(r=>r.n===s))s=p.first?.s??p.upcoming?.s??guide.seasons.find(a=>a.n>0)?.n??0;
+        const entries=await tvGetSeason(title,s,force);
+        if(!same())return;
+        episodes=entries;render();
+        if(initial.e!=null){
+          const n=initial.e;initial={};
+          body.querySelector('[data-tv-row="'+n+'"]')?.scrollIntoView({block:'center'});
+        }
+      }catch(error){
+        if(!same())return;
+        const message=notice(safeError(error),'',tvButton('Retry',()=>load(true),'tv-accent'));
+        if(guide&&live()?.television){
+          const entries=Object.entries(live().television.episodes).map(([k,r])=>{
+            const [season,e]=k.split('.').map(Number);return {s:season,e,date:r.date,runtime:r.runtime};
+          }).filter(r=>r.s===s);
+          if(entries.length){
+            episodes=entries;render();body.append(message);return;
+          }
+        }
+        body.replaceChildren(head(),message);
+      }
+    }
+    const choose=(n,e)=>{s=n;expanded=null;initial={e};$('modal-body').scrollTop=0;void load();};
+    const stamp=ep=>tvKey(ep.s,ep.e);
+    const annotate=(r,ep)=>{if(ep.date)r.date=ep.date;if(ep.runtime)r.runtime=ep.runtime;};
+    const watchOne=(tv,ep,day)=>{
+      const r=tv.episodes[stamp(ep)]??={};annotate(r,ep);
+      (r.days??=[]).push(day);delete r.remind;
+    };
+    function paintWatch(ep){
+      if(save(tv=>watchOne(tv,ep,tvToday()),true)){expanded=null;render();}
+    }
+    function editor(ep){
+      const season=!ep,k=season?String(s):stamp(ep),id=season?'seasons':'episodes';
+      const row=live()?.television?.[id]?.[k]||{},seen=!!row.days?.length,today=tvToday();
+      const air=ep?.date,coming=air&&air>today;
+      const form=el('form',{class:'tv-edit'});
+      const rating=el('input',{type:'text',inputmode:'numeric',name:'score',placeholder:'Unrated',maxlength:4,value:ratingPercent(row.rating)});
+      const note=el('textarea',{rows:2,maxlength:4000,placeholder:'Personal notes…'});note.value=row.note||'';
+      const date=el('input',{type:'date',max:today,value:row.days?.at(-1)||today});
+      let dateTouched=false;date.addEventListener('input',()=>dateTouched=true);
+      const err=el('p',{class:'tv-error',role:'alert'});
+      const submit=el('button',{type:'submit',class:'tv-btn tv-accent'},'Save');
+      const cancel=tvButton('Cancel',()=>{expanded=null;render();});
+      const saveRecord=(op='save')=>{
+        const value=rating.value.trim(),score=parseRating(value);
+        if(value&&score==null){err.textContent='Use a whole percentage from 0 to 100.';rating.focus();return;}
+        if((op==='add'||(seen&&op==='save'))&&(!titleDate(date.value)||date.value>today)){err.textContent='Enter a valid watch date through today.';return;}
+        const valid=save(tv=>{
+          const r=tv[id][k]??={};
+          r.rating=score;r.note=note.value;
+          if(ep){
+            annotate(r,ep);
+            if(op==='add')watchOne(tv,ep,seen&&!dateTouched?today:date.value);
+            if(op==='undo')r.days?.pop();
+            if(op==='save'&&r.days?.length)r.days[r.days.length-1]=date.value;
+            if(op==='remind')r.remind=!r.remind;
+          }
+        },op==='add'||op==='undo');
+        if(valid){expanded=null;render();}
+      };
+      form.addEventListener('submit',event=>{event.preventDefault();saveRecord();});
+      if(ep&&(!seen&&!live()?.television?.spoilers)&&!reveal){
+        form.append(tvButton('Reveal episode details',()=>{reveal=true;const info=el('div',{},el('strong',{},ep.name),el('p',{},ep.overview||'Synopsis unavailable.'));form.firstChild.replaceWith(info);}));
+      }else if(ep?.overview)form.append(el('p',{},ep.overview));
+      if(seen)form.append(el('p',{class:'fine'},'Watched '+row.days.length+'× · '+row.days.map(tvAir).join(' · ')));
+      form.append(el('div',{class:'tv-fields'},field(season?'Season rating %':'Episode rating %',rating),
+        ep&&!coming?field(seen?'Last watch date':'Watch date',date):null),field('Notes',note),err);
+      if(ep&&!coming){
+        const add=tvButton(seen?'Log rewatch':'Mark watched',()=>saveRecord('add'),'tv-accent');
+        form.append(el('div',{class:'tv-line'},add,seen?tvButton('Undo last watch',()=>saveRecord('undo')):null));
+      }
+      if(ep&&coming)form.append(el('div',{class:'tv-line'},tvButton(row.remind?'Remove reminder':'Remind me',()=>saveRecord('remind'),'tv-accent'),tvExportButton(title,ep)));
+      form.append(el('div',{class:'tv-line tv-end'},cancel,submit));
+      return form;
+    }
+    const toggle=id=>{expanded=expanded===id?null:id;reveal=false;render();};
+    function render(){
+      if(!active())return;
+      const holder=$('modal-body'),y=holder.scrollTop;
+      const item=live(),tv=item?.television||cleanTelevision(),p=tvProgress({...tv,guide}),today=tvToday();
+      const trackable=episodes.filter(ep=>ep.date&&ep.date<=today);
+      const watched=episodes.filter(ep=>tvSeen(tv,s,ep.e)).length;
+      const progress=el('div',{class:'tv-progress'},el('div',{class:'tv-line'},el('strong',{},p.label),
+        el('span',{class:'fine'},p.seen+' / '+p.count+' aired')),
+        el('progress',{value:p.seen,max:Math.max(1,p.count),'aria-label':'Episodes watched'}));
+      const opts=guide.seasons.map(r=>[r.n,tvSeasonLabel(r.n)]);
+      const list=el('div',{class:'tv-episodes'});
+      for(const ep of episodes){
+        const k=stamp(ep),record=tv.episodes[k],seen=!!record?.days?.length,coming=ep.date&&ep.date>today;
+        const label=seen||tv.spoilers?ep.name||'Episode '+ep.e:'Episode '+ep.e;
+        const info=[tvAir(ep.date),duration(ep.runtime),record?.rating!=null?formatRating(record.rating):'',record?.remind?'Reminder':''].filter(Boolean).join(' · ');
+        const action=coming?'Remind me':seen?'✓ Watched':'Mark watched';
+        list.append(el('article',{class:'tv-episode','data-tv-row':ep.e},
+          el('div',{class:'tv-episode-row'},
+            tvButton([el('span',{class:'tv-num'},String(ep.e).padStart(2,'0')),el('span',{},el('strong',{},label),el('small',{},info))],()=>toggle(k),'tv-title',{'aria-expanded':String(k===expanded),'aria-label':tvLabel(s,ep.e)+' · '+label+' · Details & rating'}),
+            item?tvButton(coming&&record?.remind?'✓ Reminder':action,()=>seen||coming?toggle(k):paintWatch(ep),seen||record?.remind?'tv-accent':'',{'aria-label':(seen?'Edit watched episode':coming?'Reminder for':'Mark watched')+' '+tvLabel(s,ep.e)}):null),
+          item&&expanded===k?editor(ep):!item&&expanded===k?el('p',{class:'fine'},'Add this show to your watchlist to track or rate it.'):null));
+      }
+      const bulk=trackable.filter(ep=>!tvSeen(tv,s,ep.e));
+      const controls=el('div',{class:'tv-line tv-toolbar'},
+        tvSelect('Season',opts,s,v=>choose(Number(v))),
+        item?tvButton(tv.seasons[s]?.rating==null?'Rate season':formatRating(tv.seasons[s].rating)+' · Edit season',()=>toggle('season'),'tv-accent'):null);
+      const details=el('details',{class:'tv-options'},el('summary',{},'Viewing options'),
+        el('div',{class:'tv-line'},
+          tvSelect('Show status',[['active','Watching'],['hold','On Hold'],['dropped','Dropped']],tv.mode,mode=>{
+            if(save(data=>{data.mode=mode;},true))render();}),
+          tvButton(tv.spoilers?'Hide spoilers':'Show spoilers',()=>{if(save(data=>{data.spoilers=!tv.spoilers;}))render();},'',{'aria-pressed':String(tv.spoilers)})),
+        el('p',{class:'fine'},'Season and episode ratings are independent. Specials don’t affect completion.'),
+        bulk.length?tvButton('Mark '+bulk.length+' released episodes watched',()=>toggle('bulk')):null);
+      body.replaceChildren(head());
+      if(item)body.append(progress);
+      else body.append(tvButton('Add to watchlist',()=>{if(!active())return;state.runtimeCache.set(key,title);addResult(key);render();},'tv-accent'));
+      if(guide.type==='Miniseries'||guide.type==='Anthology')body.append(el('p',{class:'fine'},guide.type));
+      if(p.first&&p.first.s!==s)body.append(tvButton('Go to '+tvLabel(p.first.s,p.first.e),()=>choose(p.first.s,p.first.e),'tv-accent'));
+      if(p.upcoming)body.append(tvButton('Up next · '+tvLabel(p.upcoming.s,p.upcoming.e)+' · '+tvAir(p.upcoming.date),()=>choose(p.upcoming.s,p.upcoming.e),'tv-small'));
+      body.append(controls);
+      if(expanded==='season')body.append(editor(null));
+      if(item)body.append(details);
+      if(expanded==='bulk')body.append(el('div',{class:'tv-edit'},el('p',{},'Log '+bulk.length+' unwatched episodes of '+tvSeasonLabel(s)+' for today? Existing dates stay unchanged.'),
+        el('div',{class:'tv-line'},tvButton('Cancel',()=>toggle('bulk')),tvButton('Mark watched',()=>{
+          if(save(data=>bulk.forEach(ep=>{if(!tvSeen(data,s,ep.e))watchOne(data,ep,tvToday());}),true)){expanded=null;render();}
+        },'tv-accent'))));
+      body.append(el('p',{class:'fine'},watched+' of '+episodes.length+' watched · Select an episode for details'),list);
+      if(!episodes.length)body.append(el('p',{},'No episodes listed for this season yet.'));
+      holder.scrollTop=y;
+    }
+    void load();
+  }
+  function tvExportButton(title,ref){
+    if(!ref.date)return null;
+    return tvButton('Add to Calendar',()=>{
+      const escape=value=>String(value).replace(/\\/g,'\\\\').replace(/[\r\n]+/g,'\\n').replace(/[,;]/g,m=>'\\'+m);
+      const id=tvLabel(ref.s,ref.e),day=ref.date.replace(/-/g,'');
+      const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Film Ledger//TV//EN','BEGIN:VEVENT',
+        'UID:filmledger-'+title.tmdbId+'-'+id+'@filmledger','DTSTAMP:'+now().replace(/[-:]/g,'').split('.')[0]+'Z',
+        'DTSTART;VALUE=DATE:'+day,'SUMMARY:'+escape(title.title)+' · '+id,
+        'BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:-PT4H','DESCRIPTION:Episode release','END:VALARM','END:VEVENT','END:VCALENDAR',''];
+      const url=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/calendar;charset=utf-8'}));
+      const a=el('a',{href:url,download:'Film-Ledger-'+title.tmdbId+'-'+id+'.ics'});
+      a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    },'tv-small');
+  }
+  function tvCalendarEntries(){
+    const list=[],today=tvToday();
+    for(const item of state.data.items){
+      const tv=item.television;
+      if(item.type!=='tv'||!tv)continue;
+      const refs=new Map(),p=tvProgress(tv,today);
+      if(tv.tracking&&!p.paused){
+        if(tv.guide?.next)refs.set(tvKey(tv.guide.next.s,tv.guide.next.e),tv.guide.next);
+        if(p.first&&!refs.has(tvKey(p.first.s,p.first.e)))refs.set(tvKey(p.first.s,p.first.e),{...p.first,date:tv.guide?.last?.s===p.first.s&&tv.guide.last.e===p.first.e?tv.guide.last.date:tv.episodes[tvKey(p.first.s,p.first.e)]?.date||''});
+      }
+      for(const [k,ep] of Object.entries(tv.episodes)){
+        if(ep.remind){const [s,e]=k.split('.').map(Number);refs.set(k,{s,e,date:ep.date||'',remind:true});}
+      }
+      for(const ref of refs.values())if(!tvSeen(tv,ref.s,ref.e))list.push({item,ref});
+    }
+    return list.sort((a,b)=>a.ref.date.localeCompare(b.ref.date)||a.item.title.localeCompare(b.item.title));
+  }
+  function tvCalendar(){
+    const today=tvToday(),rows=tvCalendarEntries(),gen=state.generation;
+    const body=el('section',{class:'tv-ledger'});
+    const refresh=tvButton([tycheIcon('refresh'),'Refresh'],async()=>{
+      refresh.disabled=true;refresh.textContent='Refreshing…';await tvCheckReleases(true);
+      if($('modal-body').contains(body)&&gen===state.generation&&$('modal').open)tvCalendar();
+    },'tv-small');
+    body.append(el('div',{class:'tv-line'},el('strong',{},'TV shows'),refresh),
+      el('p',{class:'fine'},'Upcoming episodes and saved reminders. Add a date to your calendar for an alert outside Film Ledger.'));
+    for(const [name,subset] of [['Up Next',rows.filter(x=>!x.ref.date||x.ref.date<=today)],['Upcoming',rows.filter(x=>x.ref.date>today)]]){
+      if(!subset.length)continue;
+      body.append(el('h3',{},name));
+      for(const {item,ref} of subset){
+        const meta=[tvLabel(ref.s,ref.e),ref.date?tvAir(ref.date):'',ref.remind?'Reminder':''].filter(Boolean).join(' · ');
+        body.append(el('div',{class:'tv-line tv-event'},tvButton([el('strong',{},item.title),el('small',{},meta)],()=>tvOpen(item,ref,tvCalendar),'tv-target'),ref.date>today?tvExportButton(item,ref):null));
+      }
+    }
+    if(!rows.length)body.append(el('p',{},'Track a series or set an episode reminder to see it here.'));
+    for(const kind of ['hold','dropped']){
+      const subset=state.data.items.filter(t=>t.type==='tv'&&t.television?.mode===kind);
+      if(subset.length)body.append(el('h3',{},kind==='hold'?'On Hold':'Dropped'),...subset.map(t=>tvButton(t.title,()=>tvOpen(t,{},tvCalendar),'tv-target')));
+    }
+    openQuickModal('Episode calendar',body);$('modal-body').scrollTop=0;
+  }
+  function tvRecords(items,group){
+    const records=[];
+    for(const item of items){
+      for(const [k,record] of Object.entries(item.television?.[group]||{})){
+        const [s,e]=k.split('.').map(Number);
+        records.push({item,record,s,e,label:e?tvLabel(s,e):tvSeasonLabel(s)});
+      }
+    }
+    return records;
+  }
+  function tvRankings(){
+    const content=el('div',{class:'tv-rank-content'}),shell=el('div',{class:'tv-rankings'}),modes=['Series','Seasons','Episodes'];
+    const switcher=el('div',{class:'segmented tv-rank-tabs'});
+    const paint=(group,reverse=false)=>{
+      state.tvRankGroup=group;
+      switcher.replaceChildren(...modes.map((label,i)=>tvButton(label,()=>paint(i),'',{'aria-pressed':String(i===group)})));
+      if(group===0){content.replaceChildren(renderRankings());return;}
+      const rows=tvRecords(state.data.items.filter(i=>i.type==='tv'),group===1?'seasons':'episodes')
+        .filter(r=>r.record.rating!=null).sort((a,b)=>(reverse?1:-1)*(a.record.rating-b.record.rating)||a.item.title.localeCompare(b.item.title)||a.s-b.s||a.e-b.e).slice(0,10);
+      const controls=el('div',{class:'segmented tv-rank-tabs'},['Top 10','Worst 10'].map((label,i)=>tvButton(label,()=>paint(group,!!i),'',{'aria-pressed':String(!!i===reverse)})));
+      content.replaceChildren(controls);
+      if(!rows.length)content.append(empty('No ratings yet','Open Seasons & episodes on a show and rate a '+(group===1?'season':'single episode')+'.'));
+      for(const [i,r] of rows.entries()){
+        content.append(stat((i+1)+'. '+r.item.title+' · '+r.label,formatRating(r.record.rating),()=>tvOpen(r.item,r)));
+      }
+    };
+    shell.append(switcher,content);paint(state.tvRankGroup||0);return shell;
+  }
+  function tvStatistics(items){
+    const entries=tvRecords(items,'episodes'),seasons=tvRecords(items,'seasons');
+    let count=0,minutes=0,repeat=0,missing=0;
+    for(const {record:r,item} of entries){
+      if(!r.days?.length)continue;
+      count++;repeat+=r.days.length-1;minutes+=(r.runtime||item.runtime||0)*r.days.length;
+      if(!r.runtime)missing++;
+    }
+    const rated=group=>group.map(r=>r.record).filter(r=>r.rating!=null);
+    const rank=idx=>()=>{state.profileTab='rankings';state.tvRankGroup=idx;renderProfile();};
+    const done=items.filter(t=>t.television?.tracking&&tvProgress(t.television).done&&t.television.mode==='active');
+    const complete=done.filter(t=>t.television.guide?.ended),caught=done.filter(t=>!t.television.guide?.ended);
+    return el('section',{class:'panel section-block tv-stats'},el('h2',{},'Episode ledger'),
+      stat('Episodes watched',count),stat('Rewatches',repeat),stat('Logged runtime'+(missing?' · estimate':''),duration(minutes)||'—'),
+      stat('Caught Up',caught.length,caught.length?()=>openStatTitles('Caught Up',caught):null),
+      stat('Completed',complete.length,complete.length?()=>openStatTitles('Completed',complete):null),
+      stat('Average season rating',formatRating(average(rated(seasons))),rank(1)),
+      stat('Average episode rating',formatRating(average(rated(entries))),rank(2)),
+      el('p',{class:'fine'},'Counts reflect individual episode logs. Rewatches contribute to runtime.'));
+  }
+
+  // Basher 2.0 · Inquire. Keep remote credit metadata separate from saved titles.
+  let iqCurrent=null;
+  const iqTrail=[], iqPageSize=20;
+  const iqGroups={titles:'Titles',people:'People',companies:'Studios',collections:'Collections'};
+  const iqKinds={person:'Person',company:'Studio',collection:'Collection'};
+  const iqValid=e=>e&&Object.hasOwn(iqKinds,e.kind)&&Number.isSafeInteger(Number(e.id))&&Number(e.id)>0;
+  const iqSame=(a,b)=>a.kind===b.kind&&Number(a.id)===Number(b.id);
+  const iqButton=(label,onclick,attrs={})=>el('button',{type:'button',onclick:()=>void perform(onclick),...attrs},label);
+  const iqExact=s=>str(s).normalize('NFKD').replace(/\p{M}/gu,'').trim().toLocaleLowerCase();
+  const iqPages=r=>Math.max(1,Math.min(500,Number(r?.total_pages)||1));
+  const iqIsPerson=q=>q.entity?.kind==='person';
+  const iqIsStudio=q=>q.entity?.kind==='company';
+  const iqIsCollection=q=>q.entity?.kind==='collection';
+  const iqProfileActive=()=>!!iqCurrent;
+  const iqBaseSort=q=>iqIsCollection(q)?'oldest':iqIsStudio(q)?'popular':iqIsPerson(q)?'top':'match';
+  const iqDefaults=q=>({sort:iqBaseSort(q),decade:'all',rating:'0',genre:'',status:'',billing:'',year:'',award:'',length:'',country:'',language:'',offer:''});
+  const iqActive=q=>q.generation===state.generation&&q.media===state.media&&(q===iqCurrent||q===state.search.iq);
+  function iqNew(data) {
+    const q={page:1,media:state.media,generation:state.generation,ticket:0,rows:[],groups:{},shared:[],role:'',roles:[],...data};
+    q.f=iqDefaults(q);
+    return q;
+  }
+  function iqReset(){
+    iqCurrent=null;iqTrail.length=0;
+    if(state.search.iq){tycheRequests.search++;state.search={status:'idle',items:[]};state.query='';$('query').value='';syncClearQuery();}
+    $('search').classList.remove('iq-profile','iq-results','iq-directory');$('iq-screen')?.remove();
+  }
+  function iqGoHome(){
+    iqCurrent=null;iqTrail.length=0;renderSearch();window.scrollTo(0,0);
+  }
+  function iqSelectQuery(value){
+    iqCurrent=null;iqTrail.length=0;state.query=str(value);$('query').value=state.query;syncClearQuery();
+    if(state.page!=='search')navigate('search');
+    window.scrollTo(0,0);
+    return runSearch();
+  }
+  async function iqSearch(want=1,force=false,jump=false){
+    state.searchNeedsRefresh=false;
+    const query=state.query.trim(),media=state.media,token=++tycheRequests.search,gen=state.generation;
+    const valid=()=>token===tycheRequests.search&&state.generation===gen&&media===state.media&&query===state.query.trim();
+    const old=state.search.iq;
+    const q=iqNew({query});
+    if(old?.query===query&&old.media===media) {
+      q.f={...old.f};q.requested=old.group;
+      if(force){q.restorePage=old.page;q.limit=old.limit;}
+    }
+    if(!force||!old)q.f.decade=isLean()?'all':state.searchDecade;
+    q.searchGenres=force&&old?.searchGenres?[...old.searchGenres]:isLean()?[]:[...state.genres];
+    if(!force&&(q.searchGenres.length||q.f.decade!=='all'))q.requested='titles';
+    state.search={status:'loading',items:[],iq:q,page:1};q.busy='Searching…';renderSearchResults();
+    try {
+      let response;
+      try{
+        response=await basherApi('universal',{media,query,page:1},force);
+        if(!response?.titles?.results)throw Error('New search unavailable.');
+      }catch(error){
+        if(!valid())return;
+        const titles=await cachedTMDB('/search/'+media,{include_adult:false,query,page:1},force);
+        response={titles,missing:['people','companies','collections']};q.fallback=true;
+      }
+      if(!valid())return;
+      rememberQuery(query);
+      q.groups=Object.fromEntries(Object.keys(iqGroups).filter(k=>response[k]?.results?.length||k==='titles'&&q.requested==='titles').map(k=>[k,response[k]]));
+      const exact=k=>q.groups[k]?.results.some(e=>iqExact(e.name||e.title)===iqExact(query));
+      q.group=(q.groups[q.requested]&&q.requested)||['people','companies','collections','titles'].find(exact)||Object.keys(q.groups)[0]||'titles';
+      q.missing=Array.isArray(response.missing)&&response.missing.length>0;
+      q.busy='';state.search.status='ready';
+      await iqFetch(q,q.restorePage||want,jump);
+    } catch(error){
+      if(!valid())return;
+      q.busy='';q.error=safeError(error);state.search.status='error';renderSearchResults();
+    }
+  }
+  function openLedgerProfile(entity,media=state.media,role=''){
+    if(!iqValid(entity))return;
+    const detail=state.detail?.key,offset=$('basher-detail-scroll')?.scrollTop||0;
+    const previous={profile:iqCurrent,page:state.page,y:window.scrollY,detail,offset,media:state.media};
+    if($('modal').open){modalFocus=null;modalScroll=null;closeModal();}
+    media=entity.kind==='collection'?'movie':media;
+    if(media!==state.media)switchMedia(media);
+    iqTrail.push(previous);if(iqTrail.length>16)iqTrail.shift();
+    iqCurrent=iqNew({entity,role,busy:'Loading credits…'});
+    navigate('search');window.scrollTo(0,0);
+    return iqFetch(iqCurrent);
+  }
+  async function iqBack(){
+    const p=iqTrail.pop();iqCurrent=null;
+    if(!p){iqGoHome();return;}
+    if(state.media!==p.media)switchMedia(p.media);
+    iqCurrent=p.profile;
+    navigate(p.page);window.scrollTo(0,p.y);
+    if(iqCurrent?.busy)void iqFetch(iqCurrent,iqCurrent.page);
+    if(p.detail){
+      await openDetails(p.detail);
+      if(state.detail?.key===p.detail&&$('basher-detail-scroll'))$('basher-detail-scroll').scrollTop=p.offset;
+    }
+  }
+  function iqRefresh(){
+    if(iqCurrent)return iqFetch(iqCurrent,iqCurrent.page,false,true);
+    return iqSearch(1,true);
+  }
+  function iqRole(r){
+    if(r.job==='Actor'||r.department==='Acting')return 'Acting';
+    if(['Director','Co-Director','Series Director'].includes(r.job))return 'Directing';
+    if(/Producer/.test(r.job))return 'Producing';
+    if(r.department==='Writing'||/Screenplay|Writer|Story|Creator/.test(r.job))return 'Writing';
+    if(/Director of Photography|Cinematograph/.test(r.job))return 'Cinematography';
+    if(/Composer|^Music$/.test(r.job))return 'Music';
+    if(/Casting/.test(r.job))return 'Casting';
+    if(/Costume/.test(r.job))return 'Costume';
+    if(/Makeup|Hair/.test(r.job))return 'Makeup';
+    if(/Production Design|Art Direction|Set Decoration/.test(r.job))return 'Design';
+    if(r.department==='Visual Effects')return 'Effects';
+    if(r.department==='Sound')return 'Sound';
+    if(r.department==='Editing')return 'Editing';
+    return 'Other';
+  }
+  function iqRows(raw,media){
+    const byId=new Map();
+    for(const entry of raw||[]){
+      if(!entry||entry.adult===true)continue;
+      const t=normalizeTitle(entry,media);if(!t||t.type!==media)continue;
+      const roles=(Array.isArray(entry.roles)?entry.roles:[]).filter(isObject);
+      if(byId.has(t.key)){byId.get(t.key).roles.push(...roles);continue;}
+      byId.set(t.key,{t,roles:[...roles],votes:Number(entry.vote_count)||0,rating:Number(entry.vote_average)||0,
+        popularity:Number(entry.popularity)||0,original_title:str(entry.original_title||entry.original_name)});
+    }
+    return [...byId.values()];
+  }
+  function iqEnsureRoles(q){
+    const set=new Set(q.rows.flatMap(r=>r.roles.map(iqRole)));
+    q.roles=[...awardCategories,'Other'].filter(k=>set.has(k));
+    const preferred={Production:'Producing',Camera:'Cinematography','Visual Effects':'Effects',Art:'Design'}[q.info?.known_for_department]||q.info?.known_for_department;
+    if(!q.roles.includes(q.role))q.role=q.roles.includes(preferred)?preferred:q.roles[0]||'';
+  }
+  // Story order is only offered for a complete set of mapped IDs. Disney+,
+  // "How To Watch The Star Wars Movies In Order" (Skywalker saga).
+  const iqSaga=[1893,1894,1895,11,1891,1892,140607,181808,181812];
+  const iqHasOrder=q=>iqIsCollection(q)&&q.rows.length>1&&q.rows.every(r=>iqSaga.includes(r.t.tmdbId));
+  const iqSavedStatus=(s,v)=>!v||v==='outside'&&!s||v==='unseen'&&s?.status!=='watched'||v==='saved'&&!!s||s?.status===v;
+  function iqPrepare(q,r){
+    const {t}=r;
+    r.saved=findItem(t.key);
+    const roles=q.role?r.roles.filter(x=>iqRole(x)===q.role):r.roles;
+    if(q.role&&!roles.length)return false;
+    r.roleText=stringList(roles.map(x=>(str(x.character)||str(x.job))+(q.media==='tv'&&x.episode_count?' · '+x.episode_count+' ep.':''))).join(' / ');
+    const orders=roles.filter(x=>Number.isInteger(x.order)&&x.order>=0).map(x=>x.order);
+    r.order=orders.length?Math.min(...orders):null;
+    r.award=iqIsPerson(q)&&q.media==='movie'?ledgerAward(q.entity.id,{...t,original_title:r.original_title},q.role,q.info?.name||q.entity.name):'';
+    const f=q.f;
+    if(!iqSavedStatus(r.saved,f.status)||f.award&&r.award!==f.award)return false;
+    if(iqIsStudio(q))return true; // Runtime, availability and other Discover filters were applied server-side.
+    if(f.billing&&(r.order==null||((r.order<3)!==(f.billing==='lead'))))return false;
+    if(f.year&&Number(f.year)!==t.year||r.rating<Number(f.rating)||!genreMatches(t,[...(q.searchGenres||[]),...(f.genre?[f.genre]:[])],f.decade))return false;
+    if(f.language&&t.language!==f.language)return false;
+    if(f.country&&!(r.facets?.origin_country||t.countries).includes(f.country))return false;
+    if(f.offer&&!r.facets?.availability?.includes(f.offer))return false;
+    if(f.length){
+      const n=r.facets?.runtime||r.saved?.runtime||t.runtime;
+      if(!n||(f.length==='short'?n>=90:f.length==='medium'?n<90||n>=120:n<120))return false;
+    }
+    return true;
+  }
+  function iqRank(r){
+    // Shrink tiny vote samples toward 6/10. Billing is a clue, not a verified role type.
+    const reliable=(r.rating*r.votes+6*250)/(r.votes+250)/10;
+    const prominence=r.order==null ? .5 : 1/(1+r.order*.20);
+    const award=r.award==='winner'?1:r.award==='nominee' ? .65 : 0;
+    const popularity=Math.min(1,Math.log1p(Math.max(0,r.popularity))/6);
+    r.top=.35*reliable+.25*prominence+.20*award+.15*popularity+.05*((r.saved?.rating??5)/10);
+    r.gem=reliable-.11*popularity-.05*Math.max(0,Math.log10(Math.max(r.votes,1))-3);
+  }
+  function iqSorted(q){
+    const list=q.rows.filter(r=>iqPrepare(q,r)),sort=q.f.sort;
+    if(iqIsStudio(q)&&!q.local)return list;
+    if(sort==='match')return list.sort((a,b)=>Number(iqExact(b.t.title)===iqExact(q.query))-Number(iqExact(a.t.title)===iqExact(q.query)));
+    if(sort==='top'||sort==='gems')list.forEach(iqRank);
+    const number=(a,b,dir=1)=>a==null?b==null?0:1:b==null?-1:(a-b)*dir;
+    const compare={
+      top:(a,b)=>b.top-a.top,gems:(a,b)=>b.gem-a.gem,
+      high:(a,b)=>number(a.votes?a.rating:null,b.votes?b.rating:null,-1),
+      low:(a,b)=>number(a.votes?a.rating:null,b.votes?b.rating:null),
+      newest:(a,b)=>(b.t.releaseDate||'').localeCompare(a.t.releaseDate||''),
+      oldest:(a,b)=>(a.t.releaseDate||'9999').localeCompare(b.t.releaseDate||'9999'),
+      story:(a,b)=>iqSaga.indexOf(a.t.tmdbId)-iqSaga.indexOf(b.t.tmdbId),
+      title:(a,b)=>a.t.title.localeCompare(b.t.title),
+      mine:(a,b)=>number(a.saved?.rating,b.saved?.rating,-1),
+      popular:(a,b)=>b.popularity-a.popularity,rare:(a,b)=>a.popularity-b.popularity,
+      longest:(a,b)=>number(a.facets?.runtime||a.t.runtime,b.facets?.runtime||b.t.runtime,-1),
+      shortest:(a,b)=>number(a.facets?.runtime||a.t.runtime,b.facets?.runtime||b.t.runtime)
+    };
+    return list.sort((a,b)=>compare[sort]?.(a,b)||a.t.title.localeCompare(b.t.title)||a.t.tmdbId-b.t.tmdbId);
+  }
+
+  function iqRemoteArgs(q){
+    const f=q.f,date=q.media==='movie'?'primary_release_date':'first_air_date';
+    const sorts={popular:'popularity.desc',rare:'popularity.asc',high:'vote_average.desc',low:'vote_average.asc',newest:date+'.desc',oldest:date+'.asc',title:q.media==='movie'?'title.asc':'name.asc'};
+    const args={sort_by:sorts[f.sort]||sorts.popular};
+    if(f.decade!=='all')args.decade=Number(f.decade);
+    if(f.year)args.year=Number(f.year);
+    if(+f.rating)args['vote_average.gte']=+f.rating;
+    if(f.genre)args.with_genres=String(genres.find(g=>g[0]===f.genre)?.[q.media==='movie'?1:2]);
+    if(f.language||f.genre==='Anime')args.with_original_language=f.language||'ja';
+    if(f.country)args.with_origin_country=f.country;
+    if(f.offer){args.watch_region=detailRegion();args.with_watch_monetization_types=f.offer;}
+    if(f.length){args['with_runtime.gte']=f.length==='short'?1:f.length==='medium'?90:120;if(f.length!=='long')args['with_runtime.lte']=f.length==='short'?89:119;}
+    const ids=k=>q.shared.filter(e=>e.kind===k).map(e=>e.id).join(',');
+    if(ids('company'))args.with_companies=ids('company');
+    if(ids('person')&&q.media==='movie')args.with_people=ids('person');
+    return {args,all:!sorts[f.sort]||!!f.status||!!(ids('person')&&q.media==='tv')};
+  }
+  async function iqFetch(q,want=1,jump=false,force=false){
+    const ticket=++q.ticket,active=()=>iqActive(q)&&ticket===q.ticket;
+    const progress=label=>{q.busy=label;if(state.page==='search')renderSearchResults();};
+    const get=(action,args)=>basherApi(action,{media:q.media,...args},force);
+    const profile=(e,page=1,extra={})=>get('profile',{id:e.id,kind:e.kind,page,...extra});
+    const group=q.group,studio=iqIsStudio(q),remote=iqRemoteArgs(q),isEntity=!q.entity&&group!=='titles';
+    const local=q.entity?!studio||remote.all:!isEntity&&(q.searchGenres.length>0||Object.entries(iqDefaults(q)).some(([k,v])=>q.f[k]!==v));
+    const page=local?1:want;
+    const loadPage=async n=>{
+      if(q.entity)return profile(q.entity,n,studio?{...remote.args,...(n>1&&q.info?{titlesOnly:true}:{})}:{});
+      if(n===1)return q.groups[group]||{results:[]};
+      if(q.fallback)return cachedTMDB('/search/'+q.media,{include_adult:false,query:q.query,page:n},force);
+      return (await get('universal',{query:q.query,kind:group,page:n}))[group];
+    };
+    q.error='';q.warning='';progress(q.entity?'Loading credits…':'Finding matches…');
+    try{
+      const first=await loadPage(page);
+      if(!active())return;
+      if(!Array.isArray(first?.results))throw Error('Could not load this page.');
+      if(first.profile){
+        if(Number(first.profile.id)!==Number(q.entity.id))throw Error('This profile could not be verified.');
+        q.info={...q.entity,...first.profile};
+        if(!q.recorded){q.recorded=true;rememberProfile(q.info,q.media);}
+      }
+      const pages=iqPages(first),raw=first.results.slice();
+      if(first.total_pages>500)q.warning='The source offers up to 500 pages. Narrow your search for more precise results.';
+      const limit=Math.min(pages,q.limit||10);
+      if(local&&limit>1){
+        for(let n=2;n<=limit;n+=2){
+          progress('Checking pages '+n+' of '+limit+'…');
+          const next=await Promise.all([n,n+1].filter(i=>i<=limit).map(loadPage));
+          if(!active())return;
+          for(const batch of next)raw.push(...batch.results);
+        }
+      }
+      let rows=iqRows(isEntity?[]:raw,q.media);
+      for(const e of q.shared.filter(e=>e.kind==='person'&&(!studio||q.media==='tv'))){
+        const data=await profile(e);
+        if(!active())return;
+        const ids=new Set(data.results.map(t=>Number(t.id)));
+        rows=rows.filter(r=>ids.has(r.t.tmdbId));
+      }
+      const companies=q.shared.filter(e=>e.kind==='company'&&!studio);
+      const usesRuntime=q.f.length||['shortest','longest'].includes(q.f.sort);
+      if(!isEntity&&(studio?['shortest','longest'].includes(q.f.sort):companies.length||usesRuntime||q.f.offer||q.f.country)){
+        const needed=rows.filter(r=>companies.length||q.f.offer||q.f.country&&!r.t.countries.length||usesRuntime&&!r.t.runtime);
+        let missing=0;
+        for(let i=0;i<needed.length;i+=5){
+          if(i%20===0)progress('Checking details · '+i+' of '+needed.length+'…');
+          const batch=needed.slice(i,i+5);
+          const result=await get('facets',{ids:batch.map(r=>r.t.tmdbId),region:detailRegion()});
+          if(!active())return;
+          for(const r of batch){
+            r.facets=result.results.find(v=>Number(v.id)===r.t.tmdbId);
+            if(!r.facets)missing++;
+          }
+        }
+        if(missing)q.warning=missing+' titles have incomplete details.';
+        if(companies.length)rows=rows.filter(r=>companies.every(c=>r.facets?.companies?.includes(+c.id)));
+      }
+      q.scanned=local&&limit<pages?limit:0;
+      q.local=local;q.page=want;q.pages=pages;q.total=Number(first.total_results)||raw.length;
+      q.entities=isEntity?raw.filter(iqValid):null;q.rows=rows;
+      if(iqIsPerson(q))iqEnsureRoles(q);
+      if(!q.entity){state.search.items=rows.map(r=>r.t);state.search.page=want;}
+      q.ready=true;
+    }catch(e){
+      if(!active())return;
+      q.error=safeError(e);
+    }
+    if(!active())return;
+    progress('');
+    if(jump&&state.page==='search'&&!$('modal').open)window.scrollTo(0,0);
+  }
+  function iqPage(q,n){
+    if(!q.local)return iqFetch(q,n,true);
+    q.page=n;renderSearchResults();window.scrollTo(0,0);
+  }
+  function iqApply(q,f){
+    q.f=f;q.page=1;q.limit=0;
+    if(q.entity&&!iqIsStudio(q)&&!q.busy&&!q.error&&!f.offer&&!f.country&&!f.length&&!['shortest','longest'].includes(f.sort)){
+      renderSearchResults();return;
+    }
+    return iqFetch(q);
+  }
+  function iqPager(q,pages){
+    if(pages<2)return null;
+    const page=q.page;
+    const nav=el('nav',{class:'iq-pager','aria-label':'Results pages'});
+    const add=(caption,n,disabled=false)=>nav.append(iqButton(caption,()=>iqPage(q,n),{disabled,'aria-label':typeof caption==='number'?'Page '+n:caption.startsWith('‹')?'Previous page':'Next page','aria-current':n===page?'page':null}));
+    const jump=()=>{
+      const input=el('input',{type:'number',min:1,max:pages,value:page,'aria-label':'Page number',inputmode:'numeric',required:true});
+      openQuickModal('Jump to page',el('form',{class:'iq-jump',onsubmit:e=>{
+        e.preventDefault();const n=Number(input.value);if(!Number.isInteger(n)||n<1||n>pages)return;
+        modalScroll=null;closeModal();if(iqActive(q))void iqPage(q,n);
+      }},input,' of '+pages,el('button',{type:'submit',class:'primary'},'Go')));
+      input.focus();input.select();
+    };
+    const start=Math.min(Math.max(1,page-1),Math.max(1,pages-2));
+    add('‹ Prev',page-1,page===1);
+    for(let n=start;n<=Math.min(start+2,pages);n++)add(n,n);
+    if(pages>3)nav.append(iqButton('…',jump,{'aria-label':'Jump to page',title:'Jump to page'}));
+    add('Next ›',page+1,page===pages);
+    return nav;
+  }
+  function iqOptions(q){
+    const genre=genres.filter(g=>g[q.media==='movie'?1:2]).map(g=>[g[0],g[0]]);
+    const opts=(list,fn=v=>v)=>stringList(list).map(v=>[v,fn(v)]).sort((a,b)=>a[1].localeCompare(b[1]));
+    const years=Array.from({length:new Date().getFullYear()+7-1870},(_,i)=>String(new Date().getFullYear()+6-i));
+    const locale=iqIsStudio(q);
+    const codes=type=>{
+      const known=type==='language'?'en fr es de it ja ko zh pt hi ru ar nl sv tr ta te da pl fa th he no vi fi bn uk id ml hu el cs ro':'US GB DE ES FR IT CA AU JP IN CN KR NZ MX NO BR SE RU DK AR IR HK TW PH PL ID AT FI CH NL ZA BE TR';
+      return locale?known.split(' '):type==='language'?q.rows.map(r=>r.t.language):q.rows.flatMap(r=>r.facets?.origin_country||r.t.countries);
+    };
+    const all={
+      sort:['Sort by',[...(!q.entity?[['match','Relevance']]:[]),...(!iqIsStudio(q)?[['top','Top picks']]:[]),['high','Highest rated'],['low','Lowest rated'],['popular','Most popular'],['rare','Least popular'],['newest','Newest'],['oldest',iqIsCollection(q)?'Release order':'Oldest'],...(iqHasOrder(q)?[['story','Story order']]:[]),['title','Alphabetical'],['longest','Longest'],['shortest','Shortest'],['mine','My rating'],['gems','Hidden gems']]],
+      decade:['Decade',searchDecadeOptions().reverse().sort(([a],[b])=>a==='all'?-1:b==='all'?1:0)],
+      rating:['Minimum TMDB rating',[['0','Any rating'],...[9,8,7,6,5,4,3,2,1].map(v=>[String(v),v*10+'% or higher'])]],
+      genre:['Genre',[['','All genres'],...genre]],
+      status:['Archive',[['','Watch status'],['unseen','Unwatched'],['watched','Watched'],['watching','Watching'],['watchlist','Watchlist'],['outside','Outside Archive'],['saved','In Archive']]],
+      year:['Release year',[['','All years'],...years.map(y=>[y,y])]],
+      length:[q.media==='tv'?'Episode runtime':'Runtime',[['','Any runtime'],['short','Under 90 min'],['medium','90–119 min'],['long','120 min or more']]],
+      country:['Origin',[['','All countries'],...opts(codes('country'),countryName)]],
+      language:['Original language',[['','All languages'],...opts(codes('language'),languageName)]],
+      offer:['Availability · '+detailRegion(),[['','All offers'],['flatrate','Subscription'],['ads','With ads'],['free','Free'],['rent','Rent'],['buy','Buy']]]
+    };
+    if(q.role==='Acting')all.billing=['Role · estimated by billing',[['','All roles'],['lead','Lead · first three billed'],['support','Supporting · later billing']]];
+    if(q.media==='movie'&&iqIsPerson(q))all.award=['Academy Awards',[['','All credits'],['winner','Oscar winners'],['nominee','Oscar nominees']]];
+    return all;
+  }
+  function iqAdvanced(q){
+    const form=el('form',{class:'basher-filter-form'}),fields=el('div',{class:'basher-sheet-fields iq-fields'}),inputs={};
+    for(const [key,[label,options]] of Object.entries(iqOptions(q))){
+      const select=sheetChoice(options,q.f[key],label);
+      inputs[key]=select;fields.append(field(label,select));
+    }
+    const clear=iqButton('Clear',()=>{const f=iqDefaults(q);for(const k of Object.keys(inputs))inputs[k].value=f[k];},{class:'button quiet'});
+    form.append(fields,el('div',{class:'basher-sheet-actions'},clear,el('button',{type:'submit',class:'button primary'},'Apply filters')));
+    form.addEventListener('submit',e=>{
+      e.preventDefault();const f=iqDefaults(q);
+      for(const k of Object.keys(inputs))f[k]=inputs[k].value;
+      if(f.year&&f.decade!=='all'&&Math.floor(+f.year/10)*10!==+f.decade){toast('Choose a year in the selected decade.');return;}
+      closeModal();if(iqActive(q))void iqApply(q,f);
+    });
+    openFilterSheet('Filters & sorting',form);
+  }
+  function iqFilters(q){
+    const opts=iqOptions(q),defaults=iqDefaults(q);
+    const active=Object.keys(defaults).filter(k=>q.f[k]!==defaults[k]);
+    const controls=el('div',{class:'iq-controls'});
+    for(const k of ['sort','decade','rating','genre','status']){
+      const [label,options]=opts[k],input=sheetChoice(options,q.f[k],label);
+      input.className='iq-'+k;input.dataset.focusKey='iq-'+k;input.title=label;
+      if(k==='rating')for(const opt of input.children)opt.textContent=opt.value==='0'?'Rating':opt.value*10+'%+';
+      if(k==='decade')input.children[0].textContent='Decade';
+      input.addEventListener('change',()=>void iqApply(q,{...q.f,[k]:input.value,...(k==='decade'?{year:''}:{})}));
+      controls.append(input);
+    }
+    controls.append(iqButton([tycheIcon('filters'),el('span',{},'Filters'),active.length?el('small',{},active.length):null],()=>iqAdvanced(q),{class:'iq-filter','aria-label':'Filters and sorting'}));
+    return controls;
+  }
+
+  function iqArt(entity){
+    const art=el('span',{class:'iq-art iq-'+entity.kind},tycheIcon(entity.kind==='person'?'imperator':entity.kind==='company'?'community':'clapper'));
+    const path=validArtPath(entity.image||entity.profile_path||entity.poster_path||entity.logo_path);
+    if(path){
+      const img=el('img',{alt:'',loading:'lazy',decoding:'async',onerror:()=>img.remove()});
+      img.src='https://image.tmdb.org/t/p/'+(entity.kind==='person'?'w185':'w342')+path;
+      art.append(img);
+    }
+    return art;
+  }
+  function iqEntityCard(e,action){
+    const known=stringList((e.known_for||[]).map(t=>t?.title||t?.name)).slice(0,3);
+    const subtitle=stringList([iqKinds[e.kind],e.known_for_department,countryName(str(e.origin_country))]).join(' · ');
+    return iqButton([iqArt(e),el('span',{class:'iq-entity-body'},el('strong',{},e.name),el('span',{},subtitle),known.length?el('small',{},known.join(' · ')):null),el('span',{'aria-hidden':'true'},'›')],action,{class:'iq-entity','data-focus-key':e.kind+':'+e.id});
+  }
+  function iqSharedPicker(q){
+    let request=0;
+    const field=el('input',{type:'search','aria-label':'Search for people or studios',placeholder:'Find a person or studio…',required:true,maxlength:150});
+    const host=el('div',{class:'iq-candidates','aria-live':'polite'});
+    field.addEventListener('input',()=>{request++;host.replaceChildren();});
+    const active=e=>iqSame(e,q.entity)||q.shared.some(c=>iqSame(c,e));
+    async function search(n){
+      const token=++request,query=field.value.trim();
+      if(!query)return;
+      host.replaceChildren(loading('Finding people and studios…'));
+      try{
+        const responses=await Promise.all(['people','companies'].map(async kind=>(await basherApi('universal',{query,kind,media:q.media,page:n}))[kind]));
+        if(token!==request||!iqActive(q)||!field.isConnected)return;
+        const candidates=responses.flatMap(r=>r?.results||[]).filter(e=>iqValid(e)&&!active(e));
+        const total=Math.max(...responses.map(iqPages));
+        const choose=e=>{
+          if(!iqActive(q)||active(e))return;
+          closeModal();q.shared.push(e);return iqFetch(q);
+        };
+        host.replaceChildren(...(candidates.length?candidates.map(e=>iqEntityCard(e,()=>choose(e))):[notice('No other matches on this page.')]));
+        if(total>1)host.append(el('div',{class:'iq-pager'},iqButton('Previous',()=>search(n-1),{disabled:n<=1}),n+' / '+total,iqButton('Next',()=>search(n+1),{disabled:n>=total})));
+      }catch(e){if(request===token&&host.isConnected)host.replaceChildren(notice(safeError(e),'error'));}
+    }
+    const form=el('form',{class:'iq-find',onsubmit:e=>{e.preventDefault();void search(1);}},field,el('button',{type:'submit',class:'primary'},'Find'));
+    openQuickModal('Shared credits',form,host);field.focus();
+  }
+  function iqAbout(q){
+    const e=q.info||q.entity;
+    const fields=[['Born',e.birthday],['Birthplace',e.place_of_birth],['Died',e.deathday],['Headquarters',e.headquarters],['Origin',countryName(str(e.origin_country))],['Founded',e.founded||e.founding_date],['Parent studio',e.parent_company?.name]];
+    const text=e.biography||e.description||e.overview;
+    openQuickModal(e.name,el('div',{class:'iq-about'},fields.filter(x=>x[1]).map(([label,value])=>el('p',{},el('strong',{},label+' · '),value)),el('p',{},text||'No biography or background is listed for this profile.')));
+  }
+  function iqMode(q){
+    if(!q.entity)return viewMode('search');
+    if(q.mode)return q.mode;
+    return matchMedia('(max-width: 700px)').matches||isLean()?'list':viewMode('search');
+  }
+  function iqHeader(q){
+    const info=q.info||q.entity,prev=iqTrail.at(-1);
+    const label=prev?.detail?'Back to title':prev?.profile?'Back to profile':prev?.page==='library'?'Archive':prev?.page==='profile'?'Persona':state.search.iq?'Search results':'Inquire';
+    const views=viewControl('search');
+    views.setAttribute('aria-label','Credits view mode');
+    for(const btn of views.children){
+      btn.removeAttribute('data-action');
+      const mode=btn.dataset.value;
+      btn.setAttribute('aria-pressed',String(iqMode(q)===mode));
+      btn.addEventListener('click',()=>{q.mode=mode;renderSearchResults();});
+    }
+    const top=el('div',{class:'iq-top'},iqButton('‹ '+label,iqBack,{class:'primary'}),views);
+    const jobs={Editing:'Editor',Sound:'Sound',Casting:'Casting',Makeup:'Makeup',Costume:'Costume',Design:'Production design',Effects:'Visual effects',Acting:'Actor',Directing:'Director',Writing:'Writer',Producing:'Producer',Cinematography:'Cinematographer',Music:'Composer'};
+    const credits=stringList([info.known_for_department,...q.roles]).map(r=>jobs[r]).filter(Boolean).slice(0,3);
+    const subtitle=iqIsPerson(q)?credits.join(' · ')||str(info.known_for_department)||'Person':iqIsCollection(q)?'Film collection':stringList(['Studio',countryName(str(info.origin_country))]).join(' · ');
+    const awards=iqIsPerson(q)?ledgerAwards(info.id,info.name):null;
+    const infoButton=iqButton([iqArt(info),el('span',{class:'iq-info-text'},el('strong',{},info.name),el('span',{},subtitle),awards?.nominations?el('small',{class:'iq-wins'},awards.wins+' Oscar win'+(awards.wins===1?'':'s')+' · '+awards.nominations+' nomination'+(awards.nominations===1?'':'s')):null)],()=>iqAbout(q),{class:'iq-info','aria-label':'About '+info.name});
+    const roleButtons=q.roles.length>1?q.roles.map(role=>iqButton(role,()=>{
+      q.role=role;q.f.billing='';q.f.award='';iqPage(q,1);
+    },{'aria-pressed':String(role===q.role),'data-focus-key':'role:'+role})):null;
+    const links=el('div',{class:'iq-links'},iqButton('About',()=>iqAbout(q)),followButton(info,q.media),q.shared.length<4?iqButton('Shared credits',()=>iqSharedPicker(q)):null);
+    const current=el('div',{class:'iq-shared'},q.shared.map(e=>iqButton(e.name+' ×',()=>{
+      q.shared=q.shared.filter(v=>!iqSame(e,v));return iqFetch(q);
+    },{class:'primary','aria-label':'Remove '+e.name})));
+    return el('div',{class:'iq-head'},top,infoButton,links,roleButtons?el('div',{class:'iq-roles'},roleButtons):null,q.shared.length?current:null);
+  }
+  function iqTrophy(win){
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');
+    svg.setAttribute('aria-hidden','true');svg.setAttribute('viewBox','0 0 20 20');
+    p.setAttribute('d','M4.5 2H15.5V6Q15.5 13 10 13Q4.5 13 4.5 6ZM4 4H1Q1 9 5.5 9.5M16 4H19Q19 9 14.5 9.5M10 13V17M5.5 18H14.5');
+    p.setAttribute('stroke','currentColor');p.setAttribute('stroke-width','1.5');p.setAttribute('fill',win?'currentColor':'none');svg.append(p);return svg;
+  }
+  function iqTitleCard(q,r,mode){
+    const {t,saved,roleText,award}=r,win=award==='winner';
+    if(!state.runtimeCache.get(t.key)?.detailsLoaded)state.runtimeCache.set(t.key,t);
+    const runtime=duration(r.facets?.runtime||saved?.runtime||state.runtimeCache.get(t.key)?.runtime||t.runtime);
+    const scoreLine=[r.votes?'TMDB '+formatRating(r.rating):'',saved?.rating!=null?'You '+formatRating(saved.rating):'',saved?statuses[saved.status]:''].filter(Boolean).join(' · ');
+    const body=el('span',{class:'iq-copy'},el('strong',{},t.title),el('span',{class:'iq-credit'},[t.year,roleText,runtime].filter(Boolean).join(' · ')),
+      award?el('span',{class:'iq-award'+(win?' iq-wins':'')},iqTrophy(win),win?'Oscar winner':'Oscar nominee'):null,
+      scoreLine?el('small',{class:'iq-extra'},scoreLine):null);
+    const open=iqButton([mode==='dots'?null:poster(t),body],()=>openDetails(t.key),{class:'iq-item','data-focus-key':'film:'+t.key});
+    return el('article',{class:'iq-title'},open,quickButton(t));
+  }
+  function iqGroupBar(q){
+    const keys=Object.keys(q.groups);
+    if(keys.length<2)return null;
+    return el('div',{class:'iq-groups'},keys.map(k=>iqButton([iqGroups[k],el('small',{},q.groups[k].total_results||q.groups[k].results.length)],()=>{
+      if(q.group===k)return;
+      q.group=k;q.ready=false;q.rows=[];q.entities=null;return iqFetch(q,1);
+    },{'aria-pressed':String(q.group===k),'data-focus-key':'category:'+k})));
+  }
+  function iqBody(q){
+    const nodes=[];
+    if(q.entity)nodes.push(iqHeader(q));
+    else nodes.push(iqGroupBar(q));
+    if(q.missing)nodes.push(notice('Some categories could not load.', '',iqButton('Retry',iqRefresh)));
+    if(q.ready&&!q.entities){
+      nodes.push(iqFilters(q));
+      if(q.searchGenres?.length)nodes.push(el('div',{class:'iq-shared'},q.searchGenres.map(g=>iqButton(g+' ×',()=>{
+        q.searchGenres=q.searchGenres.filter(v=>v!==g);state.genres.delete(g);renderSearchFilters();return iqFetch(q);
+      },{'aria-label':'Remove '+g}))));
+    }
+    if(q.busy){
+      nodes.push(loading(q.busy));
+      if(q.ready||q.busy.startsWith('Checking'))nodes.push(el('div',{class:'iq-pager'},iqButton('Cancel',()=>{
+        q.ticket++;q.busy='';q.error='Search cancelled.';renderSearchResults();
+      })));
+      return nodes;
+    }
+    if(q.error){
+      nodes.push(notice(q.error,'error',iqButton('Retry',()=>q.ready?iqFetch(q,q.page,false,true):iqRefresh())));
+      return nodes;
+    }
+    if(q.warning)nodes.push(notice(q.warning));
+    if(q.scanned)nodes.push(notice('Filtered '+q.scanned+' of '+q.pages+' source pages.', '',iqButton('Check more',()=>{
+      q.limit=q.scanned+10;return iqFetch(q,q.page);
+    })));
+    const list=q.entities||iqSorted(q);
+    const pages=q.local?Math.max(1,Math.ceil(list.length/iqPageSize)):q.pages;
+    q.page=Math.min(q.page,pages||1);
+    const count=q.local?list.length:q.total;
+    const visible=q.local?list.slice((q.page-1)*iqPageSize,q.page*iqPageSize):list;
+    const scope=q.local&&q.entity&&!q.scanned?q.rows.filter(r=>!q.role||r.roles.some(x=>iqRole(x)===q.role)):[];
+    const watched=scope.length?scope.reduce((n,r)=>n+Number(findItem(r.t.key)?.status==='watched'),0):0;
+    const progress=scope.length?iqButton(watched+' of '+scope.length+' watched · '+Math.round(100*watched/scope.length)+'%',()=>iqApply(q,{...q.f,status:q.f.status==='unseen'?'':'unseen'}),{'aria-pressed':String(q.f.status==='unseen'),title:'Toggle unwatched titles'}):null;
+    const pageText=pages>1?' · Page '+q.page+' of '+pages:'';
+    const caption=q.entities?'match'+(count===1?'':'es'):'title'+(count===1?'':'s');
+    nodes.push(el('div',{class:'iq-summary'},el('span',{},count+' '+caption+pageText),progress,iqButton(tycheIcon('refresh'),iqRefresh,{'aria-label':'Refresh results'})));
+    if(!visible.length){
+      const reset=q.entities||!q.entity&&!Object.keys(q.groups).length?null:iqButton('Reset filters',()=>{
+        if(!q.entity){q.searchGenres=[];state.genres.clear();state.searchDecade='all';renderSearchFilters();}
+        return iqApply(q,iqDefaults(q));
+      });
+      nodes.push(empty('No matches',reset?'Try a different filter or search.':'Try a different search.',reset));
+    }
+    else if(q.entities)nodes.push(el('div',{class:'iq-entities'},visible.map(e=>iqEntityCard(e,()=>openLedgerProfile(e,q.media)))));
+    else {
+      const mode=iqMode(q);
+      nodes.push(el('div',{class:'iq-titles iq-'+mode},visible.map(r=>iqTitleCard(q,r,mode))));
+    }
+    nodes.push(iqPager(q,pages));
+    return nodes;
+  }
+  function iqRender(){
+    const section=$('search');
+    if(iqCurrent&&state.media!==iqCurrent.media){
+      const e=iqCurrent.entity;
+      iqTrail.length=0;
+      iqCurrent=iqIsCollection(iqCurrent)?null:iqNew({entity:e,busy:'Loading credits…'});
+      const q=iqCurrent;
+      if(q)queueMicrotask(()=>{if(iqActive(q))void iqFetch(q);});
+    }
+    const q=iqCurrent||state.search.iq;
+    section.classList.toggle('iq-profile',!!iqCurrent);
+    section.classList.toggle('iq-directory',!!q?.entities);
+    section.classList.toggle('iq-results',!!state.search.iq);
+    if(iqCurrent){
+      if(!$('iq-screen'))section.append(el('section',{id:'iq-screen','aria-live':'polite'}));
+      set('iq-screen',iqBody(q));
+      return true;
+    }
+    $('iq-screen')?.remove();
+    if(!q)return false;
+    $('search-results-section').hidden=false;
+    $('result-count').textContent='';
+    set('search-results',iqBody(q));
+    return true;
+  }
+
+
   try{brandTyche();tycheMotion()}catch(err){console.warn('Tyche decorations unavailable',err)}
+  installTapDismiss();
   try{installPullRefresh()}catch(err){console.warn('Pull refresh unavailable',err)}
   void perform(bootstrap);
 })();

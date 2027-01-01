@@ -13,10 +13,10 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=1511-final">
-  <link rel="stylesheet" href="tyche-wordmark.css?v=1511-final">
-  <script defer src="cloud.js?v=1511-final"></script>
-  <script defer src="app.js?v=1511-final"></script>
+  <link rel="stylesheet" href="styles.css?v=20-final">
+  <link rel="stylesheet" href="tyche-wordmark.css?v=20-final">
+  <script defer src="cloud.js?v=20-final"></script>
+  <script defer src="app.js?v=20-final"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -66,7 +66,8 @@
       </section>
       <section id="search" class="screen" hidden aria-labelledby="search-title">
         <div class="page-heading"><div><h1 id="search-title">Inquire</h1></div><div id="search-view"></div></div>
-        <form id="search-form" class="search-form" role="search"><label class="sr-only" for="query">Search movies and TV</label><div class="search-field"><button id="basher-search-submit" type="submit" class="icon-button" aria-label="Search" title="Search">⌕</button><input id="query" type="search" placeholder="Search titles…" autocomplete="off" enterkeyhint="search"><button id="clear-query" type="button" aria-label="Clear search" title="Clear search" hidden>×</button><span id="basher-search-filter-slot"></span></div></form>
+        <form id="search-form" class="search-form" role="search"><label class="sr-only" for="query">Search titles, people, studios and collections</label><div class="search-field"><button id="basher-search-submit" type="submit" class="icon-button" aria-label="Search" title="Search">⌕</button><input id="query" type="search" placeholder="Search titles, people, studios…" autocomplete="off" enterkeyhint="search"><button id="clear-query" type="button" aria-label="Clear search" title="Clear search" hidden>×</button><span id="basher-search-filter-slot"></span></div></form>
+        <div id="dl-journal"></div>
         <div id="search-filters"></div>
         <section id="search-results-section" class="section-block" aria-labelledby="results-title" hidden><div class="section-heading"><h2 id="results-title">Results</h2><span id="result-count" class="muted"></span></div><div id="search-results" aria-live="polite"></div></section>
         <div id="discovery-tabs" class="tabs discovery-tabs"
