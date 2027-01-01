@@ -3,14 +3,31 @@
 const scope = new URL(self.registration.scope);
 const PREFIX = 'film-ledger-preview-static-';
 const SCOPE_PREFIX = PREFIX + encodeURIComponent(scope.pathname) + ':';
-const CACHE = SCOPE_PREFIX + '210-inline';
+const CACHE = SCOPE_PREFIX + 'basher-final';
 const CORE = [
   './index.html', './styles.css?v=210-inline', './tyche-wordmark.css?v=210-final',
-  './cloud.js?v=210-final', './app.js?v=210-inline', './manifest.webmanifest',
+  './cloud.js?v=210-final', './lines.css?v=basher-final',
+  './honores.css?v=basher-final',
+  './orbis.css?v=basher-final',
+  './honores-engine.js?v=basher-final',
+  './honores-art.js?v=basher-final',
+  './orbis.js?v=basher-final',
+  './honores.js?v=basher-final',
+  './app.js?v=basher-final', './manifest.webmanifest',
   './imperial-cinema.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
-  './avatars/augustus.webp', './avatars/caesar.webp', './avatars/aurelius.webp',
-  './avatars/livia.webp', './avatars/hadrian.webp', './avatars/agrippa.webp',
-  './avatars/cicero.webp', './avatars/scipio.webp', './avatars/centurion.webp', './avatars/gladiator.webp'
+  './honors/agrippa.webp',
+  './honors/arcana.webp',
+  './honors/augustus.webp',
+  './honors/aurelius.webp',
+  './honors/caesar.webp',
+  './honors/centurion.webp',
+  './honors/cicero.webp',
+  './honors/gladiator.webp',
+  './honors/hadrian.webp',
+  './honors/imperator.webp',
+  './honors/laurel.webp',
+  './honors/livia.webp',
+  './honors/scipio.webp'
 ];
 const coreURLs = new Set(CORE.map(path => new URL(path, scope).href));
 const indexURL = new URL('./index.html', scope);

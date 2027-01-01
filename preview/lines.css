@@ -1,0 +1,38 @@
+/* Preserve the existing underline size and motion, including short controls. */
+html body button:not(.swatch):not(.poster-button),
+html body #modal.basher-filter-sheet .basher-sheet-genres>button.basher-sheet-chip,
+html body #modal.basher-filter-sheet .basher-sheet-actions>button.primary:not(.swatch),
+html body #modal .tv-calendar-days .tv-btn[aria-pressed=true]{
+  background-image:linear-gradient(90deg,transparent,currentColor 18%,currentColor 82%,transparent)!important
+}
+
+/* Paint only the horizontal borders already present in each layout. */
+html body :is(#shell,#modal,#landing) :is(
+  #library-tabs,#profile-tabs,#discovery-tabs,.ty-library-top,.ty-modus-nav,
+  .community-grid article,.rank-row,.stat-row,.ty-profile-editor-foot,.landing-footer,
+  .modal-top,.ty-cinema-tabs,.ty-detail-folder,.detail-controls,.ty-folder-form fieldset,
+  .ty-watch-panel .ty-provider,.ty-watch-links,.ty-extra-panel .ty-cinema-link,.ty-avatar-form .dialog-actions,
+  .basher-release-filter,.basher-stat-link,.basher-sheet-actions,.basher-auth-switchers,
+  .basher-account-security-form,.basher-ranking-editor-row,.basher-ranking-choice,.basher-hero-copy,
+  .iq-roles,.iq-groups,.iq-entity,.iq-controls,.iq-title,.iq-head,.iq-choices,
+  .dl-stack>.dl-action,.dl-stack>.dl-row,.dl-followed,.dl-keep,.tv-detail,.tv-calendar
+){
+  border-image:linear-gradient(90deg,transparent,var(--rule-ink,var(--ty-rule)) 16%,var(--rule-ink,var(--ty-rule)) 84%,transparent) 1 0 / 1 0!important
+}
+.basher-ranking-editor-row.selected{--rule-ink:var(--accent)}
+html .basher-hero-copy{--rule-ink:color-mix(in srgb,var(--ty-honor,#d9b976) 45%,transparent)}
+
+/* List cards can also carry a colored vertical edge. Tables collapse borders. */
+html body .list-card,.basher-release-stats tbody tr{
+  background-image:linear-gradient(90deg,transparent,var(--ty-rule) 16%,var(--ty-rule) 84%,transparent)!important;
+  background-size:100% 1px!important;background-repeat:no-repeat!important;background-origin:border-box!important
+}
+html body .list-card{border-bottom-color:transparent;background-position:center bottom!important}
+html body .ty-ranked-list .ty-ranked-title .list-card{background-image:none!important}
+.basher-release-stats tbody tr{border-top-color:transparent;background-position:center top!important}
+
+#profile-account .ho-name,.ty-modus-identity-text>h3{
+  width:fit-content;max-width:100%;padding-bottom:4px;
+  background:linear-gradient(90deg,transparent,var(--ty-gold) 50%,transparent) center bottom / 100% 1px no-repeat
+}
+#profile-account .ho-name{margin-inline:auto}

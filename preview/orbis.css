@@ -1,0 +1,108 @@
+/* Orbis · country medals */
+.orbis,.orbis-coin{--orbis-bronze:#cf956c;--orbis-silver:#bdc9d3;--orbis-gold:#dfbe78;--orbis-neutral:#454847;--orbis-ink:var(--accent-visible,var(--accent))}
+:root[data-theme=light] :is(.orbis,.orbis-coin){--orbis-bronze:#92512c;--orbis-silver:#4f6477;--orbis-gold:#89640a;--orbis-neutral:#c8cbc7}
+.orbis-t0{color:var(--muted)}
+.orbis-t1{color:var(--orbis-bronze)}
+.orbis-t2{color:var(--orbis-silver)}
+.orbis-t3{color:var(--orbis-gold)}
+.orbis-coin{display:block;width:100%;aspect-ratio:1;flex:none}
+.orbis-coin.orbis-t0{opacity:.56}
+.orbis-coin svg{display:block;width:100%;height:100%}
+.orbis{margin:1rem auto 0;width:min(100%,44rem);text-align:center;line-height:1.35;min-width:0}
+.orbis>div{scroll-margin-top:9rem}
+.orbis :is(h2,h3){font-weight:500;color:var(--orbis-ink)}
+.orbis h2,.orbis-detail h3{font-size:clamp(1.28rem,5.8vw,1.75rem)}
+.orbis button{background:none;border:0;min-height:44px;padding:0;color:var(--orbis-ink);line-height:1.35}
+.orbis .orbis-heading{display:flex;align-items:center;justify-content:center;gap:.85rem}
+.orbis-heading i{width:min(15%,4rem);display:block;height:1px;background:linear-gradient(90deg,transparent,currentColor);position:relative}
+.orbis-heading i:last-child{transform:rotate(180deg)}
+.orbis-heading i:after,.orbis-legend i{content:"";background:currentColor;display:block;width:.31rem;height:.31rem;transform:rotate(45deg)}
+.orbis-heading i:after{position:absolute;right:0;top:50%;translate:0 -50%}
+.orbis .orbis-caption{color:var(--muted);font-size:.93rem;margin:.24rem auto .48rem}
+.orbis-chart{position:relative;width:100%;isolation:isolate}
+.orbis-map{width:100%;height:auto;display:block;overflow:hidden;touch-action:pan-y pinch-zoom;-webkit-user-select:none;user-select:none}
+.orbis-map.is-zoomed{touch-action:none;cursor:grab}
+.orbis-grid,.orbis-land,.orbis-pin circle{vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.orbis-grid{fill:none;stroke:var(--line);stroke-width:.55;opacity:.72}
+.orbis-land{cursor:pointer;stroke:var(--bg);stroke-width:.55;fill:currentColor}
+.orbis-land.orbis-t0{color:var(--orbis-neutral)}
+.orbis-land.is-selected,.orbis-land:focus-visible{stroke:var(--text);stroke-width:1.8;outline:0;paint-order:fill stroke;filter:brightness(1.25)}
+.orbis-pin{pointer-events:none;fill:none;stroke:var(--text);stroke-width:1.25}
+.orbis-pin circle:first-child{opacity:.7;stroke-width:.75}
+.orbis-zoom{display:flex;align-items:center;justify-content:center;gap:.15rem}
+.orbis-zoom button{min-width:44px;color:var(--muted);line-height:1;font:1.25rem system-ui,sans-serif}
+.orbis-zoom button:nth-child(2){font:inherit;font-size:.88rem}
+.orbis-legend,.orbis-legend span{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:clamp(.8rem,4vw,1.65rem)}
+.orbis-legend{font-size:.92rem;font-variant-numeric:tabular-nums}
+.orbis-legend span{gap:.44rem}
+.orbis-legend i{width:.4rem;height:.4rem}
+.orbis-tools{margin:1.1rem 0 .28rem;padding-top:.48rem;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:.3rem;flex-wrap:wrap}
+.orbis-tools h3,.orbis-region h3{font-size:1.15rem}
+.orbis select.orbis-sort{color:var(--muted);padding-inline:.25rem;border:0;background:var(--bg);font-size:.95rem}
+.orbis input.orbis-search{width:100%;font-size:max(16px,1rem);margin-bottom:.35rem}
+.orbis .orbis-row{width:100%;display:grid;grid-template-columns:clamp(2.85rem,13vw,3.55rem) minmax(0,1fr) auto .65rem;align-items:center;gap:clamp(.45rem,2.3vw,.85rem);padding:.59rem .2rem;text-align:left;color:var(--text);scroll-margin-block:9rem 6rem}
+.orbis-country{display:grid;gap:2px;overflow-wrap:anywhere;font-size:1.05rem}
+.orbis small{font-size:.86rem;color:var(--muted)}
+.orbis-rank{font-size:.92rem}
+.orbis-row::after,.orbis-action::after,.orbis-back::before{display:inline-block;content:"";width:.45rem;height:.45rem;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor;transform:rotate(45deg)}
+.orbis-row::after{color:var(--muted)}
+.orbis-back::before{transform:rotate(-135deg)}
+.orbis-more{margin:.7rem auto}
+.orbis .orbis-more+.orbis-caption{max-width:42ch;margin-top:1.4rem;font-size:.86rem}
+.orbis-top{display:grid;grid-template-columns:1fr minmax(0,auto) 1fr;align-items:center;gap:.5rem;margin:0 0 1rem}
+.orbis-top h2{grid-column:2}
+.orbis .orbis-back,.orbis .orbis-action{display:inline-flex;align-items:center;justify-content:center;gap:.38rem;padding-inline:.4rem}
+.orbis .orbis-back{justify-self:start;color:var(--muted);font-size:.92rem}
+.orbis-region .orbis-map{margin-top:.7rem}
+.orbis-region .orbis-row{width:min(100%,26rem);margin:.5rem auto 0;border-bottom:1px solid var(--line);padding-bottom:1.25rem;grid-template-columns:clamp(3.5rem,18vw,5rem) minmax(0,1fr) auto .5rem}
+.orbis-region .orbis-country>span{color:var(--orbis-ink);font-size:1.25rem}
+.orbis-detail>.orbis-coin{width:clamp(7rem,48vw,13.6rem);margin:1rem auto}
+.orbis-detail>.orbis-heading{font-size:1.11rem;margin-top:.54rem}
+.orbis-detail .orbis-caption{font-size:.87rem;margin-top:.48rem}
+.orbis-steps{display:flex;align-items:center;justify-content:space-evenly;max-width:26rem;gap:.5rem;margin:1.55rem auto 1.15rem}
+.orbis-steps>div{display:grid;gap:.18rem;justify-items:center}
+.orbis-steps .orbis-coin{width:clamp(2.8rem,16vw,4.45rem)}
+.orbis-steps .pending .orbis-coin{opacity:.58}
+.orbis-progress{display:block;margin:.8rem auto;width:min(60%,15rem);height:3px;appearance:none;border:none;background:var(--line)}
+.orbis-progress::-webkit-progress-bar{background:var(--line)}
+.orbis-progress::-webkit-progress-value{background:currentColor}
+.orbis-progress::-moz-progress-bar{background:currentColor}
+.orbis-goal{font-size:.95rem}
+.orbis-actions{display:flex;align-items:center;justify-content:center;gap:.25rem 1rem;flex-wrap:wrap;margin:1.1rem auto 0;max-width:25rem}
+.orbis-lean .orbis-row{padding-block:.37rem;grid-template-columns:2.3rem minmax(0,1fr) auto .65rem}
+.orbis-lean .orbis-detail>.orbis-coin{width:min(36vw,9rem)}
+@media (hover:hover){
+ .orbis-land:hover{stroke:var(--text);stroke-width:1.2}
+ .orbis button:hover:enabled{background:color-mix(in srgb,var(--orbis-ink) 5%,transparent)}
+}
+@media (max-width:380px){
+ .orbis-legend{font-size:.83rem;gap:.7rem}
+ .orbis-legend span{gap:.35rem}
+ .orbis-actions{font-size:.92rem;gap:.15rem .45rem}
+}
+.orbis .orbis-chart{position:relative}
+.orbis .orbis-label{position:absolute;translate:-50% -50%;pointer-events:none;font-size:clamp(.82rem,3.8vw,1.05rem);text-align:center;max-width:46%;overflow-wrap:anywhere;color:#fff7e5;text-shadow:0 1px 3px #141514,1px 0 2px #141514,-1px 0 2px #141514,0 -1px 3px #141514}
+.orbis-region .orbis-map{mask-image:linear-gradient(transparent,#000 12% 88%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 12% 88%,transparent)}
+.orbis-region .orbis-land:not(.is-selected){opacity:.82}
+.orbis .orbis-country>span{color:var(--text)}
+.orbis .orbis-region .orbis-country>span,.orbis .orbis-actions button.orbis-action{color:var(--orbis-ink)!important}
+.orbis .orbis-goal{color:var(--text);text-wrap:balance}
+.orbis .orbis-row+.orbis-row{border-top:1px solid var(--line)!important}
+.orbis .orbis-sort{appearance:none;-webkit-appearance:none;text-align:right}
+.orbis .orbis-tools::after{content:"";display:block;width:.43rem;height:.43rem;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:translateY(-20%) rotate(45deg);margin-right:.4rem;pointer-events:none}
+.orbis .orbis-tools h3{margin-right:auto}
+.orbis .orbis-tools{flex-wrap:nowrap}
+.orbis .orbis-tools select.orbis-sort{border-bottom:0!important;flex:none}
+.orbis .orbis-sort{padding-inline-end:.3rem}
+@media(max-width:380px){
+ .orbis .orbis-tools h3{font-size:1rem}
+ .orbis .orbis-tools select.orbis-sort{font-size:.78rem}
+ .orbis .orbis-tools h3{font-size:.93rem}
+ .orbis .orbis-row{grid-template-columns:2.4rem minmax(0,1fr) .55rem;grid-template-rows:auto auto;gap:.12rem .64rem}
+ .orbis .orbis-row .orbis-coin,.orbis .orbis-row::after{grid-row:1/3}
+ .orbis .orbis-row::after{grid-column:3}
+ .orbis .orbis-row .orbis-country{display:contents}
+ .orbis .orbis-row .orbis-country>span{font-size:1rem;grid-row:1;grid-column:2}
+ .orbis .orbis-row .orbis-country small,.orbis .orbis-row .orbis-rank{grid-row:2;grid-column:2;font-size:.79rem}
+ .orbis .orbis-row .orbis-rank{justify-self:end}
+}
