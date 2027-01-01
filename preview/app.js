@@ -3098,7 +3098,7 @@
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
       setting('Metadata','Film Ledger uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data is supplied via TMDB / JustWatch.'),
       setting('Academy Awards','Individual credits indexed through the 98th ceremony. Coverage varies by film.',el('a',{href:'https://github.com/mattgrosso/film-awards-api',target:'_blank',rel:'noopener noreferrer',class:'dl-gold'},'Film Awards API ↗')),
-      setting('Version','Basher 2.0.1'));
+      setting('Version','Basher 2.0.2'));
     if(isLean()){
       for(const row of appearancePanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="size"],[data-action="interface"]'))row.remove();
     }
