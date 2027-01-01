@@ -4,8 +4,8 @@
   const stamp=value=>typeof value==='string'&&/^\d{4}-\d\d-\d\dT/.test(value)&&Number.isFinite(Date.parse(value))?new Date(value).toISOString():'';
   const earlier=(a,b)=>!a?b:!b?a:a<b?a:b;
   const validKey=k=>/^(movie|tv):[1-9]\d{0,12}$/.test(k);
-  const awardKey=k=>/^(?:[1-9]|[123]\d|40|[A-Z]{2})$/.test(k);
-  const titleIds=['imperator','archive','exile','secrets','orbis'];
+  const awardKey=k=>/^(?:[1-9]|[1-5]\d|[A-Z]{2})$/.test(k);
+  const titleIds=['imperator','archive','exile','secrets','orbis',...Array.from({length:19},(_,i)=>'genera-'+(41+i))];
   function clean(raw){
     const b={events:[],picks:{},dates:{},featured:[],title:'',since:'',chosenAt:''};
     if(!raw||typeof raw!=='object')return b;
@@ -17,7 +17,7 @@
     for(const [id,row] of Object.entries(raw.dates||{})){
       if(!awardKey(id)||!Array.isArray(row))continue;
       const dates=[];
-      for(const v of row.slice(0,Number(id)===33?1:3)){
+      for(const v of row.slice(0,[33,59].includes(+id)?1:3)){
         const at=stamp(v);if(!at)break;dates.push(at);
       }
       if(dates.length)b.dates[id]=dates;
@@ -93,6 +93,13 @@
   function remember(key,d){
     if(!validKey(key)||!d||!d.id&&!d.tmdbId)return;
     const prev=index.get(key)||{},m={...prev};
+    if(key.startsWith('movie:')){
+      const genres=globalThis.LedgerAwards.genreIds(d);
+      if(genres.length)m.genreIds=genres;
+      // A fresh detail response can have no genre listing. Distinguish it
+      // from older cached credits that never requested or stored genres.
+      else if(d.credits||d.detailsLoaded)m.genreCheckedAt=Date.now();
+    }
     if(Number.isFinite(d.vote_count))m.voteCount=d.vote_count;
     const origin=[d.origin_country,d.countries,d.production_countries?.map?.(c=>c.iso_3166_1)].flat().filter(x=>typeof x==='string'&&/^[A-Z]{2}$/.test(x));
     if(origin.length)m.countries=[...new Set(origin)];
@@ -116,7 +123,7 @@
       document.getElementById('modal-body').scrollTop=0;
     }
     const awards=globalThis.LedgerAwards, orbis=globalThis.LedgerOrbis;
-    let group='Cinema',lastGeneration=-1,report,dirty=false,timer,joining=-1,job,sequence=0;
+    let group='Cinema',genreScope='All',lastGeneration=-1,report,dirty=false,timer,joining=-1,job,sequence=0;
     // Category changes and profile redraws reuse the same report. Any library
     // commit, metadata update, calendar change or account transition invalidates it.
     let evaluated;
@@ -146,7 +153,7 @@
     }
     function evaluate(){
       if(lastGeneration!==state.generation){
-        lastGeneration=state.generation;dirty=false;group=state.media==='tv'?'Series':'Cinema';report=null;sequence++;
+        lastGeneration=state.generation;dirty=false;genreScope='All';group=state.media==='tv'?'Series':'Cinema';report=null;sequence++;
       }
       const b=book(),date=now(),day=new Date().toDateString();
       if(report&&evaluated?.data===state.data&&evaluated.day===day&&evaluated.facts===factsRevision&&
@@ -198,7 +205,7 @@
       const shape=el('span',{class:'ho-art'+(locked?' ho-locked':''),'aria-hidden':'true'});
       if(orbis.codes.includes(String(id)))shape.append(orbis.icon(id,n||1));
       else if(+id===33)shape.append(el('img',{src:'honors/imperator.webp',alt:''}));
-      else if(+id>=34){
+      else if(+id>=34&&+id<=40){
         const idx=locked?7:+id-34;
         const col=(idx%4+.5)*106.5-50,y=(Math.floor(idx/4)+.5)*106.5-50;
         shape.append(el('span',{class:'ho-secret'+(locked?'':' ho-tier-'+n),style:{'background-position':col/326*100+'% '+y/113*100+'%'}}));
@@ -214,23 +221,48 @@
         ['archive','The Living Archive',gold(report.byId[4])&&report.films>=5000,'Reach Consul Gold and rate 5,000 different films.'],
         ['exile','The Exiled',gold(report.byId[37]),'Reach Gold on The Exile in Arcana.'],
         ['secrets','Keeper of Secrets',arcana.every(gold),'Reach Gold on all seven Arcana medals.'],
-        ['orbis','Orbis Dominus',goldCountries>=100,'Earn 100 Gold country medals in Orbis.']
+        ['orbis','Orbis Dominus',goldCountries>=100,'Earn 100 Gold country medals in Orbis.'],
+        ...report.awards.filter(a=>a.category==='Genera').map(a=>[
+          'genera-'+a.id,a.title,gold(a),a.genre?'Reach Gold in '+a.genre+'.':a.description,a
+        ])
       ];
     }
-    const glint=([id,label])=>el('span',{class:'ho-title ho-'+id+(isLean()?' ho-still':'')},el('span',{},label));
-    function titles(){
-      const options=titleInfo();
+    const alphabetical=(a,b)=>a.localeCompare(b,'en',{sensitivity:'base'});
+    const sortTitle=label=>label.replace(/^(?:The|An|A) /i,'');
+    function glint([id,label,,,a],still=false){
+      return el('span',{class:'ho-title ho-'+id+(isLean()||still?' ho-still':''),
+        style:a?{'--ho-tone':a.color}:undefined},el('span',{},label));
+    }
+    function tabs(labels,active,change,description,cls){
+      return el('div',{class:cls,role:'group','aria-label':description},labels.map(k=>
+        mk(k,()=>change(k),'ho-tab',{'aria-pressed':String(k===active),'data-focus-key':cls+'-'+k})));
+    }
+    function titles(scope='All'){
+      if(typeof scope!=='string')scope='All';
+      const options=titleInfo().sort((a,b)=>alphabetical(sortTitle(a[1]),sortTitle(b[1])));
       const selected=options.some(([id,,open])=>open&&book().title===id);
-      showModal('Distinguished titles',el('div',{class:'ho-dialog'},options.map(info=>{
-        const [id,label,open,goal]=info;
-        return mk([glint(info),small(open?book().title===id?'Selected':'Select title':goal)],()=>{choose({title:id});closeModal();},'ho-choice',{'aria-pressed':String(open&&book().title===id),disabled:!open});
-      }),selected?mk('Hide title',()=>{choose({title:''});closeModal();}):null));
+      const category=([id,,,,a])=>a?'Genera':id==='orbis'?'Orbis':'Imperial';
+      const choices=options.filter(info=>scope==='All'||scope===category(info));
+      showModal('Distinguished titles',el('div',{class:'ho-dialog ho-titles'},
+        tabs(['All','Genera','Imperial','Orbis'],scope,titles,'Title categories','ho-scopes'),
+        choices.map(info=>{
+          const [id,label,open,goal,a]=info;
+          const active=open&&book().title===id;
+          const select=()=>{choose({title:id});closeModal();};
+          const attrs={'aria-pressed':String(active),disabled:!open};
+          if(!a)return mk([glint(info,!active),small(open?active?'Selected':'Select title':goal)],
+            select,'ho-choice ho-classic',attrs);
+          return mk([medal(a.id,3,!open),el('span',{},glint(info,!active),
+            small((a.genre||'Genera')+' · '+a.colorName),!open?small(goal):null),
+            el('span',{class:'ho-indicator','aria-hidden':'true'},active?'✓':open?'›':'')],
+            select,'ho-choice ho-'+id,attrs);
+        }),selected?mk('Hide title',()=>{choose({title:''});closeModal();}):null));
     }
     function showcase(){
       const list=book().featured.filter(level).slice(0,slots());
       if(isLean()||!list.length)return null;
       return el('section',{class:'ho-show'},el('div',{class:'ho-show-head'},heading('Medal showcase'),mk('Edit',()=>editor())),
-        row(list.map(id=>mk(medal(id),()=>details(id),'ho-badge',{'aria-label':name(id)+(+id===33?'':' · '+tierNames[level(id)])}))));
+        row(list.map(id=>mk(medal(id),()=>details(id),'ho-badge',{'aria-label':name(id)+([33,59].includes(+id)?'':' · '+tierNames[level(id)])}))));
     }
     function profile(){
       evaluate();
@@ -239,7 +271,7 @@
     }
     function editor(){
       let selected=book().featured.filter(level).slice(0,slots());
-      const available=Object.keys(book().dates).filter(k=>level(k)&&(report.byId[k]||orbis.codes.includes(k)));
+      const available=Object.keys(book().dates).filter(k=>level(k)&&(report.byId[k]||orbis.codes.includes(k))).sort((a,b)=>alphabetical(name(a),name(b)));
       const paint=()=>{
         const root=el('div',{class:'ho-dialog'},small('Choose up to '+slots()+' medals. Tap them in display order.'),
           el('div',{class:'ho-edit-count','aria-live':'polite'},selected.length+' of '+slots()+' selected'),
@@ -271,9 +303,51 @@
       const rows=Object.entries(book().dates).flatMap(([id,dates])=>dates.map((date,i)=>({id,date,n:i+1}))).filter(r=>report.byId[r.id]||orbis.codes.includes(r.id));
       rows.sort((a,b)=>b.date.localeCompare(a.date)||(+b.id===33)-(+a.id===33)||b.n-a.n);
       showModal('Achievement history',el('div',{class:'ho-dialog'},rows.length?rows.map(({id,date,n})=>
-        mk([medal(id,n),el('span',{},name(id),small(+id===33?'Unlocked':tierNames[n])),el('time',{},pretty(date))],()=>details(id),'ho-history')):small('Your medal unlocks and dates will appear here.')));
+        mk([medal(id,n),el('span',{},name(id),small([33,59].includes(+id)?'Unlocked':tierNames[n])),el('time',{},pretty(date))],()=>details(id),'ho-history')):small('Your medal unlocks and dates will appear here.')));
     }
 
+    function renderGenera(root){
+      const apex=report.byId[59];
+      const members=report.awards.filter(a=>a.genreId).sort((a,b)=>alphabetical(a.genre,b.genre));
+      root.append(mk([medal(apex.id,1,!apex.tier),el('div',{},heading(apex.name),
+        small(apex.tier?'Gold in all '+apex.target+' genres':report.goldGenres+' of '+apex.target+' genres at Gold'),
+        !apex.tier?bar(apex):null)],()=>details(apex.id),'ho-apex'+(apex.tier?'':' ho-compact')),
+        tabs(['All','Earned','In progress'],genreScope,k=>{genreScope=k;renderProfile();},'Filter genres','ho-scopes'));
+      const visible=members.filter(a=>genreScope==='All'||(genreScope==='Earned'?a.tier>0:a.value>0&&a.tier<a.targets.length));
+      if(!visible.length){
+        root.append(small(genreScope==='Earned'?'Watch and rate two films in a genre to earn Bronze.':
+          apex.tier?'You’ve earned Gold in every genre.':'Genres you’ve started will appear here.'));
+        return;
+      }
+      root.append(el('div',{class:'ho-grid ho-genre-grid'},visible.map(a=>{
+        const max=a.tier===a.targets.length;
+        return mk([medal(a.id,a.tier||1,!a.tier),el('span',{},a.genre),small(a.name),
+          small(max?'Gold':a.progress),!max?bar(a):null],()=>details(a.id),
+          'ho-tile ho-genre'+(a.tier?' ho-earned':''),{'data-genre-id':a.genreId,'data-award-id':a.id,
+          'aria-label':a.genre+' · '+a.name+' · '+tierNames[a.tier]+(max?'':' · '+a.progress)});
+      })));
+    }
+    function genreDetails(a,graphic,change){
+      const info=titleInfo().find(([id])=>id==='genera-'+a.id);
+      const [id,,open]=info,capstone=!a.genreId;
+      const films=capstone?[]:state.data.items.filter(t=>t.type==='movie'&&t.status==='watched'&&
+        t.rating!=null&&awards.genreIds(t,getMeta(t)).includes(a.genreId));
+      const gold=a.targets[a.targets.length-1],left=gold-a.value;
+      const western=a.genreId===37;
+      const next=western?(left===1?'Western':'Westerns'):(left===1?'film':'films')+' in '+a.genre;
+      const message=open?el('div',{},small('Title unlocked'),glint(info)):
+        el('p',{},capstone?'Earn Gold in all '+gold+' genres':'Watch and rate '+left+' more '+next,
+          ' to unlock ',glint(info),'.');
+      showModal(a.name,el('div',{class:'ho-dialog ho-genre-detail'},graphic,change,message,
+        !open?[small(a.value+' of '+gold+(capstone?' genres at Gold':' to Gold')),
+          bar({percent:a.value/gold*100})]:null,
+        capstone?(open?small('Unlocked '+pretty(book().dates[a.id][0])):null):tierRows(a.id,a.goals),
+        row(feature(a.id,a.tier),open?book().title===id?mk('Distinguished titles',()=>titles('Genera')):
+          mk('Wear title',()=>{choose({title:id});closeModal();},'ho-accent'):null),
+        !capstone?row(films.length?mk('View films ('+films.length+')',()=>openStatTitles(a.genre,films)):null,
+          mk(western?'Find Westerns':'Find films',()=>suggest(a.id),'ho-accent')):
+          mk('View all medals',()=>{genreScope='All';group='Genera';state.profileTab='honores';closeModal();renderProfile();})));
+    }
     function details(id,reveal=false){
       if(orbis.codes.includes(String(id))){
         const n=level(id),count=report.countries[id]||0;
@@ -303,6 +377,7 @@
           graphic.replaceChildren(medal(id,i+1));
           for(const b of e.currentTarget.parentNode.children)b.setAttribute('aria-pressed',String(b===e.currentTarget));
         },'ho-tab',{'aria-pressed':String(i+1===(a.tier||1))}))):null;
+      if(a.category==='Genera')return genreDetails(a,graphic,change);
       showModal(unknown?'Secret medal':a.name,
         el('div',{class:'ho-dialog'},graphic,change,
           unknown?heading('Hint'):null,el('p',{},unknown?a.hint:a.description),
@@ -314,7 +389,7 @@
           +id===33||+id===37&&!unknown?mk('Distinguished titles',titles):null));
     }
     function requirements(){
-      return el('div',{class:'ho-steps'},['Cinema','Series','Discovery','Imperial','Arcana'].map(category=>{
+      return el('div',{class:'ho-steps'},['Arcana','Cinema','Discovery','Imperial','Series'].map(category=>{
         const group=report.awards.filter(a=>a.category===category&&a.id!==33);
         const left=group.find(a=>a.tier<a.targets.length);
         return mk([el('span',{},category),el('span',{},group.reduce((acc,a)=>acc+a.tier,0)+' / '+group.reduce((acc,a)=>acc+a.targets.length,0)+(left?' ›':''))],
@@ -339,7 +414,8 @@
     const eligible=t=>t.type==='movie'?t.rating!=null&&t.status==='watched':t.television?.tracking||t.status==='watched';
     const needsOrigin=t=>t.type==='movie'&&!/^[A-Z]{2}$/.test(t.countries?.[0]||'');
     const needsEntry=(t,m)=>!m.checked||(t.type==='tv'?Date.now()-m.checked>14*86400000:
-      !Number.isInteger(m.voteCount)||needsOrigin(t)&&!m.countries?.length);
+      !Number.isInteger(m.voteCount)||needsOrigin(t)&&!m.countries?.length||
+      (!m.genreCheckedAt||Date.now()-m.genreCheckedAt>=86400000)&&!awards.genreIds(t,m).length);
     function pending(t){
       if(!eligible(t))return false;
       const m=getMeta(t);
@@ -447,7 +523,7 @@
               }
               store(key,{...index.get(key),collectionParts:collections.get(id)});
             }
-            // A successful reply can still lack an origin or a vote count.
+            // A successful reply can still lack an origin, genre or vote count.
             // Avoid requesting that title again on every rating or app launch.
             if(needsEntry(t,m))store(key,{...index.get(key),retryAfter:Date.now()+86400000});
             failures=0;
@@ -490,7 +566,7 @@
       if(id===27){closeModal();surprise();return;}
       const tv=(id>=13&&id<=24)||id===38||id===39;
       const media=tv?'tv':'movie';
-      const label=country?orbis.name(country):id>=34&&!level(id)?'Arcana':name(id);
+      const label=country?orbis.name(country):id>=34&&id<=40&&!level(id)?'Arcana':name(id);
       const root=el('div',{class:'ho-dialog'},api.loading('Finding a new pick…'));
       showModal(label,root);
       const ticket=++sequence,gen=state.generation;
@@ -536,6 +612,7 @@
           return picks;
         }
         const params={include_adult:false,page:turn%15+1,sort_by:'popularity.desc'};
+        if(report.byId[id]?.genreId)params.with_genres=String(report.byId[id].genreId);
         if(country)params.with_origin_country=country;
         else if(id===6){
           const codes=orbis.codes.filter(c=>!report.countries[c]&&orbis.thresholds(c)[0]>=3);
@@ -547,7 +624,7 @@
           params['primary_release_date.gte']=d+'-01-01';params['primary_release_date.lte']=(d+9)+'-12-31';params.page=1+Math.floor(turn/12);
         }
         if(id===7){
-          const m=counted(watched.flatMap(t=>t.genreIds||[]));
+          const m=counted(watched.flatMap(t=>awards.genreIds(t,getMeta(t))));
           params.with_genres=String(cycle([28,12,16,35,80,99,18,10751,14,36,27,10402,9648,10749,878,53,10752,37].sort((a,b)=>(m.get(a)||0)-(m.get(b)||0))));
           params.page=1;
         }
@@ -580,13 +657,14 @@
       }).catch(()=>{if(valid())root.replaceChildren(small('Couldn’t load suggestions. Check your connection and try again.'),mk('Retry',()=>suggest(id,country,turn)));});
     }
     function render(){
-      const tabs=['Cinema','Series','Discovery','Arcana','Imperial','Orbis'];
+      const tabs=['Arcana','Cinema','Discovery','Genera','Imperial','Orbis','Series'];
       const root=el('div',{class:'ho-root'+(isLean()?' ho-lean':'')},
         el('div',{class:'ho-tabs',role:'group','aria-label':'Honores categories'},tabs.map(k=>
           mk(k,()=>{group=k;renderProfile();},'ho-tab',{'aria-pressed':String(k===group),'data-focus-key':'ho-group-'+k}))),
-        row(mk('Showcase',editor),mk('Titles',titles),mk('History',history)));
+        row(mk('History',history),mk('Showcase',editor),mk('Titles',titles)));
       const pending=creditInfo();
-      if(group==='Orbis'){
+      if(group==='Genera')renderGenera(root);
+      else if(group==='Orbis'){
         const world=orbis.render({counts:report.countries,find:code=>suggest(6,code),view:viewCountry,lean:isLean(),featureButton:feature,dates:book().dates});
         if(pending)root.append(pending);
         root.append(world);
@@ -614,7 +692,8 @@
         heading('Your history'),small('Unlock dates start when Film Ledger first recognizes a goal. Bulk updates and imports don’t add active days or rewatch credit.'),
         heading('An encore'),small('Log a rewatch after you finish. Each film or episode can earn one rewatch per day. Wait ten minutes between different rewatches.'),
         heading('Arcana'),small('Unlock each secret at Bronze, then keep going for Silver and Gold. Each tier has its own unlock date. You can showcase any earned tier. Distinguished titles require Gold.'),
-        heading('Imperator'),small('Reach Gold on all '+(report.awards.length-1)+' tiered medals. Orbis country medals are a separate collection.'))),'ho-about'));
+        heading('Genera'),small('Each watched and rated film in your archive counts once for every genre it belongs to. Bronze takes 2 films, Silver takes 5 and Gold takes 15. Gold unlocks a title. Earn all 18 Gold medals for Caesar.'),
+        heading('Imperator'),small('Reach Gold on all '+report.awards.filter(a=>a.category!=='Genera'&&a.id!==33).length+' core medals. Genera and Orbis are separate collections.'))),'ho-about'));
       return root;
     }
     // Let an active credits pass supply release dates before the release worker

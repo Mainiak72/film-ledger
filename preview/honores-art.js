@@ -207,14 +207,154 @@
       </g>`
   };
 
-  const glyphs = {...cinemaGlyphs,...seriesGlyphs,...imperialGlyphs,...discoveryGlyphs};
+  const sidearm = `
+  <g transform="translate(48 36) rotate(34)" fill="url(#ho-iron)" stroke="var(--bg)" stroke-linejoin="round">
+    <path d="M-26 -2.25h2l1.9-2h1.1l.35 2H7V2H-26Z" stroke-width="2.4" paint-order="stroke"/>
+    <path d="M-15 2.25H6" stroke-width="2.25"/>
+    <path d="M-16 2.6H6" stroke="currentColor" stroke-width="1.25"/>
+    <path d="M7 3C6.5 12.1 17.6 10.9 18.2 5.2M10 4q-.65 2 1.5 2.6" stroke="currentColor" stroke-width="1.6" fill="none"/>
+    <path d="M6-3H13Q16-3 17-1L17-4.5l2-.6.25 3.2 2.65 1.4q2 1.2 1.8 3.1c-.6 3.7 1.7 7.1 7.5 9.7L28 19c-6.2-1.7-8.9-4.5-10.9-10.5Q16 5 13 4.6H6Z" stroke-width="1.1" paint-order="stroke"/>
+    <path d="M16.3 4.3Q19.6 3.6 21 1.1" stroke-width="1.1" fill="none"/>
+    <rect x="3.5" y="-4.9" width="10.5" height="9.9" rx="1.8" stroke-width="1.15"/>
+    <path d="M5.8-2.2H10M5.8 1.05H10" stroke-width="1.2"/>
+    <circle cx="21.4" cy="7.8" r=".9" fill="var(--bg)" stroke="none"/>
+  </g>`;
+  const genreGlyphs = {
+    Bellator: `
+      ${[-42,42].map(a=>`<g transform="rotate(${a} 48 40.5)">
+        ${a>0?'<path d="M48 31V50" stroke="var(--bg)" stroke-width="12"/>':''}
+        <g fill="currentColor" stroke="none">
+          <path d="M48 10L52 20L51.7 53H44.3L44 20ZM40 56Q40.3 52 48 52Q55.7 52 56 56L54.7 57.6Q48 55.3 41.3 57.6Z"/>
+          <circle cx="48" cy="67" r="3.45"/>
+        </g>
+        <path d="M48 21V49.5" stroke="var(--bg)" stroke-width="1.85"/>
+        <path d="M48 55V66" stroke-width="4.1"/>
+      </g>`).join('')}`,
+    Viator: `
+      <circle cx="48" cy="41" r="16.4" stroke-width="2.4"/>
+      <path fill="currentColor" stroke="none" d="M35 28L48 35L61 28L54 41L61 54L48 47L35 54L42 41Z"/>
+      <path d="M48 18.9L53 36L70.1 41L53 46L48 63.1L43 46L25.9 41L43 36Z" fill="var(--bg)" stroke-width="1.8"/>
+      <path fill="currentColor" stroke="none" d="M48 19V41L43 36ZM70 41H48L53 36ZM48 63V41L53 46ZM26 41H48L43 46Z"/>
+      <circle cx="48" cy="41" r="3.3" fill="var(--bg)" stroke-width="2.1"/>`,
+    Somnium: `
+      <path fill="currentColor" stroke="none" d="M47.7 19.5C35.8 27 35.4 42 46.4 49.9Q55.9 56.8 68.4 50.4A22.1 22.1 0 1 1 47.7 19.5Z"/>
+      <path fill="currentColor" stroke="none" d="M59.8 18L62.1 24.9L69.3 26.4L63.3 30.6L64.1 37.9L58.2 33.5L51.5 36.5L53.9 29.5L49 24L56.3 24.6Z"/>
+      <path d="M58 38.2Q52.8 46.6 43.4 43.1M50 38.5L46.1 39.6" stroke-width="2.35"/>
+      <path d="M65.4 39L66.7 42.4L70 43.7L66.7 45L65.4 48.5L64.1 45L60.8 43.7L64.1 42.4Z" fill="currentColor" stroke="none"/>`,
+    Thalia: `
+      <g transform="rotate(-9 48 41)">
+        <path d="M29.5 20.3Q48 27.8 66.5 20.3V35C66.5 50.7 57.2 60.1 48 63.3C38.8 60.1 29.5 50.7 29.5 35Z" fill="currentColor" stroke-width="1.5"/>
+        <path d="M33.3 26Q48 31.8 62.7 26" stroke="var(--bg)" stroke-width="2"/>
+        <path d="M33.6 38.7Q38.4 28.8 45.3 37.3Q39.4 40 33.6 38.7ZM62.4 38.7Q57.6 28.8 50.7 37.3Q56.6 40 62.4 38.7ZM35.7 44.1Q48 51.2 60.3 44.1C55.8 60.1 40.2 60.1 35.7 44.1Z" fill="var(--bg)" stroke="none"/>
+        <path d="M48 39L46.7 43H49.3" stroke="var(--bg)" stroke-width="1.85"/>
+      </g>`,
+    Sicarius: `
+      <g transform="rotate(-8 48 37)" fill="currentColor" stroke="none">
+        <path d="M33 35L36.3 21.2Q37.1 17.6 41.4 18.9L47.2 21.2L55 19.6Q59.1 18.8 60 22.6L63 35Z"/>
+        <path d="M26 34.8Q48 32.4 70 34.8Q71.8 36 66 37.8Q49 42.4 30 37.8Q24 36.2 26 34.8Z"/>
+        <path d="M33 29.6Q48 32 63 29.6" fill="none" stroke="var(--bg)" stroke-width="2.35"/>
+      </g>
+      <path d="M38 41L41.1 48.2L48 53.1L54.9 48.2L59 38" stroke-width="2.55"/>
+      <path d="M48.4 39L59 36L55 46L48 51.7L50.3 46.3L47.6 46.3Z" fill="currentColor" stroke="none"/>
+      <path d="M27 47L36 43.5L44.8 64L27.2 56L34 54ZM69 47L60 43.5L51.2 64L68.8 56L62 54ZM45.5 55.5H50.5L49.2 59L50.5 64H45.5L46.8 59Z" fill="currentColor" stroke="none"/>`,
+    Veritas: `
+      ${[35,53].map(x=>`<g transform="translate(${x} 26.5)" stroke="none">
+        <circle r="8.15" fill="currentColor"/>
+        <path fill="var(--bg)" d="M-2-3.5a2 2 0 1 0 4 0a2 2 0 1 0-4 0M-5.2 2a2 2 0 1 0 4 0a2 2 0 1 0-4 0M1.2 2a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/>
+      </g>`).join('')}
+      <rect x="30" y="36.5" width="28" height="15.5" rx="2.25"/>
+      <path d="M58 41L69 36.4V52.1L58 47.5ZM44 52L35.5 63M44 52L52.5 63M44 52V63"/>
+      <path d="M35.5 42H47M35.5 46.5H42" stroke-width="2.3"/>`,
+    Tragoedia: `
+      <g transform="rotate(-8 48 41)" stroke="none">
+        <path fill="currentColor" d="M29 19Q48 26.5 67 19V35C67 49 58 61 48 64C38 61 29 49 29 35Z"/>
+        <path fill="var(--bg)" d="M33.5 37.5Q38.5 31 45.5 32C44 37 39.5 39 33.5 37.5ZM62.5 37.5Q57.5 31 50.5 32C52 37 56.5 39 62.5 37.5ZM38.5 55C41 45 55 45 57.5 55Q48 49.5 38.5 55ZM37.7 39.5C38.4 41.4 40.2 43.2 40.2 44.6A2.5 2.5 0 0 1 35.2 44.6C35.2 43.2 37 41.4 37.7 39.5Z"/>
+        <path stroke="var(--bg)" stroke-width="2" d="M34 30.7Q40 30 43.5 27M62 30.7Q56 30 52.5 27"/>
+      </g>`,
+    Familia: `
+      <path d="M48 18Q39 24 28.5 25V38Q29 54 48 63Q67 54 67.5 38V25Q57 24 48 18Z"/>
+      <path fill="currentColor" stroke="none" d="M48 23.5Q40.5 28 33 28.7V38Q33 51 48 58Q63 51 63 38V28.7Q55.5 28 48 23.5Z"/>
+      <path fill="var(--bg)" stroke="none" d="M48 49.5C44 46 37.5 42.2 37.5 37.1C37.5 31 44.5 30 48 34.7C51.5 30 58.5 31 58.5 37.1C58.5 42.2 52 46 48 49.5Z"/>`,
+    Arcanum: `
+      <g stroke="none">
+        <path fill="currentColor" d="M32 60Q35 47 46 40Q39 41 29 51L33 42L25 44L35 34L26 32L39 29Q32 24 30 16Q41 24 49 24L47 17L57 25L60 31L69.5 35Q71 36 70 39L68 44H65L63 48L61.5 44H57L55 47L54 43L49 42Q55 51 66 51L62 55Q55 55 48 50Q52 60 61.5 62Q45 66 32 60Z"/>
+        <path fill="var(--bg)" d="M46.8 28L56.5 31.5Q50 38 46.8 28ZM38 59Q40 50 46 46Q43 54 38 59Z"/>
+        <path stroke="var(--bg)" stroke-width="2.1" d="M37 25Q41 29 43.6 29.5M64 38L65.5 38.5"/>
+      </g>`,
+    Antiquitas: `
+      <path fill="currentColor" stroke="none" d="M25 31L48 18L71 31ZM32.5 36H37.5L38.5 56H31.5ZM58.5 36H63.5L64.5 56H57.5ZM42.5 56V47A5.5 5.5 0 0 1 53.5 47V56Z"/>
+      <circle cx="48" cy="26.2" r="2.45" fill="var(--bg)" stroke="none"/>
+      <path d="M29 35H67M29 56H67M26.5 61H69.5M42 35V37M48 35V37M54 35V37"/>
+      <path stroke-width="2" d="M31 39H39M57 39H65M31 53H39M57 53H65"/>`,
+    Mortis: `
+      <path fill="currentColor" stroke="none" d="M48 18C35 18 28 26 28 37Q28 42 31 45L30.5 50Q30.5 53 37 54L38 60Q39 63 48 63Q57 63 58 60L59 54Q65.5 53 65.5 50L65 45Q68 42 68 37C68 26 61 18 48 18Z"/>
+      <path fill="var(--bg)" stroke="none" d="M34 40Q34 35.5 38 36.5L45 39Q45 47 38 47Q33.5 47 34 40ZM62 40Q62 35.5 58 36.5L51 39Q51 47 58 47Q62.5 47 62 40ZM48 45Q54.5 54.5 48 52Q41.5 54.5 48 45Z"/>
+      <path stroke="var(--bg)" stroke-width="2.2" d="M43 57V63M48 56V64M53 57V63M53 18L48 25L52 26L48.5 31"/>`,
+    Apollo: `
+      <path d="M33 29H63M37 62H59"/>
+      <path stroke-width="2.1" d="M39 29V52M43.5 29V53M48 29V53M52.5 29V53M57 29V52"/>
+      <path fill="currentColor" stroke="none" d="M38 25C31 24 32 18 37 18C27 16 26 23 30 32C33 39 26 42 30 50Q32 55 40 57L39 62H57L56 57Q64 55 66 50C70 42 63 39 66 32C70 23 69 16 59 18C64 18 65 24 58 25C68 32 58 39 61 46Q62 51 48 51Q34 51 35 46C38 39 28 32 38 25Z"/>
+      <path stroke="var(--bg)" stroke-width="2" d="M42 55.8Q48 57 54 55.8"/>`,
+    Aenigma: `
+      <circle cx="42.2" cy="35.5" r="14.8" stroke-width="2.9"/>
+      <path d="M31.8 34.5Q32.7 28.8 37.7 26.1" stroke-width="2"/>
+      <path d="M52.7 46L57 50.3" stroke-width="4"/>
+      <g fill="currentColor" stroke="none">
+        <path d="M39.7 35.8A4.7 4.7 0 1 1 44.7 35.8L46.5 43.4H37.9Z"/>
+        <path d="M53 51L57.7 46.3L68.7 56.2A4.1 4.1 0 0 1 62.9 62Z"/>
+      </g>
+      <path d="M55 54.4L61.1 48.3" stroke="var(--bg)" stroke-width="2.1"/>`,
+    Venus: `
+      <g fill="currentColor" stroke="none">
+        <path d="M47.9 56C38 57 33 53 29 44Q43 43 47.9 56ZM48.3 60Q51.5 48 66.5 48Q63 60 48.3 60Z"/>
+        <path d="M48 45C36 44 31.5 35 32.5 24.5L37.7 25Q39.4 19 47 18.6Q54 17.8 58.4 24L63.5 22.8C65 34.2 60.3 43 48 45Z"/>
+      </g>
+      <path d="M48.3 46C40 36 49 26 63 22M31 23Q46 25.5 46 34M38.2 24.5Q46.4 19.7 52.6 26.1" stroke="var(--bg)" stroke-width="2.3"/>
+      <path d="M48 44.7C48.7 51 50.5 56 45.5 63"/>`,
+    Astra: `
+      <g transform="rotate(-29 48 41)">
+        <ellipse cx="48" cy="41" rx="24" ry="6.5" stroke-width="2.5"/>
+        <circle cx="48" cy="41" r="13.9" fill="currentColor" stroke="none"/>
+        <path d="M41.8 33.8Q46 30 51 31.8" stroke="var(--bg)" stroke-width="2"/>
+        <path d="M33.7 46.2Q48 48.8 62.3 46.2" stroke="var(--bg)" stroke-width="6.4"/>
+        <path d="M24 41A24 6.5 0 0 0 72 41" stroke-width="2.5"/>
+      </g>
+      <path fill="currentColor" stroke="none" d="M32 20Q33 25.5 38 26.5Q33 27.5 32 33Q31 27.5 26 26.5Q31 25.5 32 20ZM63 48Q64.3 54 70 55Q64.3 56 63 62Q61.7 56 56 55Q61.7 54 63 48Z"/>
+      <circle cx="50" cy="21" r="1.8" fill="currentColor" stroke="none"/>`,
+    Suspicio: `
+      <path d="M26.5 41Q48 18 69.5 41Q48 64 26.5 41Z"/>
+      <path fill="currentColor" stroke="none" d="M25.5 41Q48 13.5 70.5 41Q48 21.5 25.5 41Z"/>
+      <circle cx="48" cy="41" r="8.9" fill="currentColor" stroke="none"/>
+      <circle cx="48" cy="41" r="4.9" stroke="var(--bg)" stroke-width="1.9"/>
+      <circle cx="45.8" cy="38.5" r="1.7" fill="var(--bg)" stroke="none"/>
+      <path d="M48 19V23.5M36 21.5L38.3 25.6M60 21.5L57.7 25.6M48 58V63M36 60.5L38.3 56.4M60 60.5L57.7 56.4" stroke-width="2.4"/>`,
+    Mars: `
+      <g fill="currentColor" stroke="none">
+        <path d="M26 31Q48 4 70 31L63.5 36Q48 18 32.5 36Z"/>
+        <path d="M32.5 47C32.5 24 63.5 24 63.5 47L61.7 58L51.8 64V53L59 49Q61 47.4 60 44.6L51 48L50 55.5L48 57L46 55.5L45 48L36 44.6Q35 47.4 37 49L44.2 53V64L34.3 58Z"/>
+      </g>
+      <path d="M33 23L37 29M42.5 17L44 25M53.5 17L52 25M63 23L59 29M32.5 39.5Q40 38.5 48 43Q56 38.5 63.5 39.5M48 30V38" stroke="var(--bg)" stroke-width="2"/>`,
+    Occidens: `
+      <defs><linearGradient id="ho-iron" x1="0%" y1="10%" x2="100%" y2="50%"><stop stop-color="#83909b"/><stop offset=".23" stop-color="#cbd4dc"/><stop offset=".34" stop-color="#9ca9b8"/><stop offset=".59" stop-color="#828f9d"/><stop offset=".72" stop-color="#c7d2dd"/><stop offset="1" stop-color="#8b99a5"/></linearGradient></defs>
+      <g color="#acbac6">${sidearm}<g transform="translate(96 0) scale(-1 1)">${sidearm}</g></g>
+      <path fill="currentColor" stroke="none" d="M48 14l1.91 4.95 5.3.24-4.16 3.32 1.4 5.12L48 24.75l-4.45 2.88 1.4-5.12-4.16-3.32 5.3-.24Z"/>`
+  };
+
+  const glyphs = {...cinemaGlyphs,...seriesGlyphs,...imperialGlyphs,...discoveryGlyphs,...genreGlyphs};
   const colors = ['#cc946e','#bfc7ce','#d9b976'];
   const templates = new Map();
+  let ironSerial = 0;
 
   globalThis.LedgerArt = (id,level=1) => {
     const medal = Number(id);
     const rank = Math.min(3, Math.max(1, Math.trunc(level) || 1));
-    if (!Number.isInteger(medal) || medal<1 || medal>32) throw new RangeError('Unknown tiered medal');
+    if (medal===59) {
+      const image = document.createElement('img');
+      image.alt = '';
+      image.src = 'honors/genera-caesar.webp';
+      return image;
+    }
+    if (!Number.isInteger(medal) || medal<1 || (medal>32 && medal<41) || medal>58) throw new RangeError('Unknown tiered medal');
     const key = medal+':'+rank;
     if (!templates.has(key)) {
       const {name} = globalThis.LedgerAwards.definitions[medal-1];
@@ -226,6 +366,13 @@
       svg.style.color = colors[rank-1];
       templates.set(key,svg);
     }
-    return templates.get(key).cloneNode(true);
+    const result = templates.get(key).cloneNode(true);
+    if (medal===58) {
+      // A showcase and a detail view can both display the same pair of irons.
+      const ref = 'ho-iron-'+(++ironSerial);
+      result.querySelector('linearGradient').id = ref;
+      for (const gun of result.querySelectorAll('[fill="url(#ho-iron)"]')) gun.setAttribute('fill','url(#'+ref+')');
+    }
+    return result;
   };
 })();

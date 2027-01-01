@@ -3,16 +3,16 @@
 const scope = new URL(self.registration.scope);
 const PREFIX = 'film-ledger-preview-static-';
 const SCOPE_PREFIX = PREFIX + encodeURIComponent(scope.pathname) + ':';
-const CACHE = SCOPE_PREFIX + 'basher-final-3';
+const CACHE = SCOPE_PREFIX + 'genera-1';
 const CORE = [
   './index.html', './styles.css?v=210-inline', './tyche-wordmark.css?v=210-final',
   './cloud.js?v=210-final', './lines.css?v=basher-final-1',
-  './honores.css?v=basher-final-2',
+  './honores.css?v=genera-1',
   './orbis.css?v=basher-final',
-  './honores-engine.js?v=basher-final-2',
-  './honores-art.js?v=basher-final',
+  './honores-engine.js?v=genera-1',
+  './honores-art.js?v=genera-1',
   './orbis.js?v=basher-final',
-  './honores.js?v=basher-final-3',
+  './honores.js?v=genera-1',
   './app.js?v=basher-final-3', './manifest.webmanifest',
   './imperial-cinema.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
   './honors/agrippa.webp',
@@ -22,6 +22,7 @@ const CORE = [
   './honors/caesar.webp',
   './honors/centurion.webp',
   './honors/cicero.webp',
+  './honors/genera-caesar.webp',
   './honors/gladiator.webp',
   './honors/hadrian.webp',
   './honors/imperator.webp',

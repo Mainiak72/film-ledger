@@ -48,7 +48,7 @@
     ['Concordia','Log both a film and a TV episode on the same day. Each day counts once.',counts([5,15,30],'double features')],
     ['Gemini','Watch a film and finish a series with the same actor in the top five billed cast members of both. Count each actor once.',counts([3,6,12],'shared actors')],
     ['Triumphus','Earn Gold medals in both Cinema and Series.',['3 Gold medals in each','6 Gold medals in each','All 12 Gold medals in each']],
-    ['Imperator','Earn Gold in all 32 regular medals and all seven Arcana. Orbis medals are separate.',counts([required],'achievements')],
+    ['Imperator','Earn Gold in all 32 regular medals and all seven Arcana. Orbis and Genera medals are separate.',counts([required],'achievements')],
     ...secretRules.map(([name,description,targets,hint,noun,singular])=>[name,description,counts(targets,noun,singular),hint])
   ];
   const limits = [
@@ -57,10 +57,42 @@
     [200,250,300], [5,10,20], [2,5,10], [2,3,5], [3,10,25], [1,3,6], [3,10,25], [3,6,12], [30,90,180], [5,15,30],
     [3,6,12], [3,6,12], [required], ...secretRules.map(rule=>rule[2])
   ];
-  const definitions = rules.map(([name,description,goals,hint=''],i) => ({
+  const core = rules.map(([name,description,goals,hint=''],i) => ({
     id:i+1, name, description, goals, targets:limits[i], hint,
     category:i<12?'Cinema':i<24?'Series':i<27?'Discovery':i<33?'Imperial':'Arcana'
   }));
+
+  // The ledger stores medal IDs, not presentation order. Genre IDs are TMDB's.
+  const genreTargets=[2,5,15];
+  const genera=[
+    [41,28,'Action','Bellator','The Warrior','Carmine','#F46B78'],
+    [42,12,'Adventure','Viator','The Voyager','Aegean blue','#81C5D3'],
+    [43,16,'Animation','Somnium','The Dreamer','Wisteria','#CDA7F5'],
+    [44,35,'Comedy','Thalia','The Jester','Honey','#EFC669'],
+    [45,80,'Crime','Sicarius','The Underboss','Brushed steel','#B3C0D1'],
+    [46,99,'Documentary','Veritas','Truth Seeker','Verdigris','#72CBB3'],
+    [47,18,'Drama','Tragoedia','The Dramatist','Dusty mauve','#D99DB3'],
+    [48,10751,'Family','Familia','The Guardian','Olive leaf','#B3CA8E'],
+    [49,14,'Fantasy','Arcanum','The Enchanter','Amethyst','#B38DFA'],
+    [50,36,'History','Antiquitas','The Antiquarian','Parchment','#E5CFA2'],
+    [51,27,'Horror','Mortis','The Undying','Ghost green','#B4DFC4'],
+    [52,10402,'Music','Apollo','The Maestro','Champagne','#F3DE97'],
+    [53,9648,'Mystery','Aenigma','The Inquisitor','Peacock blue','#6FB6DB'],
+    [54,10749,'Romance','Venus','The Romantic','Rose','#F18CA2'],
+    [55,878,'Science fiction','Astra','The Stargazer','Periwinkle','#A7AEFF'],
+    [56,53,'Thriller','Suspicio','The Unseen','Smoke','#B6B3C5'],
+    [57,10752,'War','Mars','The Warlord','Red ochre','#D98060'],
+    [58,37,'Western','Occidens','Gunslinger','Iron','#ABB6C1']
+  ].map(([id,genreId,genre,name,title,colorName,color])=>({
+    id,genreId,genre,name,title,colorName,color,category:'Genera',targets:genreTargets,
+    goals:counts(genreTargets,genreId===37?'Westerns':'films'),
+    description:'Watch and rate different films in '+genre+'. Each film counts once toward every genre it belongs to.'
+  }));
+  const caesar={
+    id:59,name:'Caesar',title:'Caesar',colorName:'Tyrian purple',color:'#D47ABC',category:'Genera',
+    description:'Earn Gold in all '+genera.length+' genres.',targets:[genera.length],goals:[genera.length+' genres at Gold']
+  };
+  const definitions=[...core,...genera,caesar];
 
   // Explicit title/year matches keep the offline catalogue usable before enrichment.
   // Never infer a remake from a repeated title, or silence from a film's age.
@@ -154,7 +186,34 @@
       seen.add(id);
     });
   }
-  const genreNames = {28:'action',12:'adventure',16:'animation',35:'comedy',80:'crime',99:'documentary',18:'drama',10751:'family',14:'fantasy',36:'history',27:'horror',10402:'music',9648:'mystery',10749:'romance',878:'science fiction',53:'thriller',10752:'war',37:'western',10770:'tv movie'};
+  const genreNames=Object.fromEntries([...genera.map(d=>[d.genreId,word(d.genre)]),[10770,'tv movie']]);
+  const genreIndex=new Map(Object.entries(genreNames).map(([id,name])=>[name,Number(id)]));
+  for(const alias of ['sci fi','scifi','sciencefiction']) genreIndex.set(alias,878);
+  genreIndex.set('anime',16);
+  genreIndex.set('westerns',37);
+  // Archives may carry names, IDs, or both. New TMDB details can fill gaps
+  // without losing an existing tag when only part of the detail is cached.
+  function genreIds(item,meta) {
+    const found=new Set();
+    function add(raw) {
+      if(raw==null)return;
+      if(Array.isArray(raw)){for(const value of raw)add(value);return;}
+      const code=raw?.id??raw;
+      const id=typeof code==='number'?code:typeof code==='string'&&/^\s*\d+\s*$/.test(code)?Number(code):0;
+      if(Object.hasOwn(genreNames,id)){found.add(id);return;}
+      const name=word(raw?.name??raw);
+      if(!name)return;
+      for(const part of name.split(/[,;|\/·]/)){
+        const match=genreIndex.get(part.trim().replace(/[\s‐‑–-]+/g,' '));
+        if(match)found.add(match);
+      }
+    }
+    for(const data of [item,meta]){
+      if(!data)continue;
+      add(data.genreIds);add(data.genre_ids);add(data.genres);add(data.genre);
+    }
+    return [...found];
+  }
   function country(item,m) {
     const c = firstList(m.origin_country,m.countries,item.countries,m.production_countries)[0];
     const code = word(c?.iso_3166_1||c||m.country).toUpperCase();
@@ -278,6 +337,7 @@
 
   function cinema(items,meta,today) {
     const directors=new Map(),cast=new Map(),decades=new Map(),countries=new Map(),genres=new Map();
+    const genreFilms=new Map();
     const top=new Set(),foreign=new Set(),movies=new Set(),collections=new Map(),byTitleYear=new Map();
     const titles=new Map(),pairs=new Set(),related=new Map();
     let silent=0,longFilms=0,obscura=0,obscureVotes=0;
@@ -317,6 +377,9 @@
       if(year>=1910 && year<2030) count(decades,Math.floor(year/10)*10);
       const kinds=firstList(m.genres,item.genres,m.genreIds,m.genre_ids,item.genreIds,item.genre_ids);
       for(const g of new Set(kinds.map(g=>genreNames[g?.id??g]||word(g?.name||g)))) count(genres,g);
+      // Genera uses the entire rated archive, including films with no watch event.
+      // Leave the original Mosaic criteria and credit source unchanged.
+      for(const genreId of genreIds(item,m))count(genreFilms,genreId);
       if(tags.silent) silent++;
       if(tags.obscura) obscura++;
       if(tags.surreal&&c) foreign.add(c);
@@ -343,7 +406,7 @@
     const collector=[...collections.values()].filter(s=>s.size>=3 && [...s].every(id=>movies.has(id))).length;
     let sameTitle=0;
     for(const ids of titles.values()) if(ids.length>sameTitle) sameTitle=Math.max(sameTitle,new Set(ids.map(root)).size);
-    return {count:movies.size, directors:directors.size, patron:max(directors), thespian:max(cast), countries, decades, genres,
+    return {count:movies.size, directors:directors.size, patron:max(directors), thespian:max(cast), countries, decades, genres,genreFilms,
       collector,janus,top,sameTitle,silent,longFilms,obscura,obscureVotes,unknown:foreign.size};
   }
 
@@ -409,21 +472,30 @@
       let previous=savedTier(definition);
       // Keep a previously earned Imperator only with its full original record.
       // New holders need Gold in every Arcana as well.
-      if(id===33 && previous && !definitions.every(d=>d.id===33 ||
+      if(id===33 && previous && !core.every(d=>d.id===33 ||
           savedTier(d)>=(d.category==='Arcana'?1:d.targets.length))) previous=0;
+      if(id===caesar.id && !currentTier)previous=0;
       const tier=Math.max(currentTier,previous), index=Math.min(tier,targets.length-1);
       const at=scores[index];
       byId[id]={...definition,...at,percent:tier===targets.length?100:at.percent,currentTier,tier};
     }
-    for(const definition of definitions.slice(0,31)) award(definition);
+    for(const definition of core.slice(0,31)) award(definition);
     const goldCinema=gold(1,12),goldSeries=gold(13,24);
-    award(definitions[31]);
-    for(const definition of definitions.slice(33)) award(definition);
-    const arcana=definitions.slice(33).filter(d=>byId[d.id].tier>0).length;
+    award(core[31]);
+    for(const definition of core.slice(33)) award(definition);
+    const arcana=core.slice(33).filter(d=>byId[d.id].tier>0).length;
     const total=Object.values(byId).reduce((sum,a)=>sum+a.tier,0);
     values[33]=total;
-    award(definitions[32]);
-    return {awards:definitions.map(d=>byId[d.id]),byId,countries:Object.fromEntries(f.countries),films:f.count,total,goldCinema,goldSeries,arcana};
+    award(core[32]);
+    // Genera has its own capstone and never increases the Imperator total.
+    for(const definition of genera){
+      values[definition.id]=f.genreFilms.get(definition.genreId)||0;
+      award(definition);
+    }
+    const goldGenres=genera.filter(d=>byId[d.id].tier===d.targets.length).length;
+    values[caesar.id]=goldGenres;
+    award(caesar);
+    return {awards:definitions.map(d=>byId[d.id]),byId,countries:Object.fromEntries(f.countries),films:f.count,total,goldCinema,goldSeries,arcana,goldGenres};
   }
-  window.LedgerAwards=Object.freeze({evaluate,definitions,catalog,classify});
+  window.LedgerAwards=Object.freeze({evaluate,definitions,catalog,classify,genreIds});
 })();
