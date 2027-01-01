@@ -1958,3 +1958,56 @@ html:is([data-screen=community],[data-screen=settings]) body #shell .ty-header .
       opacity 140ms ease,visibility 0s 220ms;
   }
 }
+
+/* Basher final — a single, restrained motion language for every selection.
+   The underline expands from its center; the media switch retains its
+   label-only treatment. No animations delay interaction or change layout. */
+@media(prefers-reduced-motion:no-preference){
+  html body button:not(.swatch):not(.poster-button){
+    transition:color 200ms ease,background-size 220ms cubic-bezier(.22,.75,.25,1),opacity 150ms ease,transform 150ms ease;
+  }
+  html body .bottom-nav .ty-nav-items button .ty-icon{
+    transition:transform 200ms cubic-bezier(.22,.75,.25,1);
+  }
+  html body .bottom-nav .ty-nav-items button[aria-current=page] .ty-icon{transform:translateY(-1px)}
+  @keyframes basher-dialog-in{from{opacity:.65;scale:.985;translate:0 5px}to{opacity:1;scale:1;translate:0 0}}
+  @keyframes basher-backdrop-in{from{opacity:0}to{opacity:1}}
+  html body #modal[open]{animation:basher-dialog-in 200ms cubic-bezier(.2,.75,.25,1) both}
+  html body #modal[open]::backdrop{animation:basher-backdrop-in 180ms ease-out both}
+  @keyframes basher-poster-in{from{opacity:.58}to{opacity:1}}
+  .poster img.basher-image-ready{animation:basher-poster-in 220ms ease-out both}
+  @keyframes basher-toast-in{from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
+  #notification-stack .toast:not([hidden]),#notification-stack .basher-account-notice:not([hidden]){animation:basher-toast-in 180ms ease-out both}
+  @keyframes basher-loading-spin{to{transform:rotate(360deg)}}
+  .basher-loading-reel .ty-icon{animation:basher-loading-spin 1.05s linear infinite}
+  /* Avoid a separate entrance on controls every time an observer sees them. */
+  .sort-chips.ty-enter,.genre-grid.ty-enter,.ty-results-heading.ty-enter{animation:none}
+}
+/* Hover must not look like a second selected tab. */
+@media(hover:hover) and (pointer:fine){
+  html body button[aria-pressed=false]:not(.swatch):not(.poster-button):hover{
+    background-size:0 1px!important;
+  }
+  html body button[aria-pressed=true]:not(.swatch):not(.poster-button):hover{
+    background-size:calc(100% - 8px) 1.5px!important;
+  }
+  html body .bottom-nav .ty-nav-items button:not([aria-current=page]):hover{background-size:0 1px!important}
+  html body .bottom-nav .ty-nav-items button[aria-current=page]:hover{background-size:26px 1.5px!important}
+  html body #shell .ty-header #media-switch>button:hover{background-size:0 0!important}
+}
+.basher-loading-reel{display:inline-grid;place-items:center;flex:none;color:var(--ty-ink);width:24px;height:24px}
+.basher-loading-reel>.ty-icon{width:24px;height:24px}
+/* Keep long text readable in the narrowest setting without forcing the screen wider. */
+html body #modal .modal-top h2{min-width:0;overflow-wrap:anywhere}
+html body :is(.basher-hero-name,.ty-podium-name,.ty-related-name,.ty-provider){min-width:0;overflow-wrap:anywhere}
+
+/* Balance the optical gap facing each engraved divider. Preserve the 44/50px
+   targets and the original safe-area padding; shift content, not the bars. */
+@media(max-width:700px),(max-width:1000px) and (max-height:500px) and (pointer:coarse){
+  html body #shell .ty-header #media-switch>button{padding-block:10px 2px!important}
+  html body #shell .bottom-nav .ty-nav-items button{padding-block:8px 2px!important}
+  html body .bottom-nav .ty-nav-items button[aria-current=page] .ty-icon{transform:none}
+}
+@media(max-width:700px){
+  html body #shell .bottom-nav{padding-top:4px!important;padding-bottom:env(safe-area-inset-bottom,0px)!important}
+}
