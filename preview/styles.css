@@ -313,7 +313,7 @@ html body :is(button,a,input,select,textarea):focus-visible{outline:2px solid va
   html body button.danger:hover{color:var(--ty-red)!important}
   html body button.title-button:hover{opacity:.84}
 }
-html body :is(input[type=search],input[type=email],input[type=text],input[type=password],select,textarea,.library-search,#query){
+html body :is(input[type=search],input[type=email],input[type=text],input[type=date],input[type=password],select,textarea,.library-search,#query){
   font:inherit;min-width:0;max-width:100%;font-size:max(.91rem,16px);padding:.6em .18em;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;color:var(--text)
 }
 select option{background:var(--surface);color:var(--text)}
@@ -1135,6 +1135,7 @@ html body #shell #main{
   padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))!important;
 }
 html body #shell .bottom-nav{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
   padding-left:env(safe-area-inset-left,0px)!important;
   padding-right:env(safe-area-inset-right,0px)!important;
   padding-bottom:calc(4px + env(safe-area-inset-bottom,0px))!important;
@@ -2329,7 +2330,7 @@ html body #modal .tv-progress progress::-webkit-progress-bar{background:var(--ty
 html body #modal .tv-progress progress::-webkit-progress-value{background:var(--ty-ink,var(--accent))}
 html body #modal .tv-ledger .tv-select{min-height:44px;width:auto;max-width:100%;font-size:max(16px,1rem)!important}
 html body #modal .tv-options summary{cursor:pointer;min-height:44px;line-height:44px;color:var(--muted)}
-html body #modal .tv-episode,html body #modal .tv-event{border-top:1px solid var(--ty-rule,var(--line));padding-block:6px}
+html body #modal .tv-episode,html body #modal .tv-event{padding-block:6px}
 html body #modal .tv-episode-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
 html body #modal .tv-episode-row>.tv-btn:last-child:not(.tv-title){font-size:.85rem!important}
 html body #modal .tv-ledger .tv-title,html body #modal .tv-ledger .tv-target{display:grid;gap:6px;text-align:left;justify-content:start;justify-items:start}
@@ -2650,3 +2651,102 @@ html body #modal.basher-filter-sheet .basher-filter-form:has(.iq-fields){height:
 #profile-account h2 .owner-medal{display:inline-block;flex:none;width:1em;height:1em;color:var(--accent);vertical-align:-.13em;margin-inline-start:.36em}
 #ask-content .message{white-space:pre-wrap;overflow-wrap:anywhere}
 #ask-content .ask-privacy{margin:.7em 0;text-align:center}
+
+
+/* Basher 2.0.6 · Keep the native date picker behind a flat, aligned field. */
+html body #modal .tv-ledger .tv-edit .field{min-width:0}
+html body #modal .tv-ledger .tv-edit input[type=date]{
+  -webkit-appearance:none;appearance:none;display:block;text-align:left;
+  min-height:44px;line-height:1.3;
+}
+html body #modal .tv-ledger .tv-edit input[type=date]::-webkit-date-and-time-value{
+  text-align:left;margin:0;background:transparent;border:0;padding:0;min-height:1.3em
+}
+html body #modal .tv-ledger .tv-mark-season,
+html body #modal .tv-ledger .tv-season-done{
+  text-align:center;width:100%;min-height:44px;display:flex;justify-content:center;align-items:center;margin:0
+}
+html body #modal .tv-confirm-season p{margin:0}
+
+/* Size the episode sheet to the usable viewport, including in landscape.
+   Constrain the grid tracks themselves so native controls cannot widen it. */
+html body #modal[open]:has(> #modal-body > .tv-ledger){
+  width:min(720px,calc(100vw - max(14px,env(safe-area-inset-left,0px)) - max(14px,env(safe-area-inset-right,0px))))!important;
+  max-height:min(90dvh,calc(100dvh - max(14px,env(safe-area-inset-top,0px)) - max(14px,env(safe-area-inset-bottom,0px))))!important;
+  -webkit-text-size-adjust:100%;text-size-adjust:100%;
+}
+html body #modal[open]>#modal-body:has(>.tv-ledger){
+  grid-template-columns:minmax(0,1fr);padding:10px clamp(14px,3vw,22px) 18px;
+  width:100%;min-width:0;max-width:100%;overflow-x:hidden;scroll-padding-block:12px;
+}
+html body #modal .tv-ledger{width:100%;max-width:100%;overflow-wrap:anywhere;gap:7px}
+html body #modal .tv-ledger :is(.field,.tv-episode,.tv-edit,.tv-options,.tv-title>span,.tv-episodes,.tv-progress){
+  min-width:0;max-width:100%
+}
+html body #modal .tv-ledger .tv-edit :is(.field,.tv-fields){grid-template-columns:minmax(0,1fr)}
+html body #modal .tv-ledger .tv-edit .tv-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,172px),1fr))}
+html body #modal .tv-ledger .tv-edit .tv-fields input{min-height:46px;height:2.8em}
+html body #modal .tv-ledger .tv-edit .field{margin:0}
+html body #modal .tv-ledger .tv-edit p{margin-block:0}
+html body #modal .tv-ledger .tv-select{
+  -webkit-appearance:none;appearance:none;border-radius:0!important;background-color:transparent!important;
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%)!important;
+  background-position:right 7px center,right 2px center!important;background-repeat:no-repeat!important;background-size:5px 5px!important;
+  padding-inline:0 20px!important;
+}
+html body #modal .tv-ledger .tv-options summary{
+  display:flex;align-items:center;gap:10px;list-style:none;line-height:1.3
+}
+html body #modal .tv-options summary::-webkit-details-marker{display:none}
+html body #modal .tv-options summary::before{
+  content:'';width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin-left:2px
+}
+html body #modal .tv-options[open] summary::before{transform:rotate(45deg)}
+
+/* Archive already restores its own scroll position when the header unfolds. */
+html.basher-header-motion[data-screen=library]{overflow-anchor:none}
+
+
+/* Quiet separators for adjacent groups only. Keep navigation and field rules independent. */
+html body #modal.ty-cinema-modal .ty-cinema-facts{row-gap:16px}
+#modal .ty-cinema-fact{--ledger-rule-offset:-8px}
+#modal .ty-cinema-panel:not(.ty-watch-panel,.ty-extra-panel)>.ty-cinema-section{--ledger-rule-offset:-6px}
+html body #main #settings-content .settings-group>.setting{border-block:0!important}
+html body :is(
+  #modal .ty-cinema-fact,
+  #modal .ty-cinema-panel:not(.ty-watch-panel,.ty-extra-panel)>.ty-cinema-section,
+  #modal .tv-episode,
+  #modal .tv-event,
+  #settings-content .settings-group>:is(.setting,.ty-modus-identity)
+){position:relative}
+html body :is(
+  #modal .ty-cinema-fact + .ty-cinema-fact,
+  #modal .ty-cinema-panel:not(.ty-watch-panel,.ty-extra-panel)>.ty-cinema-section + .ty-cinema-section,
+  #modal .tv-episode + .tv-episode,
+  #modal .tv-event + .tv-event,
+  #settings-content .settings-group>:is(.setting,.ty-modus-identity) + :is(.setting,.ty-modus-identity)
+)::before{
+  content:'';position:absolute;top:var(--ledger-rule-offset,0px);left:50%;
+  width:min(38%,136px);height:1px;pointer-events:none;
+  transform:translateX(-50%) scaleY(var(--ledger-rule-scale,1));
+  background:rgba(135,135,135,var(--ledger-rule-alpha,.32))
+}
+@media(min-resolution:2dppx){
+  :root{--ledger-rule-scale:.5;--ledger-rule-alpha:.45}
+}
+
+/* Keep every heading on the same baseline, with or without adjacent controls. */
+html body #main .screen>.page-heading>:first-child{
+  display:flex;align-items:center;align-self:flex-start;min-height:44px;min-width:0
+}
+html body #main .page-heading #search-view .view-symbols{padding-block:0!important}
+html[data-interface=lean] body #main .screen>.page-heading>:first-child{min-height:0}
+
+/* Episode searches reuse the title sheet's provider grid and touch targets. */
+html body #modal .tv-where>summary{color:var(--ty-ink,var(--accent));font-size:.9rem}
+html body #modal .tv-watch-links,
+html body #modal .tv-provider-groups{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+html body #modal .tv-watch-links{padding-block:2px 10px}
+html body #modal .tv-watch-links .ty-cinema-section{gap:3px}
+html body #modal .tv-watch-links .tv-search-scope{justify-self:start}
+html body #modal .tv-watch-links .ty-provider-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr))}

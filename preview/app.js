@@ -213,12 +213,12 @@
     const caret=previous&&typeof active.selectionStart==='number'?[active.selectionStart,active.selectionEnd,active.selectionDirection]:null;
     const content=nodes.flat(Infinity).filter(Boolean);
     // Do not measure detached/hidden screens or animate the initial render.
-    const motion=!reducedMotion()&&container.isConnected&&container.getClientRects?.().length>0;
+    const motion=container.firstElementChild&&container.isConnected&&!container.closest('[hidden]')&&!reducedMotion()&&container.querySelector(motionSelector);
     const old=motion?selectionMap(container):null;
     const scrolls=new Map();
     const scrollSelector='.tabs,.segmented,.filters,.sort-chips,.view-symbols,.ty-pages,.ty-cinema-tabs,.iq-roles,.iq-groups';
     const scrollKey=node=>node.id||node.getAttribute('aria-label')||controlSignature(node.querySelector('button'))||node.className;
-    for(const node of container.querySelectorAll(scrollSelector))if(node.scrollLeft)scrolls.set(scrollKey(node),node.scrollLeft);
+    if(!container.closest('[hidden]'))for(const node of container.querySelectorAll(scrollSelector))if(node.scrollLeft)scrolls.set(scrollKey(node),node.scrollLeft);
     const detached=motion?document.createDocumentFragment():null;
     if(detached)detached.append(...content);
     const next=detached?selectionMap(detached):null, animated=[];
@@ -233,7 +233,7 @@
       animated.push(entry.node);
     }
     container.replaceChildren(...(detached?[detached]:content));
-    for(const node of container.querySelectorAll(scrollSelector)){
+    if(scrolls.size)for(const node of container.querySelectorAll(scrollSelector)){
       const position=scrolls.get(scrollKey(node));if(position!==undefined)node.scrollLeft=position;
     }
     if(animated.length){
@@ -356,6 +356,7 @@
     return persisted;
   }
   function commit({render=true}={}) {
+    archiveGrid=null;
     if(state.account) {
       state.dirty=true;state.revision++;state.cloudStatus=navigator.onLine?(state.cloudVersion===null?'ready':'pending'):'offline';rememberAccount();queueSync();
     } else {state.explore=state.data;write(KEYS.explore,state.explore);}
@@ -742,15 +743,21 @@
   function meta(t) {
     return [t.year,t.type==='movie'?'Movie':'TV',duration(t.runtime)].filter(Boolean).join(' · ');
   }
+  // Touch scrolling should not have to start a separate animation for every
+  // image and card that enters the viewport. Keep the navigation and reel motion.
+  const touchScreen=window.matchMedia('(any-pointer: coarse)');
   function poster(title) {
-    const fallback=el('div',{class:'poster-fallback'},tycheIcon('clapper'),el('span',{},title.title),el('small',{},'Poster unavailable'));
-    const box=el('div',{class:'poster'},fallback);
-    if(title.posterPath){
+    const box=el('div',{class:'poster'});
+    const fallback=()=>box.replaceChildren(el('div',{class:'poster-fallback'},tycheIcon('clapper'),el('span',{},title.title),el('small',{},'Poster unavailable')));
+    if(!title.posterPath)fallback();
+    else{
       const size=can('highQualityPosters')?'w500':'w342';
       const img=el('img',{alt:'',loading:'lazy',decoding:'async',width:342,height:513});
-      fallback.hidden=true;
-      img.addEventListener('load',()=>{img.classList.add('basher-image-ready');},{once:true});
-      img.addEventListener('error',()=>{img.remove();fallback.hidden=false;},{once:true});
+      if(!touchScreen.matches)img.addEventListener('load',()=>{img.classList.add('basher-image-ready');},{once:true});
+      img.addEventListener('error',()=>{
+        if(archiveGrid?.grid.contains(box))archiveGrid=null;
+        fallback();
+      },{once:true});
       img.src='https://image.tmdb.org/t/p/'+size+title.posterPath;
       box.append(img);
     }
@@ -901,9 +908,9 @@
       visible.map(f=>pressed(watchlist&&folderDecade(f.name)!==null?'Folder: '+f.name:f.name,'library-folder',f.id,state.folder===f.id)),
       btn('Manage folders','folders',{compact:true}));
   }
-  function folderLabels(item){
+  function folderLabels(item,folders){
     if(!item||isLean()||state.page==='profile'||!item.folderIds.length)return null;
-    const names=[...new Set(sortedFolders().filter(f=>item.folderIds.includes(f.id)).map(f=>folderDecade(f.name)===null?f.name:folderDecade(f.name)+'s'))];
+    const names=[...new Set((folders||sortedFolders()).filter(f=>item.folderIds.includes(f.id)).map(f=>folderDecade(f.name)===null?f.name:folderDecade(f.name)+'s'))];
     return names.length?el('p',{class:'ty-folder-labels'},names.join(' · ')):null;
   }
   function assignFolders(key){
@@ -950,11 +957,11 @@
     if(canUndo(item))undoAddition(key);
     else confirmRemoveTitle(key);
   }
-  function card(title,context,mode) {
+  function card(title,context,mode,folders) {
     const library=context==='library', key=title.key, saved=library?title:findItem(key);
     if(!library)state.runtimeCache.set(key,title);
     const details=()=>void perform(()=>openDetails(key));
-    const art=el('button',{type:'button',class:'poster-button','aria-label':'View details for '+title.title,onclick:details},poster(title));
+    const art=mode==='dots'?null:el('button',{type:'button',class:'poster-button','aria-label':'View details for '+title.title,onclick:details},poster(title));
     const label=el('button',{type:'button',class:'title-button','data-focus-key':'title:'+key,onclick:details},title.title);
     let action;
     const attrs={type:'button','data-focus-key':'add:'+key};
@@ -971,13 +978,16 @@
     return el('article',{class:cls},art,el('div',{class:'card-body'},el('div',{class:'title-wrap'},label,el('p',{class:'title-meta'},meta(library?title:(saved||title))),
         library&&saved?.rating!=null?el('p',{class:'score ty-card-score'},score(saved)):null,
         library&&saved?.television?.tracking?tvCardLink(saved):null,
-        library?folderLabels(saved):null,
+        library?folderLabels(saved,folders):null,
         library&&mode==='posters'&&!isLean()&&title.overview?el('p',{class:'ty-card-overview'},title.overview):null),el('div',{class:'card-action'+(!library?(saved?' basher-saved-actions':' basher-add-actions'):'')},action,
         !library&&mode!=='posters'?el('button',{type:'button',class:'basher-primary-detail ty-quick',
           'data-focus-key':key+':Details','aria-label':'Details — '+title.title,onclick:details},'Details'):null,isLean()?null:rate,isLean()?null:remove)));
   }
 
-  function cards(titles,context,mode) {return el('div',{class:mode==='posters'?'poster-grid':'list-grid'},titles.map(t=>card(t,context,mode)));}
+  function cards(titles,context,mode) {
+    const folders=context==='library'&&!isLean()?sortedFolders():null;
+    return el('div',{class:mode==='posters'?'poster-grid':'list-grid'},titles.map(t=>card(t,context,mode,folders)));
+  }
   const libraryViewScope=()=>state.tab==='watching'?'watching-'+state.watchStage:state.tab;
   const rankingViewScope=()=>'rank-'+state.rankType;
   const viewKey=scope=>state.media+':'+scope;
@@ -1041,6 +1051,7 @@
     closeModal();commit();toast('Removed from library.');
   }
   function decadeOf(item){return item.year?Math.floor(item.year/10)*10:null;}
+  const archiveCollator=new Intl.Collator(undefined,{sensitivity:'base',numeric:true});
   function sortItems(items) {
     const choice=state.prefs.sorts[state.tab];
     const key=t=>{
@@ -1053,13 +1064,14 @@
       const value=Date.parse(t.statusAt||t.addedAt);
       return Number.isFinite(value)?value:null;
     };
-    return items.map(sortMetadata).sort((a,b)=>{
-      const az=a.title.localeCompare(b.title,undefined,{sensitivity:'base',numeric:true})||a.key.localeCompare(b.key);
-      if(choice==='title')return az;
-      const x=key(a), y=key(b);
-      if(x==null||y==null)return x==null?(y==null?az:1):-1;
-      return (['shortest','least','oldest'].includes(choice)?x-y:y-x)||az;
-    });
+    const byTitle=(a,b)=>archiveCollator.compare(a.title,b.title)||a.key.localeCompare(b.key);
+    const rows=items.map(sortMetadata);
+    if(choice==='title')return rows.sort(byTitle);
+    const lowFirst=['shortest','least','oldest'].includes(choice);
+    return rows.map(t=>({t,value:key(t)})).sort(({t:a,value:x},{t:b,value:y})=>{
+      if(x==null||y==null)return x==null?(y==null?byTitle(a,b):1):-1;
+      return (lowFirst?x-y:y-x)||byTitle(a,b);
+    }).map(r=>r.t);
   }
 
   // Read missing public dates for legacy titles only while sorting by date or runtime.
@@ -1213,6 +1225,7 @@
     renderLibraryResults();
   }
 
+  let archiveGrid=null;
   function renderLibraryResults() {
     const items=currentLibraryItems();
     const query=(
@@ -1261,11 +1274,19 @@
       : null;
 
     void supplySortDetails(shown);
+    const ordered=shown.length?sortItems(shown):[],mode=viewMode(libraryViewScope());
+    const canReuse=shown.length&&!warning&&!filterRelease&&state.media==='movie';
+    const previous=archiveGrid;
+    if(canReuse&&previous&&previous.generation===state.generation&&previous.mode===mode&&previous.lean===isLean()&&previous.hq===can('highQualityPosters')&&
+       previous.grid.parentNode===$('library-content')&&previous.rows.length===ordered.length&&
+       ordered.every((t,i)=>previous.rows[i]===t))return;
+    const grid=shown.length?cards(ordered,'library',mode):null;
+    archiveGrid=canReuse?{grid,rows:ordered,mode,lean:isLean(),hq:can('highQualityPosters'),generation:state.generation}:null;
     set('library-content',warning,
       filterRelease?el('div',{class:'basher-release-result'},el('span',{class:'fine'},shown.length+' match'+(shown.length===1?'':'es')+' · '+releaseMarket),
         releaseProgress(releaseMovies())):null,
       shown.length
-        ? cards(sortItems(shown),'library',viewMode(libraryViewScope()))
+        ? grid
         : caughtUp?empty('All caught up','Every watched '+(state.media==='movie'?'movie':'TV show')+' has a rating.',
             el('button',{type:'button',class:'button primary',onclick:showWatchedLibrary},'Show all watched'))
         : empty(
@@ -1430,6 +1451,14 @@
     detail.tab=id;renderDetail();$('basher-detail-scroll').scrollTop=0;
     if(id!=='about'&&!detail.rich)void loadCinemaExtras();
   }
+  async function cinemaMetadata(title,force){
+    const freshness={};
+    const raw=await cachedTMDB('/'+title.type+'/'+title.tmdbId,{append_to_response:'watch/providers,videos,similar,recommendations'},force,freshness);
+    if(!isTitleDetail(raw,title))throw new Error('The metadata service did not return details for this title. Try again when the connection is restored.');
+    const region=detailRegion(),providers=raw['watch/providers']?.results;
+    const available=isObject(providers)&&isObject(providers[region])?providers[region]:null;
+    return {raw,info:{status:'ready',region,available,homepage:str(raw.homepage),providerData:isObject(providers),stale:!!freshness.stale}};
+  }
   async function loadCinemaExtras(force=false){
     const detail=state.detail;
     if(!detail||detail.rich?.status==='loading')return;
@@ -1437,13 +1466,9 @@
     const current=()=>state.detail===detail&&state.detailToken===token&&state.generation===generation;
     detail.rich={status:'loading'};renderDetail();
     try{
-      const freshness={};
-      const raw=await cachedTMDB('/'+title.type+'/'+title.tmdbId,{append_to_response:'watch/providers,videos,similar,recommendations'},force,freshness);
+      const {raw,info}=await cinemaMetadata(title,force);
       if(!current())return;
-      if(!isTitleDetail(raw,title))throw new Error('The metadata service did not return details for this title. Try again when the connection is restored.');
-      const region=detailRegion(),providers=raw['watch/providers']?.results;
-      const available=isObject(providers)&&isObject(providers[region])?providers[region]:null;
-      const result={status:'ready',region,available,providerData:isObject(providers),stale:!!freshness.stale,
+      const result={...info,
         videos:Array.isArray(raw.videos?.results)?raw.videos.results:null,
         related:unique([...(Array.isArray(raw.similar?.results)?raw.similar.results:[]),...(Array.isArray(raw.recommendations?.results)?raw.recommendations.results:[])]
           .map(t=>normalizeTitle(t,title.type)).filter(t=>t&&t.type===title.type&&t.key!==title.key)).slice(0,12),
@@ -1505,8 +1530,7 @@
     return detailSection('Personal notes',form);
   }
   // TMDB/JustWatch lists offers per region but does not supply per-service
-  // playback URLs. Use established official service destinations; otherwise
-  // send the user to the title-specific availability listing, never guess IDs.
+  // playback URLs. Reserve the regional link for the explicit source shortcut.
   function providerLink(raw){
     try{const url=new URL(raw);return url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&['themoviedb.org','www.themoviedb.org','justwatch.com','www.justwatch.com'].includes(url.hostname)?url.href:'';}
     catch{return '';}
@@ -1515,32 +1539,66 @@
     const country=/^[A-Z]{2}$/.test(region||'')?region.toLowerCase():'us';
     return 'https://www.justwatch.com/'+country+'/search?q='+encodeURIComponent(t.title);
   }
+  // Channel subscriptions belong to their storefront. Resolve these before
+  // standalone services, even if the brand at the start of the name matches.
+  // A {q} template opens the official search. A plain URL opens the catalog.
+  const watchRoutes=[
+    [/\b(?:amazon|prime video) channels?$|^(?:amazon video|(?:amazon )?prime video(?: (?:free )?with ads)?)$/, 'https://www.primevideo.com/search?phrase={q}', /^\/(?:[a-z]{2}\/)?detail\/[\w-]+/i],
+    [/\broku (?:premium )?channel$|^the roku channel$/, 'https://therokuchannel.roku.com/search/{q}'],
+    [/\bapple tv channels?$|^apple tv(?:\+| plus| store| \(apple tv plus\))?$/, 'https://tv.apple.com/{region}/search?term={q}', /^\/[a-z]{2}\/(?:movie|show)\/[^/]+\/umc\./i],
+    [/^netflix(?: (?:standard|basic) with ads)?$/, 'https://www.netflix.com/search?q={q}', /^\/(?:[a-z-]+\/)?title\/\d+\/?$/i],
+    [/^crunchyroll$/, 'https://www.crunchyroll.com/search?q={q}', /^\/(?:[a-z-]+\/)?series\/[a-z0-9]+(?:\/|$)/i],
+    [/^hulu$/, 'https://www.hulu.com/search?q={q}', /^\/(?:series|movie)\/[\w-]+/],
+    [/^paramount(?:\+| plus)(?: premium| essential| with showtime)?$/, 'https://www.paramountplus.com/search/?q={q}', /^\/(?:shows|movies)\/[\w-]+/],
+    [/^google play movies(?: & tv)?$/, 'https://play.google.com/store/search?q={q}&c=movies'],
+    [/^youtube(?: premium| free| movies)?$/, 'https://www.youtube.com/results?search_query={q}'],
+    [/^youtube tv$/, 'https://tv.youtube.com/'],
+    [/^(?:fandango at home|vudu)(?: free)?$/, 'https://athome.fandango.com/content/browse/search?searchString={q}'],
+    [/^tubi(?: tv)?$/, 'https://tubitv.com/search/{q}', /^\/(?:movies|series)\/\d+/],
+    [/^plex(?: channel| player)?$/, 'https://watch.plex.tv/search?q={q}', /^\/(?:movie|show)\/[\w-]+/],
+    [/^hoopla$/, 'https://www.hoopladigital.com/search?q={q}'],
+    [/^kanopy$/, 'https://www.kanopy.com/en/search?query={q}'],
+    [/^(?:the )?criterion channel$/, 'https://www.criterionchannel.com/search?q={q}'],
+    [/^mubi$/, 'https://mubi.com/en/search/films?query={q}'],
+    [/^(?:disney plus|disney\+)(?: with ads)?$/, 'https://www.disneyplus.com/', /^\/(?:[a-z-]+\/)?(?:movies|series|browse\/entity)\/[\w-]+/],
+    [/^(?:hbo )?max(?: with ads)?$/, 'https://www.hbomax.com/', /^\/(?:[a-z-]+\/)?(?:movies|shows|series)\/[\w-]+/],
+    [/^peacock(?: premium(?: plus)?)?$/, 'https://www.peacocktv.com/', /^\/stream-tv\/[\w-]+/],
+    [/^pluto tv$/, 'https://pluto.tv/'],
+    [/^sling tv(?: (?:orange|blue|freestream).*)?$/, 'https://watch.sling.com/'],
+    [/^spectrum on demand$/, 'https://watch.spectrum.net/'],
+    [/^usa network$/, 'https://www.usanetwork.com/'],
+    [/^amasian tv$/, 'https://amasian.tv/video', /^\/video\/(?:movies?|series)\/[\w-]+/],
+    [/^flixfling$/, 'https://www.flixfling.com/'],
+    [/^hidive$/, 'https://www.hidive.com/'],
+    [/^fubo(?:tv)?$/, 'https://www.fubo.tv/'],
+    [/^starz$/, 'https://www.starz.com/'],
+    [/^shudder$/, 'https://watch.shudder.com/'],
+    [/^mgm(?:\+| plus)$/, 'https://www.mgmplus.com/'],
+    [/^amc(?:\+| plus)$/, 'https://www.amcplus.com/']
+  ];
+  function watchQuery(t,rich){
+    return str(t.title).trim()+(rich.episode?' '+rich.episode:'');
+  }
   function providerDestination(provider,t,rich){
-    const name=str(provider?.provider_name).trim().toLowerCase();
-    const official=[
-      [/^(paramount\+|paramount plus).*amazon channel$/, 'https://www.primevideo.com/'],
-      [/^(paramount\+|paramount plus).*roku.*channel$/, 'https://therokuchannel.roku.com/'],
-      [/^(amazon|prime video).*channel$/, 'https://www.primevideo.com/'],
-      [/^(paramount\+|paramount plus)(?: premium| essential| with showtime)?$/, 'https://www.paramountplus.com/'],
-      [/^(amazon video|amazon prime video(?: with ads)?|prime video(?: with ads)?)$/, 'https://www.primevideo.com/'],
-      [/^(apple tv(?:\+| plus| store)?)$/, 'https://tv.apple.com/'],
-      [/^google play movies$/, 'https://play.google.com/store/movies'],
-      [/^youtube(?: premium| free)?$/, 'https://www.youtube.com/feed/storefront'],
-      [/^(fandango at home|vudu)(?: free)?$/, 'https://athome.fandango.com/'],
-      [/^tubi(?: tv)?$/, 'https://tubitv.com/'],
-      [/^the roku channel$/, 'https://therokuchannel.roku.com/'],
-      [/^pluto tv$/, 'https://pluto.tv/'],
-      [/^plex(?: channel)?$/, 'https://watch.plex.tv/'],
-      [/^kanopy$/, 'https://www.kanopy.com/'],
-      [/^hoopla$/, 'https://www.hoopladigital.com/'],
-      [/^netflix(?: standard with ads| basic with ads)?$/, 'https://www.netflix.com/'],
-      [/^hulu$/, 'https://www.hulu.com/'],
-      [/^disney plus(?: with ads)?$|^disney\+$/, 'https://www.disneyplus.com/'],
-      [/^(max|hbo max)(?: amazon channel)?$/, name.includes('amazon channel')?'https://www.primevideo.com/':'https://www.max.com/'],
-      [/^peacock(?: premium| premium plus)?$/, 'https://www.peacocktv.com/'],
-      [/^crunchyroll$/, 'https://www.crunchyroll.com/']
-    ].find(([pattern])=>pattern.test(name));
-    return official?{url:official[1],direct:true}:{url:providerLink(rich.available?.link)||watchSearch(t,rich.region),direct:false};
+    const name=str(provider?.provider_name).trim().toLowerCase().replace(/\s+/g,' ');
+    const route=watchRoutes.find(([pattern])=>pattern.test(name));
+    if(!route)return {url:watchSearch(t,rich.region),kind:'JustWatch'};
+    const [,template,titlePath]=route;
+    const region=/^[A-Z]{2}$/.test(rich.region)?rich.region.toLowerCase():'us';
+    const query=encodeURIComponent(watchQuery(t,rich)).replace(/^\.{1,2}$/, '');
+    const url=template.replace('{region}',region).replace('{q}',query);
+    // Only use a title URL on the selected service's own host and title path.
+    // Never substitute a studio homepage or the region's generic TMDB link.
+    if(!rich.episode&&titlePath&&rich.homepage){
+      try{
+        const page=new URL(rich.homepage),host=new URL(url).hostname;
+        if(page.protocol==='https:'&&!page.username&&!page.password&&!page.port&&
+           (page.hostname===host||page.hostname===host.replace(/^www\./,''))&&titlePath.test(page.pathname)){
+          return {url:'https://'+host+page.pathname,kind:'title'};
+        }
+      }catch{/* A missing or malformed title link still has a service fallback. */}
+    }
+    return {url,kind:template.includes('{q}')?'search':'catalog'};
   }
   function providerMap(providers){
     const byName=new Map();
@@ -1553,12 +1611,16 @@
   function detailProviderGroup(label,byName,t,rich){
     if(!byName.size)return null;
     return detailSection(label,el('div',{class:'ty-provider-list'},[...byName.values()].map(provider=>{
-      const path=validArtPath(provider.logo_path),{url,direct}=providerDestination(provider,t,rich);
+      const path=validArtPath(provider.logo_path),{url,kind}=providerDestination(provider,t,rich);
       const name=str(provider.provider_name).trim();
-      return el('a',{class:'ty-provider',href:url,target:'_blank',rel:'noopener noreferrer',
-        'aria-label':(direct?'Open ':'Check availability for ')+name+' (external link)',title:direct?'Open service':'Open title availability'},
+      const action=kind==='title'?'Open '+t.title+' on '+name:kind==='search'?'Search '+name+' for '+watchQuery(t,rich):
+        kind==='catalog'?'Open '+name+' catalog':'Check '+name+' availability on JustWatch';
+      return el('a',{class:'ty-provider','data-destination':kind,href:url,target:'_blank',rel:'noopener noreferrer',
+        'aria-label':action+' (external link)',title:action},
         path?el('img',{src:'https://image.tmdb.org/t/p/w92'+path,alt:'',loading:'lazy',onerror:e=>e.target.remove()}):null,
-        el('span',{},name),el('span',{class:'ty-provider-arrow','aria-hidden':'true'},'↗'));
+        el('span',{},name,kind==='JustWatch'?el('small',{class:'fine'},' · JustWatch'):
+          kind==='catalog'&&rich.episode?el('small',{class:'fine'},' · Catalog'):null),
+        el('span',{class:'ty-provider-arrow','aria-hidden':'true'},'↗'));
     })));
   }
   function detailExternalLink(url,label){
@@ -1567,10 +1629,7 @@
   function detailRefresh(label='Refresh information'){
     return el('button',{type:'button',class:'button quiet','data-focus-key':'cinema-retry',onclick:()=>void loadCinemaExtras(true)},label);
   }
-  function detailWatch(t,rich){
-    const names=t.providers.length?detailSection('Previously saved providers',el('p',{},t.providers.join(' · ')),el('p',{class:'fine'},'Availability has not been verified.')):null;
-    if(!rich||rich.status==='loading')return el('div',{class:'ty-cinema-panel'},loading('Checking availability…'),names);
-    if(rich.status==='error')return el('div',{class:'ty-cinema-panel'},notice('Live availability unavailable. '+rich.error,'error',detailRefresh('Retry')),names);
+  function providerGroups(t,rich){
     const available=rich.available||{};
     const free=providerMap(available.free),ads=providerMap(available.ads);
     const rent=providerMap(available.rent),buy=providerMap(available.buy),both=new Map();
@@ -1590,15 +1649,21 @@
       detailProviderGroup('Rent',rent,t,rich),
       detailProviderGroup('Buy',buy,t,rich)
     ].filter(Boolean);
-    const link=providerLink(available?.link);
-    const hasFree=free.size||ads.size;
+    return {groups,hasFree:free.size>0||ads.size>0};
+  }
+  function detailWatch(t,rich){
+    const names=t.providers.length?detailSection('Previously saved providers',el('p',{},t.providers.join(' · ')),el('p',{class:'fine'},'Availability has not been verified.')):null;
+    if(!rich||rich.status==='loading')return el('div',{class:'ty-cinema-panel'},loading('Checking availability…'),names);
+    if(rich.status==='error')return el('div',{class:'ty-cinema-panel'},notice('Live availability unavailable. '+rich.error,'error',detailRefresh('Retry')),names);
+    const {groups,hasFree}=providerGroups(t,rich);
+    const link=providerLink(rich.available?.link);
     return el('div',{class:'ty-cinema-panel ty-watch-panel'},el('div',{class:'ty-cinema-section-head'},el('h3',{},'Availability'),el('span',{class:'fine'},detailRegionName(rich.region))),
       rich.stale?notice('Showing saved availability while offline.'):null,
       !hasFree&&rich.providerData?el('p',{class:'fine ty-free-status'},'No free offers listed for this region.'):null,
       groups.length?groups:el('p',{class:'muted'},rich.providerData?'No provider listings returned for this region.':'Provider information was not included in the response.'),
       !groups.length?names:null,
       el('div',{class:'ty-watch-links'},detailExternalLink(watchSearch(t,rich.region),'JustWatch'),link?detailExternalLink(link,'TMDB'):null,detailRefresh('Refresh')),
-      el('p',{class:'fine'},'Availability via TMDB / JustWatch. Links open service catalogs or title listings. Offers may change.'));
+      el('p',{class:'fine'},'Availability via TMDB / JustWatch. Links open the title, a service search or the catalog. Offers may change.'));
 
   }
   function cinemaRelated(items){
@@ -3276,7 +3341,7 @@
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
       setting('Metadata','Film Ledger uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data is supplied via TMDB / JustWatch.'),
       setting('Academy Awards','Individual credits indexed through the 98th ceremony. Coverage varies by film.',el('a',{href:'https://github.com/mattgrosso/film-awards-api',target:'_blank',rel:'noopener noreferrer',class:'dl-gold'},'Film Awards API ↗')),
-      setting('Version','Basher 2.0.5'));
+      setting('Version','Basher 2.0.6'));
     if(isLean()){
       for(const row of appearancePanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="size"],[data-action="interface"]'))row.remove();
     }
@@ -3560,12 +3625,15 @@
   }
   function reducedMotion(){return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches}
   function tycheMotion(){
-    if(!window.IntersectionObserver||!window.MutationObserver||reducedMotion())return;
-    const selector='.poster-card,.list-card,.settings-group,.rank-row,.community-grid article,.ty-results-heading,.sort-chips,.genre-grid';
+    if(touchScreen.matches||!window.IntersectionObserver||!window.MutationObserver||reducedMotion())return;
+    const selector='.poster-card,.list-card,.settings-group,.rank-row,.community-grid article';
+    const armed=new WeakSet();
     const observer=new IntersectionObserver(entries=>{
-      for(const entry of entries)if(entry.isIntersecting){
-        const node=entry.target;observer.unobserve(node);
-        if(!reducedMotion()&&!node.contains(document.activeElement))node.classList.add('ty-enter');
+      for(const entry of entries){
+        const node=entry.target;
+        if(!entry.isIntersecting){armed.add(node);continue;}
+        observer.unobserve(node);
+        if(armed.has(node)&&!reducedMotion()&&!node.contains(document.activeElement))node.classList.add('ty-enter');
       }
     },{threshold:0,rootMargin:'0px 0px -6% 0px'});
     const watch=(root,fn)=>{
@@ -3576,7 +3644,7 @@
     new MutationObserver(changes=>{
       for(const c of changes){
         c.removedNodes.forEach(el=>watch(el,n=>observer.unobserve(n)));
-        c.addedNodes.forEach(el=>watch(el,n=>{if(n.getBoundingClientRect().top>window.innerHeight*.85)observer.observe(n)}));
+        c.addedNodes.forEach(el=>watch(el,n=>observer.observe(n)));
       }
     }).observe($('main'),{subtree:true,childList:true});
   }
@@ -3616,19 +3684,31 @@
     const reel=tycheIcon('reel'),label=el('span',{class:'sr-only',role:'status','aria-live':'polite'});
     indicator.replaceChildren(reel,label);
     let start=null,distance=0,busy=false;
-    const mobile=()=>window.matchMedia('(any-pointer: coarse)').matches;
+    const mobile=()=>touchScreen.matches;
     const blocked=()=>!mobile()||$('shell').hidden||$('modal').open||transition||busy;
     const draw=(pixels,mode)=>{
       distance=pixels;indicator.dataset.phase=mode;
       indicator.style.setProperty('--pull-height',pixels+'px');
       indicator.style.setProperty('--pull-turn',Math.round(pixels*3.5)+'deg');
     };
-    const reset=()=>{start=null;draw(0,'idle');label.textContent='';};
+    let frame=0;
+    function disarm(){
+      start=null;
+      main.removeEventListener('touchmove',drag);
+      if(frame){cancelAnimationFrame(frame);frame=0;}
+    }
+    const reset=()=>{
+      disarm();
+      if(distance||label.textContent){draw(0,'idle');label.textContent='';}
+    };
     main.addEventListener('touchstart',event=>{
-      if(blocked()||event.touches.length!==1||window.scrollY>1||event.target.closest('input,textarea,select,[contenteditable="true"]')){start=null;return;}
+      if(start)reset();
+      if(blocked()||event.touches.length!==1||window.scrollY>1||event.target.closest('input,textarea,select,[contenteditable="true"],.ask-chat,.iq-options,[role="listbox"]'))return;
       const finger=event.touches[0];start={x:finger.clientX,y:finger.clientY,id:finger.identifier,page:state.page,media:state.media,generation:state.generation};
+      // Only top-edge gestures can trigger pull to refresh.
+      main.addEventListener('touchmove',drag,{passive:false});
     },{passive:true});
-    main.addEventListener('touchmove',event=>{
+    function drag(event){
       if(!start)return;
       if(blocked()||event.touches.length!==1||state.page!==start.page||state.media!==start.media||state.generation!==start.generation||window.scrollY>1){reset();return;}
       const finger=event.touches[0],dy=finger.clientY-start.y,dx=finger.clientX-start.x;
@@ -3636,14 +3716,16 @@
       if(!distance&&dy<8)return;
       if(!event.cancelable){reset();return;}
       event.preventDefault();
-      const pixels=Math.min(80,Math.max(0,dy*.55));
-      draw(pixels,pixels>=56?'ready':'pulling');
-    },{passive:false});
+      distance=Math.min(80,Math.max(0,dy*.55));
+      if(!frame)frame=requestAnimationFrame(()=>{
+        frame=0;draw(distance,distance>=56?'ready':'pulling');
+      });
+    }
     main.addEventListener('touchcancel',()=>{if(!busy)reset()},{passive:true});
     main.addEventListener('touchend',()=>{
       if(!start)return;
       const ready=distance>=56&&!blocked()&&state.page===start.page&&state.media===start.media&&state.generation===start.generation;
-      start=null;
+      disarm();
       if(!ready){reset();return;}
       busy=true;draw(52,'refreshing');label.textContent='Refreshing';
       // Let the reel be visible briefly even when local data refreshes instantly.
@@ -4184,6 +4266,39 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const count=tvCalendarEntries().filter(x=>x.ref.date&&x.ref.date<=tvToday()).length;
     return el('div',{class:'tv-archive'},tvButton('Episode calendar'+(count?' · '+count+' ready':''),()=>tvCalendar(),'tv-accent'));
   }
+  // Expand in place so changing the search never replaces an unsaved episode edit.
+  function tvWhereToWatch(title,ep){
+    const code=tvLabel(ep.s,ep.e),panel=el('div',{class:'ty-watch-panel tv-watch-links'});
+    const details=el('details',{class:'tv-options tv-where'},el('summary',{},'Where to watch · '+code),panel);
+    const region=detailRegion();
+    const fallback=()=>detailExternalLink(watchSearch(title,region),'Find series on JustWatch');
+    function show(info,episode=true){
+      const {groups}=providerGroups(title,{...info,episode:episode?code:''});
+      const links=el('div',{class:'tv-provider-groups'},groups);
+      const flip=tvButton(episode?'Search series instead':'Search '+code+' instead',()=>{
+        show(info,!episode);
+        panel.querySelector('.tv-search-scope')?.focus({preventScroll:true});
+      },'tv-accent tv-search-scope');
+      panel.replaceChildren(
+        el('p',{class:'fine'},(info.stale?'Saved series listings':'Series listings')+' · '+detailRegionName(region)+'. Episode availability varies.'),
+        ...(!episode||links.querySelector('[data-destination="search"]')?[flip]:[]),
+        groups.length?links:el('p',{class:'fine'},'No services listed for this series in your region.'),
+        ...(groups.length?[]:[fallback()]),
+        el('p',{class:'fine'},'Availability via TMDB / JustWatch.'));
+    }
+    async function load(force=false){
+      panel.replaceChildren(loading('Checking services…'));
+      try{
+        const {info}=await cinemaMetadata(title,force);
+        if(details.isConnected)show(info);
+      }catch{
+        if(details.isConnected)panel.replaceChildren(el('p',{class:'fine'},'Couldn’t load services for this series.'),
+          el('div',{class:'tv-line'},fallback(),tvButton('Retry',()=>load(true),'tv-accent')));
+      }
+    }
+    details.addEventListener('toggle',()=>{if(details.open&&!panel.hasChildNodes())void load();});
+    return details;
+  }
   function tvOpen(title,initial={},back=null){
     const {key}=title,gen=state.generation,body=el('section',{class:'tv-ledger'});
     const active=()=>gen===state.generation&&$('modal').open&&$('modal-body').contains(body);
@@ -4305,6 +4420,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
           el('div',{class:'tv-episode-row'},
             tvButton([el('span',{class:'tv-num'},String(ep.e).padStart(2,'0')),el('span',{},el('strong',{},label),el('small',{},info))],()=>toggle(k),'tv-title',{'aria-expanded':String(k===expanded),'aria-label':tvLabel(s,ep.e)+' · '+label+' · Details & rating'}),
             item?tvButton(coming&&record?.remind?'✓ Reminder':action,()=>seen||coming?toggle(k):paintWatch(ep),seen||record?.remind?'tv-accent':'',{'aria-label':(seen?'Edit watched episode':coming?'Reminder for':'Mark watched')+' '+tvLabel(s,ep.e)}):null),
+          expanded===k&&!coming?tvWhereToWatch(title,ep):null,
           item&&expanded===k?editor(ep):!item&&expanded===k?el('p',{class:'fine'},'Add this show to your watchlist to track or rate it.'):null));
       }
       const bulk=trackable.filter(ep=>!tvSeen(tv,s,ep.e));
@@ -4316,8 +4432,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
           tvSelect('Show status',[['active','Watching'],['hold','On Hold'],['dropped','Dropped']],tv.mode,mode=>{
             if(save(data=>{data.mode=mode;},true))render();}),
           tvButton(tv.spoilers?'Hide spoilers':'Show spoilers',()=>{if(save(data=>{data.spoilers=!tv.spoilers;}))render();},'',{'aria-pressed':String(tv.spoilers)})),
-        el('p',{class:'fine'},'Season and episode ratings are independent. Specials don’t affect completion.'),
-        bulk.length?tvButton('Mark '+bulk.length+' released episodes watched',()=>toggle('bulk')):null);
+        el('p',{class:'fine'},'Season and episode ratings are independent. Specials don’t affect completion.'));
       body.replaceChildren(head());
       if(item)body.append(progress);
       else body.append(tvButton('Add to watchlist',()=>{if(!active())return;state.runtimeCache.set(key,title);addResult(key);render();},'tv-accent'));
@@ -4326,11 +4441,31 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       if(p.upcoming)body.append(tvButton('Up next · '+tvLabel(p.upcoming.s,p.upcoming.e)+' · '+tvAir(p.upcoming.date),()=>choose(p.upcoming.s,p.upcoming.e),'tv-small'));
       body.append(controls);
       if(expanded==='season')body.append(editor(null));
+      if(item&&episodes.length){
+        const selected=s,seasonName=tvSeasonLabel(selected);
+        if(bulk.length&&expanded!=='bulk'){
+          body.append(tvButton('Mark all episodes as watched',()=>toggle('bulk'),'tv-accent tv-mark-season',
+            {'aria-label':'Mark all episodes as watched · '+seasonName}));
+        }else if(bulk.length){
+          const question='Mark '+bulk.length+' aired '+(bulk.length===1?'episode':'episodes')+' in '+seasonName+' as watched today?';
+          const confirm=tvButton('Mark watched',()=>{
+            if(!body.contains(confirm)||s!==selected||live()?.addedAt!==item.addedAt)return;
+            const day=tvToday();
+            if(save(data=>{
+              for(const ep of bulk){
+                if(ep.s===selected&&ep.date&&ep.date<=day&&!tvSeen(data,selected,ep.e))watchOne(data,ep,day);
+              }
+            },true)){expanded=null;render();}
+          },'tv-accent');
+          body.append(el('div',{class:'tv-edit tv-confirm-season',role:'group','aria-label':question},
+            el('p',{},question),el('p',{class:'fine'},'Existing watch dates, ratings and notes stay unchanged.'),
+            el('div',{class:'tv-line'},tvButton('Cancel',()=>toggle('bulk')),confirm)));
+        }else{
+          const done=watched===episodes.length?'All episodes watched':trackable.length?'All aired episodes watched':'No aired episodes to mark';
+          body.append(el('p',{class:'fine tv-season-done',role:'status'},done));
+        }
+      }
       if(item)body.append(details);
-      if(expanded==='bulk')body.append(el('div',{class:'tv-edit'},el('p',{},'Log '+bulk.length+' unwatched episodes of '+tvSeasonLabel(s)+' for today? Existing dates stay unchanged.'),
-        el('div',{class:'tv-line'},tvButton('Cancel',()=>toggle('bulk')),tvButton('Mark watched',()=>{
-          if(save(data=>bulk.forEach(ep=>{if(!tvSeen(data,s,ep.e))watchOne(data,ep,tvToday());}),true)){expanded=null;render();}
-        },'tv-accent'))));
       body.append(el('p',{class:'fine'},watched+' of '+episodes.length+' watched · Select an episode for details'),list);
       if(!episodes.length)body.append(el('p',{},'No episodes listed for this season yet.'));
       holder.scrollTop=y;
