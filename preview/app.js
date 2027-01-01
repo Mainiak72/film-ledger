@@ -254,9 +254,6 @@
   function btn(label,action,opts={}) { return el('button',{type:'button',class:'button '+(opts.variant||'secondary')+(opts.compact?' compact':''),...opts.attrs,'data-action':action},label); }
   function pressed(label,action,value,selected,cls='chip',extra={}) { return el('button',{type:'button',class:cls,'data-action':action,'data-value':value,'aria-pressed':String(Boolean(selected)),...extra},label); }
   function segment(options,action,current) { return el('div',{class:'segmented'},options.map(([value,label])=>pressed(label,action,value,value===current,''))); }
-  function select(label,action,options,current,extra={}) {
-    return el('select',{'aria-label':label,'data-change':action,...extra},options.map(([value,name])=>el('option',{value,selected:String(current)===String(value)},name)));
-  }
   function empty(title,description,action) { return el('div',{class:'empty'},el('span',{class:'empty-icon','aria-hidden':'true'},'▧'),el('h3',{},title),el('p',{},description),action); }
   function loading(label) { return el('div',{class:'loading',role:'status'},el('span',{class:'basher-loading-reel','aria-hidden':'true'},tycheIcon('reel')),label); }
   function notice(message,kind='',action) { return el('div',{class:'notice '+kind},el('p',{},message),action); }
@@ -1385,10 +1382,10 @@
       )
     ));
 
-    if(state.media==='movie')controls.push(el('label',{class:'basher-release-filter secondary-control'},'Release type',
-      select('Release type','library-release',releaseOptions,state.releaseFilter)));
-    if(state.tab==='watched')controls.push(el('label',{class:'basher-release-filter secondary-control'},'Rating',
-      select('Rating','library-rating',ratingOptions,state.ratingFilter)));
+    if(state.media==='movie')controls.push(el('div',{class:'basher-release-filter secondary-control'},'Release type',
+      iqPicker('library-release',['Release type',releaseOptions],state.releaseFilter,value=>{state.releaseFilter=value;renderLibrary();},'row')));
+    if(state.tab==='watched')controls.push(el('div',{class:'basher-release-filter secondary-control'},'Rating',
+      iqPicker('library-rating',['Rating',ratingOptions],state.ratingFilter,value=>{state.ratingFilter=value;renderLibrary();},'row')));
     if(state.media==='tv'&&mediaItems.length)controls.push(tvArchiveTools());
     controls.push(libraryFilterChips());
     set('library-controls',search,el('div',{class:'ty-library-top'},tabs),controls);
@@ -1929,10 +1926,26 @@
 
   }
   function cinemaRelated(items){
+    const detail=state.detail,generation=state.generation;
     return el('div',{class:'ty-cinema-related'},items.map(title=>{
-      const view=()=>{state.runtimeCache.set(title.key,title);void perform(()=>openDetails(title.key));};
-      return el('button',{type:'button',class:'ty-related-title poster-button','aria-label':'Details for '+title.title,onclick:view},
+      const key=title.key;
+      const cache=()=>{if(!state.runtimeCache.get(key)?.detailsLoaded)state.runtimeCache.set(key,title);};
+      const view=()=>{cache();void perform(()=>openDetails(key));};
+      const link=el('button',{type:'button',class:'ty-related-title poster-button','aria-label':'Details for '+title.title,onclick:view},
         poster(title),el('span',{class:'ty-related-name'},title.title),title.year?el('span',{class:'fine'},title.year):null);
+      const status=item=>el('span',{class:'ty-related-status',role:'status'},'✓ '+statuses[item.status]);
+      const saved=findItem(key);
+      const action=saved?status(saved):el('button',{type:'button',class:'ty-related-add primary',
+        'aria-label':'Add '+title.title+' to watchlist',onclick:()=>{
+          if(!action.isConnected||generation!==state.generation||state.detail!==detail)return;
+          const focused=document.activeElement===action;
+          if(!findItem(key)){cache();addResult(key);}
+          const item=findItem(key);
+          if(!item)return;
+          action.replaceWith(status(item));
+          if(focused)link.focus({preventScroll:true});
+        }},'Add to watchlist');
+      return el('div',{class:'ty-related-card'},link,action);
     }));
   }
   function detailExtra(rich){
@@ -2735,9 +2748,6 @@
     if(current!==defaults.sorts[state.tab])chips.push(activeChip('Sort: '+(sortChoices[state.tab].find(([key])=>key===current)?.[1]||current),()=>{state.prefs.sorts[state.tab]=defaults.sorts[state.tab];savePrefs();renderLibrary();}));
     return activeChips(chips);
   }
-  function sheetChoice(options,current,aria){
-    return el('select',{'aria-label':aria},options.map(([value,label])=>el('option',{value,selected:String(value)===String(current)},label)));
-  }
   function openFilterSheet(title,form){
     openQuickModal(title,form);$('modal').classList.add('basher-filter-sheet');
     const heading=$('modal-title');heading.tabIndex=-1;heading.focus({preventScroll:true});
@@ -2746,33 +2756,36 @@
   function showSearchFilters(){
     const media=state.media,available=genres.filter(g=>g[media==='movie'?1:2]);
     const draft=new Set(state.genres);
-    const decade=sheetChoice(searchDecadeOptions(),state.searchDecade,'Decade');
+    const decade=iqPicker('search-decade',['Decade',searchDecadeOptions()],state.searchDecade);
     const buttons=available.map(([name])=>el('button',{type:'button',class:'basher-sheet-chip','aria-pressed':String(draft.has(name)),onclick:e=>{
       draft.has(name)?draft.delete(name):draft.add(name);e.currentTarget.setAttribute('aria-pressed',String(draft.has(name)));
     }},name));
-    const clear=el('button',{type:'button',class:'button quiet',onclick:()=>{draft.clear();decade.value='all';buttons.forEach(b=>b.setAttribute('aria-pressed','false'));}},'Clear');
+    const clear=el('button',{type:'button',class:'button quiet',onclick:()=>{draft.clear();decade.setChoice('all');buttons.forEach(b=>b.setAttribute('aria-pressed','false'));}},'Clear');
     const form=el('form',{class:'basher-filter-form'},
-      el('div',{class:'basher-sheet-fields'},el('h3',{},'Genres'),el('div',{class:'basher-sheet-genres',role:'group','aria-label':'Genres'},buttons),
-      field('Decade',decade)),el('div',{class:'basher-sheet-actions'},clear,el('button',{type:'submit',class:'button primary'},'Apply filters')));
+      el('div',{class:'basher-sheet-fields ledger-fields'},el('h3',{},'Genres'),el('div',{class:'basher-sheet-genres',role:'group','aria-label':'Genres'},buttons),
+      decade),el('div',{class:'basher-sheet-actions'},clear,el('button',{type:'submit',class:'button primary'},'Apply filters')));
     form.addEventListener('submit',e=>{e.preventDefault();if(state.page!=='search'||state.media!==media){closeModal();return;}
       state.genres=new Set(draft);state.searchDecade=decade.value;closeModal();rerunFilteredSearch();returnFilterFocus('search');});
     openFilterSheet('Filters',form);
   }
   function showLibraryFilters(){
     const media=state.media,tab=state.tab,generation=state.generation;
-    const decade=sheetChoice(libraryDecadeOptions(),state.decade,'Release decade');
-    const folder=sheetChoice([['all','All folders'],...sortedFolders().map(f=>[f.id,f.name])],state.folder,'Folder');
-    const release=media==='movie'?sheetChoice(releaseOptions,state.releaseFilter,'Release type'):null;
-    const rating=tab==='watched'?sheetChoice(ratingOptions,state.ratingFilter,'Rating'):null;
-    const sort=sheetChoice(sortChoices[tab],state.prefs.sorts[tab],'Sort by');
     const decadeFolder=()=>folderDecade(state.data.folders.find(f=>f.id===folder.value)?.name)!==null;
-    decade.addEventListener('change',()=>{if(decadeFolder())folder.value='all';});
-    folder.addEventListener('change',()=>{if(decadeFolder())decade.value='all';});
-    const clear=el('button',{type:'button',class:'button quiet',onclick:()=>{decade.value='all';if(release)release.value='all';if(rating)rating.value='all';folder.value='all';sort.value=defaults.sorts[tab];}},'Reset');
-    const form=el('form',{class:'basher-filter-form'},el('div',{class:'basher-sheet-fields'},tab==='watchlist'?field('Release decade',decade):null,
-      rating?field('Rating',rating):null,release?field('Release type',release):null,field('Folder',folder),
+    const decade=iqPicker('library-decade',['Release decade',libraryDecadeOptions()],state.decade,
+      ()=>{if(decadeFolder())folder.setChoice('all');},'field');
+    const folder=iqPicker('folder',['Folder',[['all','All folders'],...sortedFolders().map(f=>[f.id,f.name])]],state.folder,
+      ()=>{if(decadeFolder())decade.setChoice('all');},'field');
+    const release=media==='movie'?iqPicker('library-release',['Release type',releaseOptions],state.releaseFilter):null;
+    const rating=tab==='watched'?iqPicker('library-rating',['Rating',ratingOptions],state.ratingFilter):null;
+    const sort=iqPicker('library-sort',['Sort by',sortChoices[tab]],state.prefs.sorts[tab]);
+    const clear=el('button',{type:'button',class:'button quiet',onclick:()=>{
+      for(const input of [decade,release,rating,folder])input?.setChoice('all');
+      sort.setChoice(defaults.sorts[tab]);
+    }},'Reset');
+    const form=el('form',{class:'basher-filter-form'},el('div',{class:'basher-sheet-fields ledger-fields'},
+      tab==='watchlist'?decade:null,rating,release,folder,
       el('button',{type:'button',class:'button secondary compact basher-manage-folders',onclick:showFolders},'Manage folders'),
-      field('Sort by',sort)),el('div',{class:'basher-sheet-actions'},clear,el('button',{type:'submit',class:'button primary'},'Apply filters')));
+      sort),el('div',{class:'basher-sheet-actions'},clear,el('button',{type:'submit',class:'button primary'},'Apply filters')));
     form.addEventListener('submit',e=>{e.preventDefault();if(state.page!=='library'||state.media!==media||state.tab!==tab||state.generation!==generation){closeModal();return;}
       if(tab==='watchlist')state.decade=decade.value;
       state.ratingFilter=rating?.value||'all';state.releaseFilter=release?.value||'all';state.folder=folder.value;state.prefs.sorts[tab]=sort.value;
@@ -2784,7 +2797,7 @@
     const grid=el('div',{class:'genre-grid ty-balanced-genres secondary-control','aria-label':'Genres'},
       available.map(([name])=>pressed(name,'genre',name,state.genres.has(name))));
     set('search-filters',grid,!isLean()?el('div',{class:'search-filter-row secondary-control'},
-      select('Decade','search-decade',searchDecadeOptions(),state.searchDecade,{class:state.searchDecade==='all'?'':'ty-active-filter'}),
+      iqPicker('search-decade',['Decade',searchDecadeOptions()],state.searchDecade,value=>{state.searchDecade=value;rerunFilteredSearch();},'row'),
       btn('Clear filters','clear-search-filters',{variant:'quiet',compact:true})):null,searchFilterChips());
     balanceGenres(grid);
   }
@@ -3408,8 +3421,12 @@
   }
   function renderRankings() {
     const {items,available,scope}=rankingCandidates(),filtered=folderScope()!=='all',mode=viewMode(rankingViewScope());
-    const toolbar=el('div',{class:'ty-rank-toolbar basher-ranking-tabs secondary-control'},segment([['top','Top 10'],['worst','Worst 10'],['decade','By decade']],'rank-type',state.rankType),
-      !isLean()&&state.rankType==='decade'&&available.length?select('Ranking decade','rank-decade',available.map(d=>[String(d),d+'s']),state.rankDecade):null);
+    const toolbar=el('div',{class:'ty-rank-toolbar basher-ranking-tabs secondary-control'},
+      segment([['top','Top 10'],['worst','Worst 10'],['decade','By decade']],'rank-type',state.rankType));
+    if(!isLean()&&state.rankType==='decade'&&available.length){
+      toolbar.append(el('div',{class:'segmented basher-decade-tabs',role:'group','aria-label':'Ranking decade'},
+        available.map(d=>pressed(d+'s','rank-decade',d,d===state.rankDecade,''))));
+    }
     // Shared podium treatment for every ranked collection, regardless of its sort order.
     const featured=items.length>0;
     const count=Math.min(3,items.length);
@@ -3741,19 +3758,63 @@
   }
   function setting(label,desc,control) {return el('div',{class:'setting'+(control?.classList?.contains('danger')?' basher-danger-setting':'')},el('div',{},el('h3',{},label),desc?el('p',{},desc):null),control);}
   function settingsGroup(title,...children) {return el('section',{class:'settings-group'},el('h2',{},title),children);}
+  function editCustomAccent(){
+    // Keep the draft local until Save, including when the sheet is dismissed outside.
+    const sample=el('span',{class:'swatch-sample','aria-hidden':'true'});
+    const hex=el('input',{type:'text',value:state.prefs.custom.toUpperCase(),autocomplete:'off',
+      autocapitalize:'characters',spellcheck:'false','aria-label':'Hex color','aria-describedby':'accent-warning'});
+    const warning=el('p',{class:'rating-error',id:'accent-warning',role:'alert'});
+    const sliders=['Red','Green','Blue'].map(name=>{
+      const number=el('span',{'aria-hidden':'true'});
+      const input=el('input',{type:'range',min:0,max:255,step:1,'aria-label':name,oninput:()=>{
+        hex.value='#'+sliders.map(({input})=>Number(input.value).toString(16).padStart(2,'0')).join('').toUpperCase();
+        preview();
+      }});
+      return {input,number,row:el('label',{},name,input,number)};
+    });
+    function preview(){
+      const code=hex.value.trim().replace(/^#/,'');
+      warning.textContent='';hex.removeAttribute('aria-invalid');
+      if(!/^[\da-f]{6}$/i.test(code))return;
+      const color='#'+code.toLowerCase();
+      sample.style.setProperty('--swatch',color);
+      sliders.forEach(({input,number},i)=>{
+        const k=1+i*2;
+        input.value=parseInt(color.slice(k,k+2),16);
+        number.textContent=input.value;
+        input.style.setProperty('--from',color.slice(0,k)+'00'+color.slice(k+2));
+        input.style.setProperty('--to',color.slice(0,k)+'ff'+color.slice(k+2));
+      });
+      return color;
+    }
+    hex.addEventListener('input',preview);preview();
+    const form=el('form',{class:'accent-editor'},
+      el('div',{class:'accent-preview'},sample,hex),warning,sliders.map(s=>s.row),
+      el('div',{class:'dialog-actions'},btn('Cancel','close-modal'),el('button',{type:'submit',class:'button primary'},'Save')));
+    form.addEventListener('submit',e=>{
+      e.preventDefault();
+      const color=preview();
+      if(!color){
+        warning.textContent='Enter six hex digits, like #D9B976.';
+        hex.setAttribute('aria-invalid','true');hex.focus();return;
+      }
+      state.prefs.custom=color;state.prefs.accent='Custom';
+      savePrefs();syncAccentChoices();closeModal();
+    });
+    openQuickModal('Custom accent',form);
+  }
   function accentChoices(p) {
     const sample=(name,color)=>el('button',{
       type:'button',class:'swatch','aria-label':name,'aria-pressed':String(p.accent===name),
       style:{'--swatch':color},'data-action':'accent','data-value':name
     },el('span',{class:'swatch-sample','aria-hidden':'true'}),el('span',{},name));
-    const picker=el('input',{class:'custom-color',type:'color',tabindex:-1,'aria-hidden':'true',value:p.custom,'data-change':'custom-color'});
     const edit=el('span',{class:'swatch-edit'},
-      el('button',{type:'button',title:'Edit custom color','aria-label':'Edit custom accent color',onclick:()=>picker.click()},tycheIcon('pencil')),picker);
+      el('button',{type:'button',title:'Edit custom color','aria-label':'Edit custom accent color','aria-haspopup':'dialog',onclick:editCustomAccent},tycheIcon('pencil')));
     return el('div',{class:'swatches',role:'group','aria-label':'Accent color'},
       Object.entries(accents).map(([name,color])=>sample(name,color)),
       el('div',{class:'swatch-custom'},sample('Custom',p.custom),edit));
   }
-  // Keep the controls mounted while choosing a color, including live picker previews.
+  // Repaint the selected swatch without replacing the focused control.
   function syncAccentChoices() {
     for(const button of $('settings-content').querySelectorAll('.swatch')){
       const name=button.dataset.value;
@@ -3768,7 +3829,8 @@
       setting('Interface',p.mode==='compact'?'Lean keeps titles and tracking in view.':'Automatic adapts to your screen. Lean shows the essentials. Full keeps filters visible.',segment([['automatic','Automatic'],['compact','Lean'],['full','Full']],'interface',p.mode)),
       setting('Theme','',segment([['dark','Dark'],['light','Light']],'theme',p.theme)),
       setting('Accent color','',accentChoices(p)),
-      setting('Font','',select('Font','font',[['system','System'],['cinzel','Cinzel / Palatino'],['trajan','Trajan / Copperplate'],['editorial','Editorial serif'],['rounded','Rounded'],['tyche','Tyche']],p.font)),
+      setting('Font','',iqPicker('font',['Font',[['system','System'],['cinzel','Cinzel / Palatino'],['trajan','Trajan / Copperplate'],['editorial','Editorial serif'],['rounded','Rounded'],['tyche','Tyche']]],p.font,
+        value=>{p.font=value;savePrefs();renderSettings();},'row')),
       setting('Persona icon','',profileChoices()),
       setting('Text size','',segment([['small','Small'],['medium','Medium'],['large','Large']],'size',p.size)),
       setting('Reset appearance','',btn('Restore defaults','restore-appearance',{compact:true})));
@@ -4032,6 +4094,7 @@
     'profile-tab':b=>{state.profileTab=b.dataset.value;renderProfile();},
     'profile-media':b=>switchMedia(b.dataset.value),
     'rank-type':b=>{state.rankType=b.dataset.value;renderProfile();},
+    'rank-decade':b=>{state.rankDecade=Number(b.dataset.value);renderProfile();},
     'reset-ranking':()=>{if(folderScope()!=='all')return;delete state.data.ranks[rankingCandidates().scope];commit();toast('Rating order restored.');},
     theme:b=>{state.prefs.theme=b.dataset.value;savePrefs();renderSettings();},
     accent:b=>{state.prefs.accent=b.dataset.value;savePrefs();syncAccentChoices();},
@@ -4072,20 +4135,8 @@
       const name=action.slice(5);if(Object.hasOwn(state.prefs.views,name)&&name.startsWith(state.media+':')&&modes.includes(button.dataset.value)){state.prefs.views[name]=button.dataset.value;savePrefs();renderPage();}
     }else if(actions[action])void perform(()=>actions[action](button));
   });
-  document.addEventListener('change',event=>{
-    const target=event.target,action=target.dataset.change;
-    if(!action)return;
-    if(action==='sort'){state.prefs.sort=target.value;savePrefs();renderLibrary();}
-    if(action==='search-decade'){state.searchDecade=target.value;rerunFilteredSearch();}
-    if(action==='library-release'&&state.media==='movie'&&releaseOptions.some(([id])=>id===target.value)){state.releaseFilter=target.value;renderLibrary();}
-    if(action==='library-rating'&&state.tab==='watched'&&Object.hasOwn(ratingLabels,target.value)){state.ratingFilter=target.value;renderLibrary();}
-    if(action==='rank-decade'){state.rankDecade=Number(target.value);renderProfile();}
-    if(action==='font'){state.prefs.font=target.value;savePrefs();renderSettings();}
-    if(action==='custom-color'){state.prefs.custom=target.value;state.prefs.accent='Custom';savePrefs();syncAccentChoices();}
-  });
   document.addEventListener('input',event=>{
     if(event.target.id==='query'){state.query=event.target.value;tycheRequests.search++;state.search={status:'idle',items:[]};syncClearQuery();renderSearchResults();}
-    if(event.target.dataset.change==='custom-color'){state.prefs.custom=event.target.value;state.prefs.accent='Custom';appearance();syncAccentChoices();}
   });
   $('clear-query').addEventListener('click',clearQuery);
   document.addEventListener('keydown',event=>{
@@ -4384,18 +4435,18 @@
   // dialog open through pointerup prevents the underlying grid receiving it.
   function installTapDismiss(){
     const dialog=$('modal'),body=$('modal-body');
-    const actionable='button,a,input,select,textarea,label,summary,video,audio,iframe,canvas,[contenteditable="true"],[role="button"],[role="slider"],[draggable="true"],[data-action]';
+    const actionable='button,a,input,select,textarea,label,summary,video,audio,iframe,canvas,.tv-calendar,[role="listbox"],[contenteditable="true"],[role="button"],[role="slider"],[draggable="true"],[data-action]';
     let pointer=null;
     const modified=new WeakSet();
     const changed=event=>{
       const field=event.target;
-      if(field.matches('textarea,input:not([type=search]):not([type=hidden])'))modified.add(field);
+      if(field.matches('textarea,input:not([type=search]):not([type=hidden]),.tv-watch-date'))modified.add(field);
     };
     dialog.addEventListener('input',changed);
     dialog.addEventListener('change',changed);
     function unsaved(){
       if(state.detail?.noteDraft!==undefined&&state.detail.noteDraft!==str(findItem(state.detail.key)?.note))return true;
-      return [...body.querySelectorAll('textarea:not(#ty-personal-note),input')].some(field=>modified.has(field));
+      return [...body.querySelectorAll('textarea:not(#ty-personal-note),input,.tv-watch-date')].some(field=>modified.has(field));
     }
     function requestDismiss(){
       if(!dialog.open||transition||authPending)return;
@@ -4897,10 +4948,69 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   function tvButton(label,action,kind='',attrs={}){
     return el('button',{type:'button',class:'tv-btn '+kind,onclick:action,...attrs},label);
   }
-  function tvSelect(label,options,value,action){
-    const menu=el('select',{'aria-label':label,class:'tv-select',onchange:()=>action(menu.value)},
-      options.map(([id,text])=>el('option',{value:String(id),selected:String(id)===String(value)},text)));
-    return menu;
+  // The date belongs to the unsaved episode form. Keep its editor inline so
+  // month changes never replace a draft rating or note.
+  function tvWatchDate(initial,today,caption){
+    const date=tvButton('',toggle,'tv-watch-date',{'aria-expanded':'false'});
+    const panel=el('div',{class:'tv-calendar',role:'group','aria-label':caption});
+    const monthOf=iso=>Number(iso.slice(0,4))*12+Number(iso.slice(5,7))-1;
+    const limit=monthOf(today);
+    let month;
+    function display(iso){
+      date.value=iso;
+      date.textContent=tvAir(iso);
+      date.setAttribute('aria-label',caption+', '+date.textContent);
+    }
+    function close(){
+      panel.remove();
+      date.setAttribute('aria-expanded','false');
+      date.focus({preventScroll:true});
+      date.scrollIntoView({block:'nearest'});
+    }
+    function pick(iso){
+      display(iso);
+      date.dispatchEvent(new Event('input',{bubbles:true}));
+      close();
+    }
+    function render(){
+      const year=String(Math.floor(month/12)).padStart(4,'0');
+      const prefix=year+'-'+String(month%12+1).padStart(2,'0')+'-';
+      const first=new Date(prefix+'01T12:00:00');
+      const heading=first.toLocaleDateString(undefined,{calendar:'gregory',month:'short',year:'numeric'});
+      const step=(text,label,delta)=>tvButton(text,()=>{
+        month+=delta;render();
+        (panel.querySelector('[aria-label="'+label+'"]:enabled')||panel.querySelector('strong')).focus({preventScroll:true});
+      },'',{'aria-label':label,disabled:month+delta<12||month+delta>limit});
+      const nav=el('div',{class:'tv-calendar-nav'},
+        step('«','Previous year',-12),step('‹','Previous month',-1),
+        el('strong',{'aria-live':'polite',tabindex:-1},heading),
+        step('›','Next month',1),step('»','Next year',12));
+      const days=el('div',{class:'tv-calendar-days'},['Su','Mo','Tu','We','Th','Fr','Sa'].map(day=>el('small',{'aria-hidden':'true'},day)));
+      const start=first.getDay();
+      first.setMonth(first.getMonth()+1,0);
+      for(let day=1;day<=first.getDate();day++){
+        const iso=prefix+String(day).padStart(2,'0');
+        const button=tvButton(day,()=>pick(iso),'',{'aria-label':tvAir(iso),'aria-pressed':String(iso===date.value),disabled:iso>today});
+        if(day===1)button.style.gridColumnStart=start+1;
+        days.append(button);
+      }
+      panel.replaceChildren(nav,days,tvButton('Today',()=>pick(today),'tv-accent'));
+    }
+    function toggle(){
+      if(panel.isConnected){close();return;}
+      month=Math.min(limit,monthOf(date.value));
+      render();
+      date.closest('.tv-fields').after(panel);
+      date.setAttribute('aria-expanded','true');
+      panel.scrollIntoView({block:'nearest'});
+    }
+    function escape(e){
+      if(e.key==='Escape'&&panel.isConnected){e.preventDefault();e.stopPropagation();close();}
+    }
+    date.addEventListener('keydown',escape);
+    panel.addEventListener('keydown',escape);
+    display(titleDate(initial)||today);
+    return date;
   }
   function tvDetailLink(t,item){
     const p=item?.television?.tracking?tvProgress(item.television):null;
@@ -5010,7 +5120,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       const form=el('form',{class:'tv-edit'});
       const rating=el('input',{type:'text',inputmode:'numeric',name:'score',placeholder:'Unrated',maxlength:4,value:ratingPercent(row.rating)});
       const note=el('textarea',{rows:2,maxlength:4000,placeholder:'Personal notes…'});note.value=row.note||'';
-      const date=el('input',{type:'date',max:today,value:row.days?.at(-1)||today});
+      const date=tvWatchDate(row.days?.at(-1),today,seen?'Last watch date':'Watch date');
       let dateTouched=false;date.addEventListener('input',()=>dateTouched=true);
       const err=el('p',{class:'tv-error',role:'alert'});
       const submit=el('button',{type:'submit',class:'tv-btn tv-accent'},'Save');
@@ -5073,12 +5183,12 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       }
       const bulk=trackable.filter(ep=>!tvSeen(tv,s,ep.e));
       const controls=el('div',{class:'tv-line tv-toolbar'},
-        tvSelect('Season',opts,s,v=>choose(Number(v))),
+        opts.length?iqPicker('season',['Season',opts],s,v=>choose(Number(v)),'row'):null,
         item?tvButton(tv.seasons[s]?.rating==null?'Rate season':formatRating(tv.seasons[s].rating)+' · Edit season',()=>toggle('season'),'tv-accent'):null);
       const details=el('details',{class:'tv-options'},el('summary',{},'Viewing options'),
         el('div',{class:'tv-line'},
-          tvSelect('Show status',[['active','Watching'],['hold','On Hold'],['dropped','Dropped']],tv.mode,mode=>{
-            if(save(data=>{data.mode=mode;},true))render();}),
+          iqPicker('show-status',['Show status',[['active','Watching'],['hold','On Hold'],['dropped','Dropped']]],tv.mode,mode=>{
+            if(save(data=>{data.mode=mode;},true))render();},'row'),
           tvButton(tv.spoilers?'Hide spoilers':'Show spoilers',()=>{if(save(data=>{data.spoilers=!tv.spoilers;}))render();},'',{'aria-pressed':String(tv.spoilers)})),
         el('p',{class:'fine'},'Season and episode ratings are independent. Specials don’t affect completion.'));
       body.replaceChildren(head());
@@ -5565,7 +5675,8 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     if(q.media==='movie'&&iqIsPerson(q))all.award=['Academy Awards',[['','All credits'],['winner','Oscar winners'],['nominee','Oscar nominees']]];
     return all;
   }
-  // Inquire pickers expand in the document flow, including inside the filter sheet.
+  // All choice lists expand in the document flow. Fields include their own label,
+  // rows expand under their controls, and a filter bar shares one panel below it.
   let iqOpenChoice=null;
   function iqDismissChoice(restore=false){
     if(!iqOpenChoice)return;
@@ -5586,15 +5697,16 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     if(e.key==='Tab')iqDismissChoice(true);
   },true);
   $('modal').addEventListener('close',()=>{if(iqOpenChoice?.trigger.closest('#modal'))iqDismissChoice();});
-  function iqPicker(key,[label,options],initial,onSelect){
-    const compact=!!onSelect,caption=el('span',{class:'iq-caption'});
-    const trigger=el('button',{type:'button',class:'iq-pick iq-'+key,'aria-haspopup':'listbox','aria-expanded':'false',
+  function iqPicker(key,[label,options],initial,onSelect,layout=onSelect?'bar':'field'){
+    const compact=layout!=='field',caption=el('span',{class:'iq-caption'});
+    const trigger=el('button',{type:'button',class:'iq-pick iq-'+key+(layout==='row'?' iq-inline':''),'aria-haspopup':'listbox','aria-expanded':'false',
       'data-focus-key':(compact?'iq-':'iq-field-')+key,onclick:()=>iqOpenChoice?.trigger===trigger?iqDismissChoice(true):open(),
       onkeydown:e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();open();}}
     },compact?null:el('span',{class:'iq-label'},label),caption,el('i',{'aria-hidden':'true'}));
     trigger.setChoice=value=>{
       const choice=options.find(([v])=>String(v)===String(value))||options[0];
       trigger.value=String(choice[0]);
+      if(key==='search-decade'&&compact)trigger.classList.toggle('ty-active-filter',trigger.value!=='all');
       trigger.setAttribute('aria-label',label+', '+choice[1]);
       caption.textContent=compact&&key==='rating'?(trigger.value==='0'?'Rating':trigger.value*10+'%+'):
         compact&&key==='decade'&&trigger.value==='all'?'Decade':choice[1];
@@ -5613,7 +5725,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
           if(changed||(key==='recommendation'&&!trigger.value))onSelect?.(trigger.value);
           // A filter can immediately rebuild the results and its collapsed trigger.
           if(changed&&compact&&!trigger.isConnected){
-            $('search').querySelector('.iq-controls .iq-'+key)?.classList.add('iq-settling');
+            $('main').querySelector('[data-focus-key="iq-'+key+'"]')?.classList.add('iq-settling');
           }
         }
       },el('span',{},name),idx===at?el('span',{class:'iq-tick','aria-hidden':'true'},'✓'):null));
@@ -5638,7 +5750,8 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       panel.append(...items);
       iqOpenChoice={trigger,panel};
       trigger.setAttribute('aria-expanded','true');trigger.setAttribute('aria-controls',panel.id);
-      (compact?trigger.parentElement:trigger).after(panel);
+      if(layout==='row')trigger.parentElement.append(panel);
+      else (layout==='bar'?trigger.parentElement:trigger).after(panel);
       focus(at);
       panel.scrollIntoView({block:'nearest',inline:'nearest'});
     }
@@ -5646,8 +5759,16 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   }
   function iqAdvanced(q,trigger){
     const form=el('form',{class:'basher-filter-form'}),fields=el('div',{class:'basher-sheet-fields iq-fields'}),inputs={};
+    // Keep the user's latest choice when the two date filters conflict.
+    const syncDates=key=>{
+      const {year,decade}=inputs;
+      if(!year.value||decade.value==='all'||Math.floor(+year.value/10)*10===+decade.value)return;
+      if(key==='year')decade.setChoice('all');
+      else year.setChoice('');
+    };
     for(const [key,opts] of Object.entries(iqOptions(q))){
-      inputs[key]=iqPicker(key,opts,q.f[key]);fields.append(inputs[key]);
+      const onChange=key==='year'||key==='decade'?()=>syncDates(key):null;
+      inputs[key]=iqPicker(key,opts,q.f[key],onChange,'field');fields.append(inputs[key]);
     }
     form.style.setProperty("--iq-count",Object.keys(inputs).length);
     const clear=iqButton('Clear',()=>{const f=iqDefaults(q);for(const k of Object.keys(inputs))inputs[k].setChoice(f[k]);},{class:'button quiet'});
@@ -5655,7 +5776,6 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     form.addEventListener('submit',e=>{
       e.preventDefault();const f=iqDefaults(q);
       for(const k of Object.keys(inputs))f[k]=inputs[k].value;
-      if(f.year&&f.decade!=='all'&&Math.floor(+f.year/10)*10!==+f.decade){toast('Choose a year in the selected decade.');return;}
       closeModal();trigger.focus({preventScroll:true});if(iqActive(q))void iqApply(q,f);
     });
     openFilterSheet('Filters & sorting',form);
