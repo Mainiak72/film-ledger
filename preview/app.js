@@ -140,7 +140,8 @@
   state.searchTab='recommended';
   state.libraryQuery={};
   state.searchNeedsRefresh=false;
-  const can=feature=>cloud.entitlements.allows(state.account,feature);
+  const publicApiKey='sb_publishable_hXjrysPU7Me8JbCWwasTYw_b7QfOQ8Z',askEndpoint='https://dmwxmyoowfdljjbupgni.supabase.co/functions/v1/ask';
+  const can=feature=>feature==='ask'?Boolean(state.account?.verified&&state.account.isOwner):cloud.entitlements.allows(state.account,feature);
   let syncTimer, toastTimer, authSubscription, transition=false, authPending=false, modalFocus, modalScroll;
   const pageScroll=new Map();
   let dismissMove=null;
@@ -215,7 +216,7 @@
     const motion=!reducedMotion()&&container.isConnected&&container.getClientRects?.().length>0;
     const old=motion?selectionMap(container):null;
     const scrolls=new Map();
-    const scrollSelector='.tabs,.segmented,.filters,.sort-chips,.view-symbols,.ty-pages,.ty-cinema-tabs';
+    const scrollSelector='.tabs,.segmented,.filters,.sort-chips,.view-symbols,.ty-pages,.ty-cinema-tabs,.iq-roles,.iq-groups';
     const scrollKey=node=>node.id||node.getAttribute('aria-label')||controlSignature(node.querySelector('button'))||node.className;
     for(const node of container.querySelectorAll(scrollSelector))if(node.scrollLeft)scrolls.set(scrollKey(node),node.scrollLeft);
     const detached=motion?document.createDocumentFragment():null;
@@ -522,11 +523,11 @@
     dismissAccountNotice();resetAvatar();
     dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
     transition=true;clearTimeout(syncTimer);stopReleaseJob();state.ratingFilter='all';state.generation++;iqReset();state.syncing=false;state.revision=0;
-    state.account=cloud.entitlements.fromUser(user,verified);
+    resetOwner();state.account=cloud.entitlements.fromUser(user,verified);
     const cache=cachedAccount(user.id);
     state.data=cache?.data||emptySnapshot();state.base=cache?.base||emptySnapshot();state.dirty=cache?.dirty||false;state.cloudVersion=cache?.cloudVersion??null;
     state.cloudStatus='syncing';state.cloudError='';state.chat=[];state.askError='';state.askBusy=false;state.discoveryStarted=false;
-    rememberAccount();closeModal();renderShell();
+    rememberAccount();closeModal();renderShell();void checkOwner();
     try {
       if(!navigator.onLine)throw new Error('No network connection.');
       const loaded=await cloud.loadLibrary(user.id);
@@ -549,7 +550,7 @@
   function exitAccount() {
     dismissAccountNotice();resetAvatar();
     dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged();
-    clearTimeout(syncTimer);stopReleaseJob();state.generation++;iqReset();state.account=null;state.base=emptySnapshot();state.cloudVersion=null;state.dirty=false;state.syncing=false;state.cloudStatus='local';state.cloudError='';
+    clearTimeout(syncTimer);stopReleaseJob();state.generation++;iqReset();resetOwner();state.account=null;state.base=emptySnapshot();state.cloudVersion=null;state.dirty=false;state.syncing=false;state.cloudStatus='local';state.cloudError='';
     state.data=state.explore;state.chat=[];state.askBusy=false;state.askError='';state.discoveryStarted=false;removeKey(KEYS.active);
     state.page='library';state.tab='watchlist';state.folder='all';state.decade='all';state.ratingFilter='all';if(location.hash!=='#library')history.replaceState(null,'','#library');closeModal();renderShell();
   }
@@ -711,9 +712,9 @@
           if(authPending||transition)return;
           if(event==='SIGNED_OUT'&&state.account){
             if(!state.dirty){removeKey(accountKey(state.account.id));exitAccount();}
-            else{state.cloudStatus='error';state.cloudError='Session ended. Sign in again or export your unsynced library.';rememberAccount();renderHeader();if(state.page==='settings')renderSettings();}
+            else{resetOwner();refreshOwnerViews();state.cloudStatus='error';state.cloudError='Session ended. Sign in again or export your unsynced library.';rememberAccount();renderHeader();if(state.page==='settings')renderSettings();}
           }
-          if(event==='TOKEN_REFRESHED'&&state.account?.id===session?.user?.id&&navigator.onLine)void perform(async()=>{const user=await cloud.verifiedUser();if(state.account?.id===user.id){state.account=cloud.entitlements.fromUser(user,true);rememberAccount();renderHeader();if(state.page==='search')renderAsk();}});
+          if(event==='TOKEN_REFRESHED'&&state.account?.id===session?.user?.id&&navigator.onLine)void perform(async()=>{const user=await cloud.verifiedUser();if(state.account?.id===user.id){state.account={...cloud.entitlements.fromUser(user,true),isOwner:can('ask')};rememberAccount();renderHeader();void checkOwner();}});
           if(event==='SIGNED_IN'&&session?.user&&state.account?.id!==session.user.id&&!state.dirty)void perform(async()=>{let u=session.user,v=false;try{u=await cloud.verifiedUser();v=true;}catch{}await enterAccount(u,{verified:v});});
         });
       }catch(error){if(state.account){state.cloudStatus=navigator.onLine?'error':'offline';state.cloudError=safeError(error);renderHeader();}}
@@ -2532,13 +2533,96 @@
       void loadDiscovery();
     }
   }
+  // Owner is session-only. Never infer access from saved data or profile metadata.
+  let accessVersion=0,askVersion=0,accessState='idle',askDraft='';
+  function clearPrivateAsk(){
+    askVersion++;
+    state.chat=[];state.askBusy=false;state.askError='';askDraft='';
+    $('ask-content').replaceChildren();
+    $('profile-account').replaceChildren();
+  }
+  function resetOwner(){
+    accessVersion++;accessState='idle';clearPrivateAsk();
+    if(state.account)state.account.isOwner=false;
+  }
+  function refreshOwnerViews(){
+    if(state.page==='profile')renderProfile();
+    if(state.page==='search'){renderAsk();renderSearchViewControls();}
+  }
+  async function askRequest(body,id){
+    if(!navigator.onLine)throw Error('Connect to the internet to use Ask.');
+    const session=await cloud.session();
+    const denied=()=>Object.assign(Error('Sign in again to verify your access.'),{status:401});
+    if(!id||id!==state.account?.id||session?.user?.id!==id||!session?.access_token)throw denied();
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),body.action==='access'?14500:44000);
+    try{
+      const response=await fetch(askEndpoint,{method:'POST',cache:'no-store',credentials:'omit',
+        signal:controller.signal,headers:{apikey:publicApiKey,Authorization:'Bearer '+session.access_token,
+          'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const data=await response.json().catch(()=>null);
+      if(response.status===401)throw denied();
+      if(response.status===403)throw Object.assign(Error('Ask is unavailable for this account.'),{status:403});
+      if(!response.ok||!data||data.error){
+        const hint=response.status===429?'Ask is busy. Try again shortly.':response.status===504?'Ask timed out. Try again.':'Ask is temporarily unavailable. Please try again.';
+        throw Error(hint);
+      }
+      return data;
+    }catch(error){
+      if(error.name==='AbortError')throw Error('Ask timed out. Please retry.');
+      throw error;
+    }finally{clearTimeout(timer);}
+  }
+  async function checkOwner(){
+    const id=state.account?.id,generation=state.generation,version=++accessVersion;
+    if(!id)return;
+    const active=()=>version===accessVersion&&generation===state.generation&&state.account?.id===id;
+    accessState='checking';
+    if(state.page==='search'&&!can('ask'))renderAsk();
+    let allowed=false;
+    try{
+      const data=await askRequest({action:'access'},id);
+      if(!active())return;
+      if(typeof data.owner!=='boolean')throw Error('Could not verify access.');
+      allowed=data.owner;
+      accessState=allowed?'owner':'standard';
+    }catch(error){
+      if(!active())return;
+      accessState='failed';
+    }
+    if(!allowed)clearPrivateAsk();
+    state.account.isOwner=allowed;
+    if(allowed)state.account.verified=true;
+    refreshOwnerViews();
+  }
+  async function askMatches(reply,media){
+    const refs=Array.from(reply.matchAll(/^\s*(?:[-*•]\s*)?TITLE:\s*([^\r\n]+)$/gim)).slice(0,5);
+    return (await Promise.all(refs.map(async ([,line])=>{
+      const raw=line.replace(/\*\*/g,'').trim(),year=raw.match(/\((\d{4})\)\s*$/);
+      const query=(year?raw.slice(0,year.index):raw).trim();
+      if(!query||query.length>150)return null;
+      try{
+        const result=await basherApi('universal',{media,query,kind:'titles',page:1});
+        const candidates=result.titles.results.map(t=>normalizeTitle(t,media)).filter(t=>
+          t?.type===media&&iqExact(t.title)===iqExact(query)&&(!year||t.year===Number(year[1])));
+        return candidates.length===1?candidates[0]:null;
+      }catch{return null;}
+    }))).filter(Boolean);
+  }
   function renderAsk() {
     if(!can('ask')) {
+      if(state.account&&accessState==='checking'){set('ask-content',loading('Checking access…'));return;}
+      if(state.account&&accessState==='failed'){
+        set('ask-content',notice('Could not check Ask access. Check your connection and try again.','',btn('Retry','retry-access',{compact:true})));return;
+      }
       set('ask-content',notice(state.account?'Ask is currently unavailable for this account.':'Ask is currently reserved for authorized accounts. Sign in to check availability.'));
       return;
     }
-    const chat=el('div',{class:'ask-chat',role:'log','aria-live':'polite'},state.chat.map(message=>
-      el('div',{},el('div',{class:'message '+message.role},el('p',{class:'fine'},message.role==='user'?'You':'Film Ledger'),message.content),
+    const oldInput=$('ask-content').querySelector('textarea');
+    const selection=oldInput&&document.activeElement===oldInput?[oldInput.selectionStart,oldInput.selectionEnd]:null;
+    const currentChat=state.chat.filter(message=>message.media===state.media);
+    const readable=message=>message.role==='user'?message.content:message.content.replace(/^[ \t]*(?:[-*•]\s*)?TITLE:[ \t]*/gim,'').replace(/\*\*/g,'');
+    const chat=el('div',{class:'ask-chat',role:'log','aria-live':'polite'},currentChat.map(message=>
+      el('div',{},el('div',{class:'message '+message.role},el('p',{class:'fine'},message.role==='user'?'You':'Film Ledger'),readable(message)),
         message.titles?.some(t=>t.type===state.media)
       ? cards(
           message.titles.filter(t=>t.type===state.media),
@@ -2546,40 +2630,59 @@
         )
       : null)));
     const input=el('textarea',{rows:2,placeholder:'Ask about movies or series…','aria-label':'Message to Ask',required:true,maxlength:2000,disabled:state.askBusy});
+    input.value=askDraft;
+    input.addEventListener('input',()=>{askDraft=input.value;});
     const form=el('form',{class:'ask-form'},input,el('button',{class:'button primary',type:'submit',disabled:state.askBusy},'Send'));
     form.addEventListener('submit',e=>{e.preventDefault();const text=input.value.trim();if(text)void sendAsk(text);});
-    set('ask-content',el('div',{class:'panel'},state.chat.length?chat:el('p',{class:'muted'},'Ask for recommendations, themes, or your next watch.'),
+    set('ask-content',el('div',{class:'panel'},currentChat.length?chat:el('p',{class:'muted'},'Ask for recommendations, themes, or your next watch.'),
       state.askBusy?loading('Thinking…'):null,state.askError?notice(state.askError,'error',btn('Retry message','retry-ask',{compact:true})):null,form,
-      state.chat.length?btn('Clear conversation','clear-chat',{variant:'quiet',compact:true}):null));
-    chat.scrollTop=chat.scrollHeight;
+      el('p',{class:'fine ask-privacy'},'Ask sends your recent messages to xAI.'),
+      currentChat.length?btn('Clear conversation','clear-chat',{variant:'quiet',compact:true,attrs:{disabled:state.askBusy}}):null));
+    if(chat.lastElementChild)chat.scrollTop=Math.min(chat.scrollHeight-chat.clientHeight,chat.lastElementChild.offsetTop-chat.firstElementChild.offsetTop);
+    if(selection&&!input.disabled){input.focus({preventScroll:true});input.setSelectionRange(...selection);}
   }
   async function sendAsk(text,retry=false) {
     if(!can('ask')||state.askBusy)return;
-    const generation=state.generation;
-    if(!retry)state.chat.push({role:'user',content:text});
+    const generation=state.generation,id=state.account.id,version=++askVersion;
+    const active=()=>version===askVersion&&generation===state.generation&&state.account?.id===id&&can('ask');
+    const media=retry?state.chat.at(-1)?.media||state.media:state.media;
+    if(!retry){state.chat.push({role:'user',content:text,media});askDraft='';}
     state.askBusy=true;state.askError='';renderAsk();
     try {
-      const payload=await cloud.ask(state.chat.map(({role,content})=>({role,content})));
-      if(generation!==state.generation)return;
-      const reply=typeof payload==='string'?payload:str(payload?.reply||payload?.answer||payload?.message||payload?.content);
+      const messages=state.chat.filter(m=>m.media===media).slice(-12).map(({role,content})=>({role,content}));
+      const payload=await askRequest({action:'ask',media,messages},id);
+      if(!active())return;
+      const reply=typeof payload==='string'?payload:str(payload?.text||payload?.reply||payload?.answer||payload?.message||payload?.content);
       const rawTitles=Array.isArray(payload?.titles)?payload.titles:Array.isArray(payload?.results)?payload.results:[];
-      // Only typed TMDB IDs are accepted. Resolve the Ask references against TMDB before offering Add.
+      // Only display cards backed by catalogue data. Never invent a title or ID from a chat reply.
       const titles=(await Promise.all(rawTitles.slice(0,12).map(async raw=>{
         if(!isObject(raw))return null;
         const type=typeOf(raw),id=Number(raw?.tmdbId??raw?.tmdb_id??raw?.id);
         if(!type||!Number.isSafeInteger(id)||id<=0)return null;
         try {return normalizeTitle({...await cachedTMDB('/'+type+'/'+id,{}),id,media_type:type},type);}catch{return null;}
       }))).filter(Boolean);
-      if(generation!==state.generation)return;
+      if(!active())return;
       if(!reply&&!titles.length)throw new Error('Ask returned no readable reply or TMDB results.');
-      state.chat.push({role:'assistant',content:reply||'Here are some titles to explore.',titles:unique(titles)});
-    }catch(error){if(generation===state.generation)state.askError=safeError(error);}
-    finally{if(generation===state.generation){state.askBusy=false;renderAsk();}}
+      const message={role:'assistant',media,content:reply||'Here are some titles to explore.',titles:unique(titles)};
+      state.chat.push(message);
+      // Keep the answer readable while the catalogue loads or if it is unavailable.
+      if(!titles.length&&reply)void askMatches(reply,media).then(matches=>{
+        if(generation===state.generation&&state.chat.includes(message)&&can('ask')&&matches.length){
+          message.titles=unique(matches);renderAsk();
+        }
+      });
+    }catch(error){
+      if(!active())return;
+      if(error.status===401||error.status===403){
+        resetOwner();accessState=error.status===403?'standard':'failed';refreshOwnerViews();return;
+      }
+      state.askError=safeError(error);
+    }finally{if(active()){state.askBusy=false;renderAsk();}}
   }
   function renderProfile() {
     void ensureAvatar();
     set('profile-account',el('div',{class:'panel profile-card'},el('div',{class:'profile-left'},avatarButton(),
-      el('div',{},el('h2',{},state.account?.username||'Explore'),el('p',{class:'fine'},state.account?'Account · '+(state.account.plan==='full'?'Full access':state.account.plan):'Local collection · No account'),state.account?.bio?el('p',{class:'muted profile-bio'},state.account.bio):null)),
+      el('div',{},el('h2',{},state.account?.username||'Explore',can('ask')?tycheIcon('owner'):null),el('p',{class:'fine'},state.account?'Account · '+(can('ask')?'Owner':state.account.plan==='full'?'Full access':state.account.plan):'Local collection · No account'),state.account?.bio?el('p',{class:'muted profile-bio'},state.account.bio):null)),
       state.account?btn('Account','go-account',{compact:true}):btn('Sign in','auth',{compact:true,attrs:{'data-mode':'signin'}})));
     set('profile-tabs',[['rankings','Rankings'],['statistics','Statistics']].map(([id,name])=>pressed(name,'profile-tab',id,state.profileTab===id,'tab')));
     set('profile-content',
@@ -3173,7 +3276,7 @@
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
       setting('Metadata','Film Ledger uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data is supplied via TMDB / JustWatch.'),
       setting('Academy Awards','Individual credits indexed through the 98th ceremony. Coverage varies by film.',el('a',{href:'https://github.com/mattgrosso/film-awards-api',target:'_blank',rel:'noopener noreferrer',class:'dl-gold'},'Film Awards API ↗')),
-      setting('Version','Basher 2.0.4'));
+      setting('Version','Basher 2.0.5'));
     if(isLean()){
       for(const row of appearancePanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="size"],[data-action="interface"]'))row.remove();
     }
@@ -3233,8 +3336,9 @@
     genre:b=>{const g=b.dataset.value;state.genres.has(g)?state.genres.delete(g):state.genres.add(g);renderSearchFilters();void runSearch();},
     'clear-search-filters':()=>{state.genres.clear();state.searchDecade='all';renderSearchFilters();void runSearch();},
     'run-search':()=>void runSearch(),'refresh-discovery':()=>void loadDiscovery(true),
+    'retry-access':()=>void checkOwner(),
     'retry-ask':()=>{if(state.chat.at(-1)?.role==='user')void sendAsk(state.chat.at(-1).content,true);},
-    'clear-chat':()=>{if(!state.askBusy){state.chat=[];state.askError='';renderAsk();}},
+    'clear-chat':()=>{if(!state.askBusy){state.chat=state.chat.filter(m=>m.media!==state.media);state.askError='';askDraft='';renderAsk();}},
     'profile-tab':b=>{state.profileTab=b.dataset.value;renderProfile();},
     'profile-media':b=>switchMedia(b.dataset.value),
     'rank-type':b=>{state.rankType=b.dataset.value;renderProfile();},
@@ -3304,7 +3408,7 @@
   $('search-form').addEventListener('submit',event=>{event.preventDefault();state.query=$('query').value;void runSearch();});
   window.addEventListener('hashchange',()=>{if(!$('shell').hidden)navigate(location.hash.slice(1),{focus:false});});
   window.addEventListener('online',()=>{renderHeader();if(state.account)void perform(async()=>{
-    try {const user=await cloud.verifiedUser();if(user?.id===state.account?.id){state.account=cloud.entitlements.fromUser(user,true);rememberAccount();}}
+    try {const user=await cloud.verifiedUser();if(user?.id===state.account?.id){state.account={...cloud.entitlements.fromUser(user,true),isOwner:can('ask')};rememberAccount();void checkOwner();}}
     catch{/* Retry sync still reports the actual failure. */}
     await sync({force:true});if(state.page==='search')renderAsk();
   });if(state.page==='search')void loadDiscovery();});
@@ -3345,6 +3449,14 @@
       add('path',{"fill": "var(--bg)", "d": "M42 53h10l-8 13H34zM65 53h10l-8 13H57zM88 53h10l-8 13H80z"});
       add('path',{"d": "M21 64H107V99Q107 105 101 105H27Q21 105 21 99Z", "fill": "currentColor"});
       add('path',{"fill": "var(--bg)", "d": "M40 71H62L63 78L59 74H50V82H56L59 79V88L56 85H50V95L54 98H40L44 95V74ZM65 71H79L75 74V95H83L89 89L87 98H65L69 95V74Z"});
+    }else if(id==='owner'){
+      svg.removeAttribute('aria-hidden');
+      svg.setAttribute('role','img');svg.setAttribute('aria-label','Owner');svg.setAttribute('class','owner-medal');
+      const title=document.createElementNS(ns,'title');title.textContent='Owner';svg.append(title);
+      add('circle',{cx:16,cy:16,r:14.7,fill:'currentColor',stroke:'none'});
+      add('circle',{cx:16,cy:16,r:12.2,stroke:'var(--bg)','stroke-width':1.3});
+      add('circle',{cx:16,cy:16,r:10.5,stroke:'var(--bg)','stroke-width':1.1,'stroke-dasharray':'.2 2.34'});
+      add('path',{d:'M16 7.4 18.5 13 24.6 13.6 20 17.8 21.3 23.8 16 20.7 10.7 23.8 12 17.8 7.4 13.6 13.5 13Z',fill:'var(--bg)',stroke:'none'});
     }else if(id==='reel'){
       add('circle',{cx:16,cy:16,r:13});
       add('circle',{cx:16,cy:16,r:1.8});
@@ -3614,7 +3726,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const task=(async()=>{
       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),24000);
       try{
-        const apiKey='sb_publishable_hXjrysPU7Me8JbCWwasTYw_b7QfOQ8Z';
+        const apiKey=publicApiKey;
         const session=await cloud.session?.().catch(()=>null);
         const r=await fetch('https://dmwxmyoowfdljjbupgni.supabase.co/functions/v1/tmdb-basher',{method:'POST',signal:controller.signal,cache:'no-store',credentials:'omit',
           headers:{apikey:apiKey,Authorization:'Bearer '+(session?.access_token||apiKey),'Content-Type':'application/json'},body:JSON.stringify({...args,action})});
@@ -4378,6 +4490,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     if(!force||!old)q.f.decade=isLean()?'all':state.searchDecade;
     q.searchGenres=force&&old?.searchGenres?[...old.searchGenres]:isLean()?[]:[...state.genres];
     if(!force&&(q.searchGenres.length||q.f.decade!=='all'))q.requested='titles';
+    if(iqCurrent&&iqCurrent.media===media)q.requested=iqIsPerson(iqCurrent)?'people':iqIsStudio(iqCurrent)?'companies':'collections';
     state.search={status:'loading',items:[],iq:q,page:1};q.busy='Searching…';renderSearchResults();
     try {
       let response;
@@ -4460,10 +4573,12 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   }
   function iqEnsureRoles(q){
     const set=new Set(q.rows.flatMap(r=>r.roles.map(iqRole)));
-    q.roles=[...awardCategories,'Other'].filter(k=>set.has(k));
     const preferred={Production:'Producing',Camera:'Cinematography','Visual Effects':'Effects',Art:'Design'}[q.info?.known_for_department]||q.info?.known_for_department;
-    if(!q.roles.includes(q.role))q.role=q.roles.includes(preferred)?preferred:q.roles[0]||'';
+    q.roles=[...awardCategories,'Other'].filter(k=>set.has(k));
+    if(!q.role)q.role=set.has(preferred)?preferred:'All';
+    if(set.has(preferred))q.roles=[preferred,...q.roles.filter(k=>k!==preferred)];
   }
+  const iqMatchesRole=(q,r)=>!q.role||q.role==='All'||r.roles.some(x=>iqRole(x)===q.role);
   // Story order is only offered for a complete set of mapped IDs. Disney+,
   // "How To Watch The Star Wars Movies In Order" (Skywalker saga).
   const iqSaga=[1893,1894,1895,11,1891,1892,140607,181808,181812];
@@ -4472,8 +4587,8 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   function iqPrepare(q,r){
     const {t}=r;
     r.saved=findItem(t.key);
-    const roles=q.role?r.roles.filter(x=>iqRole(x)===q.role):r.roles;
-    if(q.role&&!roles.length)return false;
+    if(!iqMatchesRole(q,r))return false;
+    const roles=q.role&&q.role!=='All'?r.roles.filter(x=>iqRole(x)===q.role):r.roles;
     r.roleText=stringList(roles.map(x=>(str(x.character)||str(x.job))+(q.media==='tv'&&x.episode_count?' · '+x.episode_count+' ep.':''))).join(' / ');
     const orders=roles.filter(x=>Number.isInteger(x.order)&&x.order>=0).map(x=>x.order);
     r.order=orders.length?Math.min(...orders):null;
@@ -4670,19 +4785,93 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     if(q.media==='movie'&&iqIsPerson(q))all.award=['Academy Awards',[['','All credits'],['winner','Oscar winners'],['nominee','Oscar nominees']]];
     return all;
   }
-  function iqAdvanced(q){
-    const form=el('form',{class:'basher-filter-form'}),fields=el('div',{class:'basher-sheet-fields iq-fields'}),inputs={};
-    for(const [key,[label,options]] of Object.entries(iqOptions(q))){
-      const select=sheetChoice(options,q.f[key],label);
-      inputs[key]=select;fields.append(field(label,select));
+  // Inquire pickers expand in the document flow, including inside the filter sheet.
+  let iqOpenChoice=null;
+  function iqDismissChoice(restore=false){
+    if(!iqOpenChoice)return;
+    const {trigger,panel}=iqOpenChoice;
+    iqOpenChoice=null;
+    trigger.setAttribute('aria-expanded','false');
+    trigger.removeAttribute('aria-controls');
+    panel.remove();
+    if(restore&&trigger.isConnected)trigger.focus({preventScroll:true});
+  }
+  document.addEventListener('click',e=>{
+    if(iqOpenChoice&&!iqOpenChoice.panel.contains(e.target)&&!iqOpenChoice.trigger.contains(e.target))iqDismissChoice();
+  },true);
+  document.addEventListener('keydown',e=>{
+    if(!iqOpenChoice)return;
+    if(!iqOpenChoice.panel.isConnected){iqDismissChoice();return;}
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();iqDismissChoice(true);}
+    if(e.key==='Tab')iqDismissChoice(true);
+  },true);
+  $('modal').addEventListener('close',()=>{if(iqOpenChoice?.trigger.closest('#modal'))iqDismissChoice();});
+  function iqPicker(key,[label,options],initial,onSelect){
+    const compact=!!onSelect,caption=el('span',{class:'iq-caption'});
+    const trigger=el('button',{type:'button',class:'iq-pick iq-'+key,'aria-haspopup':'listbox','aria-expanded':'false',
+      'data-focus-key':(compact?'iq-':'iq-field-')+key,onclick:()=>iqOpenChoice?.trigger===trigger?iqDismissChoice(true):open(),
+      onkeydown:e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();open();}}
+    },compact?null:el('span',{class:'iq-label'},label),caption,el('i',{'aria-hidden':'true'}));
+    trigger.setChoice=value=>{
+      const choice=options.find(([v])=>String(v)===String(value))||options[0];
+      trigger.value=String(choice[0]);
+      trigger.setAttribute('aria-label',label+', '+choice[1]);
+      caption.textContent=compact&&key==='rating'?(trigger.value==='0'?'Rating':trigger.value*10+'%+'):
+        compact&&key==='decade'&&trigger.value==='all'?'Decade':choice[1];
+    };
+    trigger.setChoice(initial);
+    function open(){
+      iqDismissChoice();
+      const panel=el('div',{class:'iq-choices',role:'listbox','aria-label':label,id:'iq-open-options'});
+      let at=options.findIndex(([v])=>String(v)===trigger.value),prefix='',typed=0;
+      const items=options.map(([v,name],idx)=>el('button',{
+        type:'button',role:'option',class:'iq-choice','aria-selected':String(idx===at),tabindex:idx===at?0:-1,
+        'data-value':v,onclick:()=>{
+          const changed=String(v)!==trigger.value;
+          trigger.setChoice(v);iqDismissChoice(true);
+          if(changed)onSelect?.(trigger.value);
+        }
+      },el('span',{},name),idx===at?el('span',{class:'iq-tick','aria-hidden':'true'},'✓'):null));
+      function focus(idx){
+        items[at].tabIndex=-1;
+        at=Math.max(0,Math.min(items.length-1,idx));
+        const item=items[at];item.tabIndex=0;item.focus({preventScroll:true});
+        if(item.offsetTop<panel.scrollTop)panel.scrollTop=item.offsetTop;
+        else if(item.offsetTop+item.offsetHeight>panel.scrollTop+panel.clientHeight)panel.scrollTop=item.offsetTop+item.offsetHeight-panel.clientHeight;
+      }
+      panel.addEventListener('keydown',e=>{
+        const cols=items.filter(item=>item.offsetTop===items[0].offsetTop).length;
+        const idx={ArrowDown:at+cols,ArrowUp:at-cols,ArrowLeft:at-1,ArrowRight:at+1,Home:0,End:items.length-1}[e.key];
+        if(typeof idx==='number'){e.preventDefault();focus(idx);}
+        else if(e.key.length===1&&e.key!==' '&&!e.altKey&&!e.metaKey&&!e.ctrlKey){
+          e.preventDefault();
+          prefix=(Date.now()-typed<700?prefix:'')+e.key.toLowerCase();typed=Date.now();
+          const match=options.findIndex(([,text])=>String(text).toLowerCase().startsWith(prefix));
+          if(match>=0)focus(match);
+        }
+      });
+      panel.append(...items);
+      iqOpenChoice={trigger,panel};
+      trigger.setAttribute('aria-expanded','true');trigger.setAttribute('aria-controls',panel.id);
+      (compact?trigger.parentElement:trigger).after(panel);
+      focus(at);
+      panel.scrollIntoView({block:'nearest',inline:'nearest'});
     }
-    const clear=iqButton('Clear',()=>{const f=iqDefaults(q);for(const k of Object.keys(inputs))inputs[k].value=f[k];},{class:'button quiet'});
+    return trigger;
+  }
+  function iqAdvanced(q,trigger){
+    const form=el('form',{class:'basher-filter-form'}),fields=el('div',{class:'basher-sheet-fields iq-fields'}),inputs={};
+    for(const [key,opts] of Object.entries(iqOptions(q))){
+      inputs[key]=iqPicker(key,opts,q.f[key]);fields.append(inputs[key]);
+    }
+    form.style.setProperty("--iq-count",Object.keys(inputs).length);
+    const clear=iqButton('Clear',()=>{const f=iqDefaults(q);for(const k of Object.keys(inputs))inputs[k].setChoice(f[k]);},{class:'button quiet'});
     form.append(fields,el('div',{class:'basher-sheet-actions'},clear,el('button',{type:'submit',class:'button primary'},'Apply filters')));
     form.addEventListener('submit',e=>{
       e.preventDefault();const f=iqDefaults(q);
       for(const k of Object.keys(inputs))f[k]=inputs[k].value;
       if(f.year&&f.decade!=='all'&&Math.floor(+f.year/10)*10!==+f.decade){toast('Choose a year in the selected decade.');return;}
-      closeModal();if(iqActive(q))void iqApply(q,f);
+      closeModal();trigger.focus({preventScroll:true});if(iqActive(q))void iqApply(q,f);
     });
     openFilterSheet('Filters & sorting',form);
   }
@@ -4691,15 +4880,11 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const active=Object.keys(defaults).filter(k=>q.f[k]!==defaults[k]);
     const controls=el('div',{class:'iq-controls'});
     for(const k of ['sort','decade','rating','genre','status']){
-      const [label,options]=opts[k],input=sheetChoice(options,q.f[k],label);
-      input.className='iq-'+k;input.dataset.focusKey='iq-'+k;input.title=label;
-      if(k==='rating')for(const opt of input.children)opt.textContent=opt.value==='0'?'Rating':opt.value*10+'%+';
-      if(k==='decade')input.children[0].textContent='Decade';
-      input.addEventListener('change',()=>void iqApply(q,{...q.f,[k]:input.value,...(k==='decade'?{year:''}:{})}));
-      controls.append(input);
+      controls.append(iqPicker(k,opts[k],q.f[k],value=>void iqApply(q,{...q.f,[k]:value,...(k==='decade'?{year:''}:{})})));
     }
-    controls.append(iqButton([tycheIcon('filters'),el('span',{},'Filters'),active.length?el('small',{},active.length):null],()=>iqAdvanced(q),{class:'iq-filter','aria-label':'Filters and sorting'}));
-    return controls;
+    const trigger=iqButton([tycheIcon('filters'),el('span',{},'Filters'),active.length?el('small',{},active.length):null],()=>iqAdvanced(q,trigger),{class:'iq-filter','aria-label':'Filters and sorting','data-focus-key':'iq-advanced'});
+    controls.append(trigger);
+    return el('div',{class:'iq-picker-bar'},controls);
   }
 
   function iqArt(entity){
@@ -4771,9 +4956,10 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const subtitle=iqIsPerson(q)?credits.join(' · ')||str(info.known_for_department)||'Person':iqIsCollection(q)?'Film collection':stringList(['Studio',countryName(str(info.origin_country))]).join(' · ');
     const awards=iqIsPerson(q)?ledgerAwards(info.id,info.name):null;
     const infoButton=iqButton([iqArt(info),el('span',{class:'iq-info-text'},el('strong',{},info.name),el('span',{},subtitle),awards?.nominations?el('small',{class:'iq-wins'},awards.wins+' Oscar win'+(awards.wins===1?'':'s')+' · '+awards.nominations+' nomination'+(awards.nominations===1?'':'s')):null)],()=>iqAbout(q),{class:'iq-info','aria-label':'About '+info.name});
-    const roleButtons=q.roles.length>1?q.roles.map(role=>iqButton(role,()=>{
+    const roleChoices=iqIsPerson(q)&&q.ready?[...new Set(['All',...q.roles,q.role])]:[];
+    const roleButtons=roleChoices.length>1?roleChoices.map(role=>iqButton(role,()=>{
       q.role=role;q.f.billing='';q.f.award='';iqPage(q,1);
-    },{'aria-pressed':String(role===q.role),'data-focus-key':'role:'+role})):null;
+    },{'aria-label':role==='All'?'All credits':role,'aria-pressed':String(role===q.role),'data-focus-key':'role:'+role})):null;
     const links=el('div',{class:'iq-links'},iqButton('About',()=>iqAbout(q)),followButton(info,q.media),q.shared.length<4?iqButton('Shared credits',()=>iqSharedPicker(q)):null);
     const current=el('div',{class:'iq-shared'},q.shared.map(e=>iqButton(e.name+' ×',()=>{
       q.shared=q.shared.filter(v=>!iqSame(e,v));return iqFetch(q);
@@ -4836,18 +5022,29 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     q.page=Math.min(q.page,pages||1);
     const count=q.local?list.length:q.total;
     const visible=q.local?list.slice((q.page-1)*iqPageSize,q.page*iqPageSize):list;
-    const scope=q.local&&q.entity&&!q.scanned?q.rows.filter(r=>!q.role||r.roles.some(x=>iqRole(x)===q.role)):[];
+    const scope=q.local&&q.entity&&!q.scanned?q.rows.filter(r=>iqMatchesRole(q,r)):[];
     const watched=scope.length?scope.reduce((n,r)=>n+Number(findItem(r.t.key)?.status==='watched'),0):0;
     const progress=scope.length?iqButton(watched+' of '+scope.length+' watched · '+Math.round(100*watched/scope.length)+'%',()=>iqApply(q,{...q.f,status:q.f.status==='unseen'?'':'unseen'}),{'aria-pressed':String(q.f.status==='unseen'),title:'Toggle unwatched titles'}):null;
     const pageText=pages>1?' · Page '+q.page+' of '+pages:'';
-    const caption=q.entities?'match'+(count===1?'':'es'):'title'+(count===1?'':'s');
+    const caption=q.entities?'match'+(count===1?'':'es'):(q.media==='movie'?'movie':'TV show')+(count===1?'':'s');
     nodes.push(el('div',{class:'iq-summary'},el('span',{},count+' '+caption+pageText),progress,iqButton(tycheIcon('refresh'),iqRefresh,{'aria-label':'Refresh results'})));
     if(!visible.length){
       const reset=q.entities||!q.entity&&!Object.keys(q.groups).length?null:iqButton('Reset filters',()=>{
         if(!q.entity){q.searchGenres=[];state.genres.clear();state.searchDecade='all';renderSearchFilters();}
         return iqApply(q,iqDefaults(q));
       });
-      nodes.push(empty('No matches',reset?'Try a different filter or search.':'Try a different search.',reset));
+      if(iqIsPerson(q)||iqIsStudio(q)){
+        const movies=q.media==='movie',other=movies?'TV Shows':'Movies';
+        const filters=Object.entries(iqDefaults(q)).some(([k,v])=>k!=='sort'&&q.f[k]!==v);
+        const noRole=iqIsPerson(q)&&q.role!=='All'&&!scope.length;
+        const all=noRole&&q.rows.length?iqButton('All credits',()=>{
+          q.role='All';q.f.billing='';q.f.award='';return iqPage(q,1);
+        }):null;
+        const change=iqButton('View '+other,()=>switchMedia(movies?'tv':'movie'),{class:'primary'});
+        nodes.push(empty('No '+(movies?'movies':'TV shows')+(noRole?' in '+q.role:''),
+          filters?'Try clearing the filters.':q.shared.length?'Try removing a shared credit.':'No matching credits in this tab.',
+          el('div',{class:'iq-shared'},all,filters?reset:null,change)));
+      }else nodes.push(empty('No matches',reset?'Try a different filter or search.':'Try a different search.',reset));
     }
     else if(q.entities)nodes.push(el('div',{class:'iq-entities'},visible.map(e=>iqEntityCard(e,()=>openLedgerProfile(e,q.media)))));
     else {
@@ -4860,9 +5057,16 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   function iqRender(){
     const section=$('search');
     if(iqCurrent&&state.media!==iqCurrent.media){
-      const e=iqCurrent.entity;
-      iqTrail.length=0;
-      iqCurrent=iqIsCollection(iqCurrent)?null:iqNew({entity:e,busy:'Loading credits…'});
+      const {entity,role,mode,shared,f}=iqCurrent;
+      // Stay with the same person, role or studio. A new catalogue starts
+      // on page one, without film-only filters such as the Academy Awards.
+      if(iqIsCollection(iqCurrent)){iqTrail.length=0;iqCurrent=null;}
+      else {
+        const prev=iqTrail.at(-1);
+        if(prev?.page==='search'&&!prev.profile&&!prev.detail)prev.media=state.media;
+        iqCurrent=iqNew({entity,role,mode,shared:[...shared],busy:'Loading credits…'});
+        iqCurrent.f.sort=f.sort;
+      }
       const q=iqCurrent;
       if(q)queueMicrotask(()=>{if(iqActive(q))void iqFetch(q);});
     }

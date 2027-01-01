@@ -2606,3 +2606,47 @@ html body #modal .fl-portraits button[data-portrait]{
   html body #modal .ty-avatar-form :is(.ty-avatar-large,.ty-avatar-preview){width:94px}
 }
 @media (max-width:335px){#modal .fl-portraits{column-gap:5px}}
+
+/* Inquire pickers stay in flow, clear of fixed navigation and sheet actions. */
+html body :is(#main,#modal) :is(button.iq-pick,button.iq-choice){
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  min-width:0!important;min-height:44px!important;width:100%;height:auto!important;
+  padding:6px 2px!important;margin:0!important;color:var(--muted);
+  font-size:var(--ty-control-size)!important;line-height:1.28!important;
+  text-align:left;white-space:normal!important;overflow-wrap:anywhere;background:none!important;
+}
+html body #main .iq-controls{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) auto}
+html body #main .iq-controls .iq-pick{gap:5px;font-size:clamp(13px,3.6vw,var(--ty-control-size))!important}
+html body :is(#main,#modal) .iq-pick i{
+  flex:none;display:block;width:7px;height:7px;margin:0 3px 3px 0;
+  border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);
+}
+html body :is(#main,#modal) .iq-pick[aria-expanded=true] i{transform:rotate(225deg);margin-block:4px 0}
+html body :is(#main,#modal) :is(.iq-pick[aria-expanded=true],.iq-choice[aria-selected=true],.iq-label,.iq-sort){color:var(--ty-ink)!important}
+html body #modal.basher-filter-sheet .iq-fields{grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:0}
+html body #modal.basher-filter-sheet .iq-fields .iq-pick{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto;border-bottom:1px solid var(--ty-rule)!important}
+.iq-fields .iq-caption{text-align:right}
+.iq-choices{
+  display:grid;position:relative;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5em),1fr));
+  align-content:start;min-width:0;max-height:min(220px,35vh);max-height:min(220px,35dvh);
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  border-bottom:1px solid var(--ty-rule);background:color-mix(in srgb,var(--ty-ink) 4%,transparent);
+}
+html body :is(#main,#modal) .iq-choices .iq-choice{padding-inline:10px!important;gap:4px}
+html body :is(#main,#modal) .iq-choices .iq-choice[aria-selected=true]{background:var(--accent-tint)!important}
+html body :is(#main,#modal) .iq-choices .iq-choice:focus-visible{outline:1.5px solid var(--ty-ink)!important;outline-offset:-2px}
+.iq-tick{font:600 1em system-ui}
+@media(max-width:733px){html body #main .iq-controls :is(.iq-genre,.iq-status){display:none}}
+@media(max-width:359px){
+  html body #main .iq-controls{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto}
+  html body #main .iq-controls .iq-rating{display:none}
+}
+@media(min-width:734px){html body #main .iq-controls{grid-template-columns:repeat(5,minmax(0,1fr)) auto}}
+html[data-interface=lean] body #main .iq-controls .iq-pick:not(.iq-sort){display:none}
+html body #modal.basher-filter-sheet .basher-filter-form:has(.iq-fields){height:calc(var(--iq-count) * 46px + 76px)}
+/* End Inquire pickers */
+
+/* The single Persona medallion follows the selected accent. */
+#profile-account h2 .owner-medal{display:inline-block;flex:none;width:1em;height:1em;color:var(--accent);vertical-align:-.13em;margin-inline-start:.36em}
+#ask-content .message{white-space:pre-wrap;overflow-wrap:anywhere}
+#ask-content .ask-privacy{margin:.7em 0;text-align:center}
