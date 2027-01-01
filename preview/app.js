@@ -314,7 +314,7 @@
   function renderShell() {
     const landing=!state.account&&!state.prefs.explored&&!state.explore.items.length;
     $('landing').hidden=!landing;$('shell').hidden=landing;renderHeader();
-    if(!landing) renderPage();
+    if(!landing){renderPage();if(receivedShare)queueMicrotask(deliverQuickShare);}
   }
   function navigate(page,{focus=true}={}) {
     if(!['library','search','profile','community','settings'].includes(page))return;
@@ -628,6 +628,156 @@
       }
     });});
   }
+  // Use the existing project, session and publishable key. Never persist extra
+  // credentials, phone numbers or the short-lived password verification session.
+  async function authCall(path,method='GET',body,token){
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),path.startsWith('/functions/')?55000:18000);
+    try{
+      const response=await fetch(new URL(path,askEndpoint).href,{
+        method,cache:'no-store',credentials:'omit',redirect:'error',signal:controller.signal,
+        headers:{apikey:publicApiKey,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+        body:body?JSON.stringify(body):undefined
+      });
+      const data=await response.json().catch(()=>null);
+      if(!response.ok){
+        const error=new Error('Request failed.');
+        error.reason=response.status===429?'too_many':data?.error_code||data?.error||'unavailable';
+        throw error;
+      }
+      return data;
+    }finally{clearTimeout(timer);}
+  }
+  async function accountToken(id){
+    const session=await cloud.session();
+    if(!id||state.account?.id!==id||!session?.access_token||session.user?.id!==id)throw Error('Account changed.');
+    return session.access_token;
+  }
+  async function smsAvailable(){
+    const config=await authCall('/auth/v1/settings');
+    return config?.external?.phone===true&&config.phone_autoconfirm===false;
+  }
+  function phoneSecurity(contact,id,current){
+    const line=el('p',{class:'basher-account-contact'},contact.phone||'No phone number linked');
+    const status=el('p',{class:'fine basher-auth-status',role:'status'},'Checking text message availability…');
+    const section=el('section',{class:'basher-account-security-form'},el('h3',{},'Phone number'),line,status);
+    const unavailable='Text message verification is currently unavailable.';
+    void smsAvailable().then(enabled=>{
+      if(!current())return;
+      if(!enabled){status.textContent=unavailable;return;}
+      const phone=el('input',{type:'tel',inputmode:'tel',autocomplete:'tel',placeholder:'+1 555 555 0100',maxlength:30,required:true});
+      const otp=el('input',{type:'text',autocomplete:'one-time-code',inputmode:'numeric',maxlength:10,required:true});
+      const submit=el('button',{type:'submit',class:'button primary'},'Send verification code');
+      const change=el('button',{type:'button',class:'button quiet'},'Start over');
+      const form=el('form',{class:'auth-form'});
+      let number='';
+      const reset=()=>{
+        number='';otp.value='';submit.textContent='Send verification code';status.textContent='';
+        form.replaceChildren(field('New phone number',phone,'Include your country code. A verification code will be sent by text.'),status,submit);
+      };
+      change.onclick=()=>{if(!authPending){reset();phone.focus();}};
+      form.onsubmit=async e=>{
+        e.preventDefault();
+        if(!current()||authPending)return;
+        const destination=phone.value.replace(/[\s().-]/g,'');
+        if(!/^\+[1-9]\d{6,14}$/.test(destination)){status.textContent='Enter a phone number with + and your country code.';return;}
+        if(number&&!/^\d{4,10}$/.test(otp.value.trim())){status.textContent='Enter the code from your text.';return;}
+        if(!navigator.onLine){status.textContent='Connect to the internet and try again.';return;}
+        authPending=submit.disabled=phone.disabled=otp.disabled=change.disabled=true;
+        status.textContent=number?'Verifying…':'Requesting code…';
+        try{
+          const jwt=await accountToken(id);
+          if(!current())return;
+          if(!number){
+            if(!await smsAvailable()){status.textContent=unavailable;return;}
+            if(!current())return;
+            const user=await authCall('/auth/v1/user','PUT',{phone:destination,channel:'sms'},jwt);
+            if(!current()||user?.id!==id)throw Error();
+            number=destination;submit.textContent='Verify number';
+            status.textContent='Enter the code sent to '+number+'.';
+            form.replaceChildren(field('Verification code',otp),status,el('div',{class:'dialog-actions'},change,submit));
+          }else{
+            const verified=await authCall('/auth/v1/verify','POST',{type:'phone_change',phone:number,token:otp.value.trim()},jwt);
+            if(!current()||(verified?.user?.id||verified?.id)!==id)throw Error();
+            const updated=await cloud.loadContact(id);
+            if(!current()||str(updated.phone).replace(/^\+/,'')!==number.slice(1))throw Error();
+            line.textContent=number;reset();phone.value='';status.textContent='Phone number verified.';
+          }
+        }catch(err){
+          if(current())status.textContent=err.reason==='too_many'?'Please wait before trying again.':
+            number?'Could not verify this code. Check the code or start over.':'Could not send a code. Check your number and try again later.';
+        }finally{authPending=submit.disabled=phone.disabled=otp.disabled=change.disabled=false;}
+      };
+      reset();section.append(form);
+    }).catch(()=>{if(current())status.textContent=unavailable;});
+    return section;
+  }
+  function deletionReview(id,email){
+    if(transition||authPending||!email||id!==state.account?.id||state.account.isOwner)return;
+    const phrase='DELETE MY ACCOUNT',generation=state.generation;
+    const pass=el('input',{type:'password',autocomplete:'current-password',required:true,maxlength:256});
+    const typed=el('input',{type:'text',autocomplete:'off',spellcheck:'false',required:true,autocapitalize:'characters'});
+    const status=el('p',{class:'fine basher-auth-status',role:'alert'});
+    const cancel=el('button',{type:'button',class:'button quiet',onclick:()=>{if(!authPending)void accountSecurity();}},'Cancel');
+    const submit=el('button',{type:'submit',class:'button danger'},'Permanently delete account');
+    const backup=el('button',{type:'button',class:'button quiet',onclick:()=>{if(id===state.account?.id)exportData(state.data,'account');}},'Export JSON');
+    const form=el('form',{class:'auth-form basher-account-security-form'},
+      el('p',{},'Permanently delete '+email+' and its profile, cloud library, ratings, notes and activity? You will be signed out on every device. This cannot be undone.'),
+      el('p',{class:'fine'},'Your separate guest library stays on this device. Save a backup first if you want to keep a copy.'),backup,
+      field('Current password',pass),field('Type '+phrase,typed),status,el('div',{class:'dialog-actions'},cancel,submit));
+    openQuickModal('Delete account',form);
+    $('modal-body').scrollTop=0;
+    $('modal-title').focus({preventScroll:true});
+    const same=()=>id===state.account?.id&&generation===state.generation;
+    const active=()=>same()&&form.isConnected&&$('modal').open;
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(authPending||transition||!active())return;
+      if(typed.value!==phrase){status.textContent='Type '+phrase+' exactly to confirm.';return;}
+      if(!navigator.onLine||state.syncing||state.dirty){status.textContent='Finish syncing your library before deleting your account.';return;}
+      const close=$('modal').querySelector('[data-action="close-modal"]');
+      const controls=[pass,typed,submit,backup,cancel,close].filter(Boolean);
+      authPending=true;controls.forEach(n=>n.disabled=true);
+      status.textContent='Verifying password…';
+      let token,submitted=false,deleted=false;
+      try{
+        await accountToken(id);
+        if(!active())return;
+        // The password goes only to Supabase Auth. It never reaches the deletion function.
+        const fresh=await authCall('/auth/v1/token?grant_type=password','POST',{email,password:pass.value});
+        token=fresh?.access_token;pass.value='';
+        if(!token||fresh?.user?.id!==id||!active()||state.syncing||state.dirty)throw Error();
+        await accountToken(id);
+        if(!active()||state.syncing||state.dirty)throw Error();
+        transition=true;clearTimeout(syncTimer);submitted=true;status.textContent='Deleting account…';
+        const done=await authCall('/functions/v1/basher-delete-account','POST',{confirmation:phrase},token);
+        if(done?.deleted!==true)throw Error();
+        deleted=true;
+        removeKey(accountKey(id));
+        for(const part of ['following','history'])removeKey(KEYS.prefs+':'+id+':'+part);
+        // Avoid signing out an unrelated account if a second tab just switched users.
+        const authKey=KEYS.prefs.replace(/v2-preferences$/,'auth-v2');
+        if(same()){
+          const session=await cloud.session().catch(()=>null);
+          if(session?.user?.id===id)await cloud.signOut().catch(()=>{});
+          if(read(authKey,null)?.user?.id===id)removeKey(authKey);
+          if(same()){exitAccount();toast('Account deleted.');}
+        }
+      }catch(err){
+        const message=({
+          too_many:'Please wait before trying again.',
+          transfer_project_ownership_first:'Transfer ownership before deleting this account.',
+          transfer_legion_first:'Transfer your Legion before deleting this account.',
+          mfa_required:'Additional verification is required. Your account has not been deleted.',
+          recent_password_signin_required:'Sign in with your password and try again.'
+        })[err.reason]||(submitted?'Deletion was not confirmed. Your photo may have been removed. Sign in again to check before retrying.':'Could not verify this account. Check your current password and connection.');
+        if(active())status.textContent=message;else if(same())toast(message);
+      }finally{
+        if(token&&!deleted)void authCall('/auth/v1/logout?scope=local','POST',undefined,token).catch(()=>{});
+        if(submitted)transition=false;
+        authPending=false;pass.value='';controls.forEach(n=>n.disabled=false);
+      }
+    };
+  }
   async function accountSecurity(){
     if(!state.account||transition||authPending)return;
     const accountId=state.account.id,generation=state.generation;
@@ -683,10 +833,11 @@
       catch(error){if(current())passwordStatus.textContent=safeError(error);}
       finally{authPending=false;for(const n of controls)n.disabled=false;pass.value='';passConfirm.value='';}
     });});
-    const phoneSection=el('section',{class:'basher-account-security-form'},el('h3',{},'Phone number'),
-      el('p',{class:'basher-account-contact'},contact.phone||'No phone number linked'),
-      el('p',{class:'fine'},'Phone changes require an SMS verification provider. This is not configured yet.'));
-    const deletionSection=el('section',{class:'basher-account-security-form'},el('h3',{},'Account deletion'),el('p',{class:'fine'},'Account deletion is not available in this build. Your library can be exported from Data & privacy.'));
+    const phoneSection=phoneSecurity(contact,accountId,current);
+    const deletionSection=el('section',{class:'basher-account-security-form'},el('h3',{},'Account deletion'),
+      state.account.isOwner?el('p',{class:'fine'},'Transfer ownership before deleting this account.'):
+      contact.email?el('button',{type:'button',class:'button danger',onclick:()=>{if(current())deletionReview(accountId,contact.email);}},'Delete account'):
+      el('p',{class:'fine'},'A verified email address is required.'));
     set('modal-body',emailForm,passwordForm,phoneSection,deletionSection,el('div',{class:'dialog-actions'},el('button',{type:'button',class:'button quiet',onclick:back},'Done')));
   }
   async function bootstrap() {
@@ -1024,18 +1175,18 @@
       'aria-label':'Refresh '+label,disabled:busy,onclick:refresh},
       tycheIcon('refresh'),el('span',{},busy?'Loading…':'Refresh'));
   }
-  function addResult(key) {
+  function addResult(key,folderId='') {
     // The discovery cache is populated only by validated Edge Function results.
     // Free-form user input never constructs or inserts a library title.
     if(findItem(key)){toast('Already in your library.');return;}
     const title=state.runtimeCache.get(key);
     if(!title)return;
     if(transition){toast('Wait for the account library to finish loading.');return;}
-    const item={...title,status:'watchlist',watching:'next',rating:null,folderIds:[],addedAt:now(),updatedAt:now()};
+    const item={...title,status:'watchlist',watching:'next',rating:null,folderIds:folderId?[folderId]:[],addedAt:now(),updatedAt:now()};
     item.statusAt=item.addedAt;
     tycheAdds.set(key,{time:item.addedAt,generation:state.generation,owner:state.account?.id||''});
     if(state.recommended.items.some(t=>t.key===key))state.recommended.keep?.add(key);
-    state.data.items.push(item);commit();offerUndoAdd(key);
+    state.data.items.push(item);commit();if(folderId)toast('Added to Watchlist');else offerUndoAdd(key);
     if(state.detail?.key===key)renderDetail();
     void hydrateSaved(key);
   }
@@ -1474,7 +1625,7 @@
     if(!isTitleDetail(raw,title))throw new Error('The metadata service did not return details for this title. Try again when the connection is restored.');
     const region=detailRegion(),providers=raw['watch/providers']?.results;
     const available=isObject(providers)&&isObject(providers[region])?providers[region]:null;
-    return {raw,info:{status:'ready',region,available,homepage:str(raw.homepage),providerData:isObject(providers),stale:!!freshness.stale}};
+    return {raw,info:{status:'ready',region,available,homepage:str(raw.homepage),catalogueTitle:str(raw.title||raw.name),providerData:isObject(providers),stale:!!freshness.stale}};
   }
   async function loadCinemaExtras(force=false){
     const detail=state.detail;
@@ -1617,6 +1768,98 @@
     }
     return {url,kind:template.includes('{q}')?'search':'catalog'};
   }
+  // Resolve only the title currently open in Where to watch. A slow or
+  // unavailable directory must never hold up the existing service links.
+  const watchLookups=new Map(),watchStarts=[];
+  function watchLookup(key,url,decode){
+    const now=Date.now(),cached=watchLookups.get(key);
+    if(cached&&cached.until>now&&cached.epoch===metadataCacheEpoch)return cached.value;
+    while(watchStarts.length&&watchStarts[0]<now-60000)watchStarts.shift();
+    if(!navigator.onLine||watchStarts.length>=18)return Promise.resolve(null);
+    watchStarts.push(now);
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6500);
+    const record={until:now+900000,epoch:metadataCacheEpoch};
+    record.value=Promise.resolve().then(()=>fetch(url,{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'}))
+      .then(async r=>r.ok?decode(await r.json()):null)
+      .catch(()=>null).then(value=>{if(!value)record.until=now+30000;return value;})
+      .finally(()=>clearTimeout(timer));
+    watchLookups.set(key,record);
+    if(watchLookups.size>64)watchLookups.delete(watchLookups.keys().next().value);
+    return record.value;
+  }
+  // Wikidata identifiers, keyed by the exact TMDB movie, series or episode.
+  // Never follow URLs from the directory. Each template and host is fixed.
+  function watchIds(type,id){
+    const prop={movie:'P4947',tv:'P4983',episode:'P12559'}[type];
+    if(!prop||!Number.isSafeInteger(id)||id<1)return Promise.resolve(null);
+    const query='SELECT ?item ?prop ?id WHERE { ?item wdt:'+prop+' "'+id+'". '+
+      'VALUES ?prop { wdt:P1874 wdt:P9750 wdt:P9751 wdt:P9586 wdt:P11330 wdt:P6467 wdt:P6466 wdt:P14440 wdt:P8055 wdt:P13902 wdt:P7760 wdt:P7761 wdt:P13147 } ?item ?prop ?id. } LIMIT 32';
+    return watchLookup(type+':'+id,'https://query.wikidata.org/sparql?'+new URLSearchParams({format:'json',query}),data=>{
+      const rows=data?.results?.bindings;
+      if(!Array.isArray(rows)||!rows.length||rows.length>=32||new Set(rows.map(r=>r.item.value)).size!==1)return null;
+      const ids=new Map();
+      for(const row of rows){
+        const key=row.prop.value.split('/').pop(),value=row.id.value;
+        if(row.id.type==='literal'&&typeof value==='string')ids.set(key,ids.has(key)&&ids.get(key)!==value?'':value);
+      }
+      return ids;
+    });
+  }
+  function appleEpisode(catalogue,ep,region){
+    const clean=s=>str(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+    const show=clean(catalogue),title=clean(ep.name.replace(/\s*\((\d+)\)\s*$/,' part $1'));
+    if(!show||!title||!ep.s||!ep.e||!/^\w\w$/.test(region))return Promise.resolve(null);
+    const query=new URLSearchParams({term:(catalogue+' '+ep.name).slice(0,230),country:region,media:'tvShow',entity:'tvEpisode',limit:40});
+    return watchLookup('apple:'+ep.id+':'+region,'https://itunes.apple.com/search?'+query,data=>{
+      for(const row of data.results){
+        if(row.kind!=='tv-episode'||clean(row.artistName)!==show)continue;
+        const match=str(row.trackName).match(/^Season (\d+), Episode (\d+):\s*(.+)$/i);
+        const season=str(row.collectionName).match(/\bSeason (\d+)\s*$/i);
+        if(match?Number(match[1])!==ep.s||Number(match[2])!==ep.e:
+           !season||Number(season[1])!==ep.s||row.trackNumber!==ep.e)continue;
+        if(clean(match?.[3]||row.trackName).replace(/\bpt (\d+)$/,'part $1')!==title)continue;
+        const page=new URL(row.trackViewUrl);
+        if(page.origin!=='https://itunes.apple.com'||page.username||page.password||
+           page.pathname.split('/')[1]!==region||!/^\/[a-z]{2}\/tv-season\/[^/]+\/id\d+$/.test(page.pathname)||
+           !Number.isSafeInteger(row.trackId)||row.trackId<1||page.searchParams.get('i')!==String(row.trackId))continue;
+        return page.origin+page.pathname+'?i='+row.trackId;
+      }
+      return null;
+    });
+  }
+  async function improveWatchLink(link,t,rich,name){
+    if(!link.isConnected||rich.stale||!/^([A-Z]{2})$/.test(rich.region))return;
+    const service=link.hostname,ep=rich.episodeInfo,movie=t.type==='movie',region=rich.region.toLowerCase();
+    if(/\bchannels?$/i.test(name)||!['tv.apple.com','www.netflix.com','www.primevideo.com',
+      'www.paramountplus.com','www.hulu.com','www.crunchyroll.com','www.disneyplus.com','tubitv.com'].includes(service))return;
+    if(ep&&(!Number.isSafeInteger(ep.id)||ep.id<1||!['tv.apple.com','www.netflix.com','www.primevideo.com','www.paramountplus.com','www.disneyplus.com'].includes(service)))return;
+    const apply=url=>{
+      if(!url||!link.isConnected||link.matches(':active'))return;
+      const action='Open '+watchQuery(t,rich)+' on '+name;
+      link.href=url;link.title=action;link.setAttribute('aria-label',action+' (external link)');
+      link.dataset.destination=ep?'episode':'title';
+      link.querySelector('small')?.remove();
+    };
+    if(ep&&service==='tv.apple.com'&&/^apple tv store$/i.test(name)){
+      void appleEpisode(rich.catalogueTitle,ep,region).then(url=>{if(link.dataset.destination!=='episode')apply(url);});
+    }
+    const ids=await watchIds(ep?'episode':t.type,ep?ep.id:t.tmdbId);
+    if(!ids)return;
+    const get=(key,pattern)=>{const value=ids.get(key);return value&&pattern.test(value)?value:'';};
+    let id;
+    if(service==='tv.apple.com'&&(id=get(ep?'P9750':movie?'P9586':'P9751',/^umc\.cmc\.[a-z0-9]{22,25}$/)))
+      apply('https://tv.apple.com/'+region+'/'+(ep?'episode':movie?'movie':'show')+'/'+id);
+    if(service==='www.netflix.com'&&(id=get('P1874',/^\d{6,9}$/)))apply('https://www.netflix.com/'+(ep?'watch/':'title/')+id);
+    if(service==='www.primevideo.com'){
+      if((id=get('P14440',/^[0-9A-Z]{26}$/)))apply('https://www.primevideo.com/detail/'+id);
+      else if(region==='us'&&(id=get('P8055',/^B[0-9A-Z]{9}$/)))apply('https://www.amazon.com/gp/video/detail/'+id);
+    }
+    if(service==='www.paramountplus.com'&&ep&&(id=get('P13147',/^[A-Za-z0-9_-]{20,48}$/)))apply('https://www.paramountplus.com/shows/video/'+id+'/');
+    if(service==='www.hulu.com'&&(id=get(movie?'P6466':'P6467',/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)))apply('https://www.hulu.com/'+(movie?'movie/':'series/')+id);
+    if(service==='www.crunchyroll.com'&&!movie&&(id=get('P11330',/^[A-Z0-9]{9}$/)))apply('https://www.crunchyroll.com/series/'+id);
+    if(service==='www.disneyplus.com'&&(id=get('P13902',/^entity-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/)))apply('https://www.disneyplus.com/browse/'+id);
+    if(service==='tubitv.com'&&(id=get(movie?'P7760':'P7761',/^\d{1,12}$/)))apply('https://tubitv.com/'+(movie?'movies/':'series/')+id);
+  }
   function providerMap(providers){
     const byName=new Map();
     if(Array.isArray(providers))for(const provider of providers){
@@ -1632,12 +1875,14 @@
       const name=str(provider.provider_name).trim();
       const action=kind==='title'?'Open '+t.title+' on '+name:kind==='search'?'Search '+name+' for '+watchQuery(t,rich):
         kind==='catalog'?'Open '+name+' catalog':'Check '+name+' availability on JustWatch';
-      return el('a',{class:'ty-provider','data-destination':kind,href:url,target:'_blank',rel:'noopener noreferrer',
+      const link=el('a',{class:'ty-provider','data-destination':kind,href:url,target:'_blank',rel:'noopener noreferrer',
         'aria-label':action+' (external link)',title:action},
         path?el('img',{src:'https://image.tmdb.org/t/p/w92'+path,alt:'',loading:'lazy',onerror:e=>e.target.remove()}):null,
         el('span',{},name,kind==='JustWatch'?el('small',{class:'fine'},' · JustWatch'):
           kind==='catalog'&&rich.episode?el('small',{class:'fine'},' · Catalog'):null),
         el('span',{class:'ty-provider-arrow','aria-hidden':'true'},'↗'));
+      if(kind==='search'||kind==='catalog')queueMicrotask(()=>void improveWatchLink(link,t,rich,name));
+      return link;
     })));
   }
   function detailExternalLink(url,label){
@@ -2563,6 +2808,131 @@
     });
   }
 
+  // Keep a received share only in memory until Explore or sign-in is ready.
+  // Shortcuts can use #share=<URL-encoded title or link> to keep it off the server.
+  function readQuickShare(){
+    const url=new URL(location.href),params=url.searchParams;
+    const fragment=url.hash.startsWith('#share=')?new URLSearchParams(url.hash.slice(1)):null;
+    const keys=['share','share_url','share_title','share_text'];
+    if(!fragment&&!keys.some(k=>params.has(k)))return null;
+    const primary=fragment?.get('share')||params.get('share_url')||params.get('share')||'';
+    const input=[primary,params.get('share_title'),params.get('share_text')].map(s=>str(s).trim().slice(0,4096));
+    keys.forEach(k=>params.delete(k));
+    if(fragment)url.hash='';
+    try{history.replaceState(history.state,'',url.href);}catch{/* Some local viewers restrict history. */}
+    return input;
+  }
+  let receivedShare=readQuickShare(),shareReady=false;
+  function deliverQuickShare(){
+    if(!shareReady||!receivedShare||transition||$('shell').hidden||$('modal').open)return;
+    const input=receivedShare;receivedShare=null;
+    void perform(()=>quickAdd(input));
+  }
+  const sharedLink=/\b(?:https?:\/\/|(?:www\.|m\.)?(?:themoviedb\.org|tmdb\.org|imdb\.com|letterboxd\.com|boxd\.it|google\.com)\/)[^\s<>"‘’“”]+/i;
+  function sharedSource(input){
+    // Never visit a supplied URL. Extract only a supported catalogue ID or title.
+    let name='',ref=null;
+    const link=input.join(' ').match(sharedLink)?.[0];
+    if(link){
+      try{
+        const u=new URL(/^https?:/i.test(link)?link:'https://'+link);
+        if(u.username||u.password||u.port)return {};
+        const host=u.hostname.toLowerCase().replace(/^(?:www|m)\./,'');
+        if(host==='themoviedb.org'||host==='tmdb.org'){
+          const m=u.pathname.match(/^\/(movie|tv)\/([1-9]\d{0,9})(?=[-/]|$)/);
+          if(m)return {media:m[1],id:m[2]};
+        }else if(host==='imdb.com'){
+          const m=u.pathname.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?title\/(tt\d{7,10})(?:\/|$)/i);
+          if(m)ref=m[1].toLowerCase();
+        }else if(host==='letterboxd.com'){
+          const m=u.pathname.match(/^\/(?:[^/]+\/)?film\/([^/]+)/);
+          if(m)name=decodeURIComponent(m[1]).replace(/-/g,' ');
+        }else if(/^google\.(?:com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/.test(host)&&u.pathname==='/search'){
+          name=u.searchParams.get('q')||'';
+        }
+      }catch{return {};}
+    }
+    const label=input.map(part=>part.replace(sharedLink,'').trim()).find(s=>s&&!/^(?:imdb|letterboxd|google|tmdb|https?:)/i.test(s));
+    let title=(name||label||'').replace(/[\u0000-\u001f\u200e\u200f]/g,' ').trim()
+      .replace(/\s+[-–—|•]\s+(?:IMDb|Letterboxd|Google Search|The Movie Database).*$/i,'')
+      .replace(/\s+directed by .+$/i,'').replace(/\s+(?:movie|film|tv series|tv show)$/i,'').trim();
+    if(sharedLink.test(title)||/(?:^|[?&\s])(?:access_token|refresh_token|token|password|code)=|\w+:\/\//i.test(title))title='';
+    const year=title.match(/^(.+?)\s+\(?(?:TV (?:Mini )?Series\s+)?((?:18|19|20)\d\d)(?:[–-]\d*)?\)?$/i);
+    const hasYear=year&&(title.endsWith(')')||Number(year[2])<=new Date().getFullYear()+3);
+    if(hasYear)title=year[1].replace(/\s+(?:movie|film|tv series|tv show)$/i,'');
+    return {title:title.trim().slice(0,180),year:hasYear?Number(year[2]):0,ref};
+  }
+  async function sharedMatches(source){
+    if(source.id){
+      const append_to_response=source.media==='movie'?'credits,watch/providers,release_dates':'credits,watch/providers';
+      const raw=await cachedTMDB('/'+source.media+'/'+source.id,{append_to_response});
+      const item=normalizeTitle({...raw,type:source.media});
+      return item&&item.key===source.media+':'+source.id&&!raw.adult?[item]:[];
+    }
+    if(source.ref){
+      const page=await basherApi('imdb',{id:source.ref});
+      return unique(['movie','tv'].flatMap(m=>normalizeResults(page,m)));
+    }
+    if(!source.title)return [];
+    const both=await Promise.allSettled(['movie','tv'].map(async media=>
+      normalizeResults(await cachedTMDB('/search/'+media,{query:source.title,include_adult:false,page:1}),media)));
+    const results=unique(both.flatMap(r=>r.value||[]));
+    if(!results.length&&both.some(r=>r.status==='rejected'))throw Error('Catalogue unavailable');
+    const score=t=>Number(iqExact(t.title)===iqExact(source.title))*2+Number(t.year===source.year);
+    return results.sort((a,b)=>score(b)-score(a)).slice(0,12);
+  }
+  async function quickAdd(input){
+    const source=sharedSource(input),generation=state.generation;
+    const panel=el('div',{class:'ty-folder-form'},loading('Finding a match…'));
+    openQuickModal('Quick Add',panel);
+    const live=()=>generation===state.generation&&$('modal').open&&panel.isConnected;
+    function show(...parts){
+      if(!live())return;
+      panel.replaceChildren(...parts.filter(Boolean));
+      $('modal-body').scrollTop=0;
+    }
+    const button=(name,run,style='quiet')=>el('button',{class:'button '+style,type:'button',onclick:()=>{if(live())run();}},name);
+    const actions=(...buttons)=>el('div',{class:'dialog-actions'},buttons);
+    function refine(note){
+      const query=el('input',{type:'search',required:true,maxlength:180,placeholder:'Movie or TV title',value:source.title||''});
+      show(el('form',{class:'ty-folder-form',onsubmit:e=>{
+        e.preventDefault();if(live()&&query.value.trim())void perform(()=>quickAdd([query.value.trim()]));
+      }},el('p',{class:'fine'},note),field('Title',query),
+        actions(button('Cancel',closeModal),el('button',{class:'button primary',type:'submit'},'Search'))));
+    }
+    let matches;
+    try{matches=await sharedMatches(source);}
+    catch{refine('Could not reach the catalogue. Check your connection or search by title.');return;}
+    if(!live())return;
+    if(!matches.length){refine(source.title||source.ref||source.id?'No match found. Try another title.':'Enter the movie or TV title to find a match.');return;}
+    const caption=t=>[t.year,t.type==='movie'?'Movie':'TV show'].filter(Boolean).join(' · ');
+    function choose(){
+      show(el('p',{class:'ty-dialog-title'},'Choose a title'),
+        el('div',{class:'iq-titles'},matches.map(t=>el('article',{class:'iq-title'},
+          el('button',{type:'button',class:'iq-item',onclick:()=>review(t)},poster(t),
+            el('span',{class:'iq-copy'},el('strong',{},t.title),el('span',{},caption(t)),
+              findItem(t.key)?el('small',{},'Already in your library'):null))))),
+        actions(button('Search again',()=>refine('Enter the title and year.'))));
+    }
+    function review(t){
+      const saved=findItem(t.key),folders=sortedFolders();
+      const art=poster(t);art.style.width='min(34vw, 132px)';art.style.margin='0 auto';
+      const folder=!saved&&folders.length?iqPicker('folder',['Folder',[['','No folder'],...folders.map(f=>[f.id,f.name])]],''):null;
+      const back=matches.length>1?button('Back',choose):button('Cancel',closeModal);
+      const save=button('Add to watchlist',()=>{
+        if(transition){toast('Wait for your library to load.');return;}
+        if(findItem(t.key)){review(t);return;}
+        if(folder?.value&&!state.data.folders.some(f=>f.id===folder.value)){review(t);return;}
+        state.runtimeCache.set(t.key,t);
+        closeModal();addResult(t.key,folder?.value);
+      },'primary');
+      show(art,el('p',{class:'ty-dialog-title'},t.title),el('p',{class:'fine',style:{'text-align':'center'}},caption(t)),
+        saved?el('p',{class:'ty-dialog-title'},'Already in '+statuses[saved.status]):null,folder,
+        actions(back,saved?button('View details',()=>void perform(()=>openDetails(t.key)),'primary'):save));
+    }
+    if(matches.length===1)review(matches[0]);else choose();
+  }
+
   function syncClearQuery(){$('clear-query').hidden=!$('query').value;}
   function clearQuery(){
     state.query='';$('query').value='';tycheRequests.search++;
@@ -3418,7 +3788,7 @@
       state.account&&state.explore.items.length?setting('Explore library',state.explore.items.length+' separate local title(s)',state.cloudVersion!==null?btn('Review local data','merge',{compact:true}):null):null,
       state.account&&state.cloudStatus==='error'?setting('Session recovery','',btn('Sign in again','auth',{compact:true,attrs:{'data-mode':'signin'}})):null);
     const dataPanel=settingsGroup('Data & privacy',
-      setting('Library backup','Includes ratings, folders and rankings.',btn('Export JSON','export',{compact:true})),
+      setting('Library backup','Includes ratings, folders and rankings.',backupControls()),
       state.account&&state.explore.items.length?setting('Explore backup','',btn('Export local JSON','export-local',{compact:true})):null,
       setting('Recent activity','Searches and viewed titles stay on this device.',dirButton('Review',historyPanel)),
       setting('Following','Check releases on this device.',dirButton('Manage',followingPanel)),
@@ -3429,7 +3799,7 @@
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
       setting('Metadata','Film Ledger uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data is supplied via TMDB / JustWatch.'),
       setting('Academy Awards','Individual credits indexed through the 98th ceremony. Coverage varies by film.',el('a',{href:'https://github.com/mattgrosso/film-awards-api',target:'_blank',rel:'noopener noreferrer',class:'dl-gold'},'Film Awards API ↗')),
-      setting('Version','Basher 2.0.8'));
+      setting('Version','Basher 2.1'));
     if(isLean()){
       for(const row of appearancePanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="size"],[data-action="interface"]'))row.remove();
     }
@@ -3440,6 +3810,173 @@
       panel.id='modus-'+key;panel.setAttribute('aria-label',label);panel.hidden=key!==modusSection;
     }
     set('settings-content',nav,sections.map(x=>x[2]));
+  }
+  // Accept only Film Ledger library snapshots. Authentication, settings and
+  // remote URLs never come from the file. Normalize before previewing anything.
+  function readBackup(text) {
+    const invalid=()=>{throw new Error('Choose a valid Film Ledger JSON export. Nothing was imported.')};
+    let raw;
+    try{
+      raw=JSON.parse(text.replace(/^\uFEFF/,''),(key,v)=>{
+        if(typeof v==='string'&&/[\u0000\uD800-\uDFFF]/u.test(v))invalid();
+        return v;
+      });
+    }catch{invalid();}
+    if(!isObject(raw)||raw.version!==2||!Array.isArray(raw.items)||!Array.isArray(raw.folders)||!isObject(raw.ranks))invalid();
+    let data;
+    try{data=cleanSnapshot(raw);}catch{invalid();}
+    if(data.items.length!==raw.items.length||data.folders.length!==raw.folders.length)invalid();
+    const folderIds=new Set(data.folders.map(f=>f.id));
+    for(const f of raw.folders)if(!f.id.trim()||f.id!==f.id.trim()||f.name.trim().length>60)invalid();
+    const keys=new Set();
+    data.items.forEach((item,i)=>{
+      const src=raw.items[i];
+      if(item.key!==titleKey(src.type,src.tmdbId)||(src.key!=null&&src.key!==item.key)||
+        !Object.hasOwn(statuses,src.status)||(src.rating!=null&&item.rating===null)||
+        (src.folderIds!=null&&(!Array.isArray(src.folderIds)||src.folderIds.some(id=>!folderIds.has(id)))))invalid();
+      keys.add(item.key);
+      if(src.television!=null){
+        if(!isObject(src.television)||!item.television)invalid();
+        for(const group of ['seasons','episodes']){
+          const rows=src.television[group]??{};
+          if(!isObject(rows))invalid();
+          for(const [key,row] of Object.entries(rows)){
+            const saved=item.television[group][key];
+            if(!saved||!isObject(row)||(row.rating!=null&&saved.rating!==row.rating)||
+              (row.days!=null&&(!Array.isArray(row.days)||row.days.length!==(saved.days?.length||0))))invalid();
+          }
+        }
+      }
+    });
+    for(const [scope,ids] of Object.entries(raw.ranks)){
+      if(!Object.hasOwn(data.ranks,scope)||!Array.isArray(ids))invalid();
+      data.ranks[scope]=data.ranks[scope].filter(key=>keys.has(key)&&key.startsWith(scope.split(':')[0]+':'));
+    }
+    return data;
+  }
+  function planImport(current,backup){
+    const data=clone(current),items=new Map(data.items.map(item=>[item.key,item]));
+    const names=new Map(data.folders.map(f=>[f.name.toLowerCase(),f.id])),mapped=new Map();
+    for(const f of backup.folders){
+      const name=f.name.toLowerCase();
+      if(!names.has(name)){
+        const id=uid();names.set(name,id);data.folders.push({id,name:f.name});
+      }
+      mapped.set(f.id,names.get(name));
+    }
+    const limit=cloud.entitlements.folderLimit(state.account);
+    if(data.folders.length>Math.max(current.folders.length,limit))throw new Error('This backup would exceed the '+limit+' folder limit. No changes were made.');
+    let updated=0;
+    for(const row of backup.items){
+      const item=items.get(row.key),ids=[...new Set(row.folderIds.map(id=>mapped.get(id)))];
+      if(!item){data.items.push({...row,folderIds:ids});continue;}
+      const previous=clone(item);
+      item.folderIds=[...new Set([...item.folderIds,...ids])];
+      if(item.rating===null&&row.rating!==null)item.rating=row.rating;
+      for(const field of ['note','favorite','legacySeason','legacySeries','legacyOrder','legacyWatchedDate']){
+        if(item[field]==null&&row[field]!=null)item[field]=row[field];
+      }
+      // Existing entries win, including their complete watch dates. Repeated
+      // imports cannot increment a rewatch count or replace a newer rating.
+      if(row.television){
+        const tv=item.television;
+        if(!tv)item.television=clone(row.television);
+        else{
+          if(!tv.guide&&row.television.guide)tv.guide=row.television.guide;
+          for(const group of ['seasons','episodes']){
+            for(const [key,fields] of Object.entries(row.television[group])){
+              const saved=tv[group][key]??={};
+              for(const [name,value] of Object.entries(fields))if(!Object.hasOwn(saved,name))saved[name]=value;
+            }
+          }
+        }
+        // Resume an imported episode ledger on an untracked watchlist entry.
+        // A completed series must never reopen because of a partial backup.
+        if(row.television.tracking&&!previous.television?.tracking){
+          item.television.tracking=item.status!=='watched'||row.status==='watched'&&tvProgress(item.television).done;
+          if(item.status==='watchlist')item.status='watching';
+        }
+      }
+      if(!equal(item,previous)){
+        if(item.rating!==null&&!item.television?.tracking)item.status='watched';
+        if(item.television?.tracking&&item.television.guide&&!equal(item.television,previous.television))tvReconcileStage(item);
+        if(item.status!==previous.status)item.statusAt=now();
+        item.updatedAt=now();updated++;
+      }
+    }
+    let rankings=0;
+    for(const [scope,ids] of Object.entries(backup.ranks)){
+      const existing=data.ranks[scope]||[],combined=[...new Set([...existing,...ids])];
+      if(combined.length!==existing.length){data.ranks[scope]=combined;rankings++;}
+    }
+    return {data,added:data.items.length-current.items.length,folders:data.folders.length-current.folders.length,updated,rankings};
+  }
+  async function reviewBackup(file){
+    const generation=state.generation,id=state.account?.id,revision=state.cloudVersion;
+    const progress=loading('Reading backup…');
+    openQuickModal('Import library',progress);
+    const token=state.detailToken;
+    const active=()=>$('modal').open&&token===state.detailToken&&generation===state.generation&&id===state.account?.id;
+    const fail=message=>{if(active())showModal('Import library',notice(message,'error'),btn('Close','close-modal'));};
+    const syncReady=()=>!transition&&!state.syncing&&!authPending&&(!id||(
+      can('cloudSync')&&navigator.onLine&&!state.dirty&&revision!==null&&state.cloudVersion===revision&&state.cloudStatus==='synced'));
+    const retry='Sync your library in Modus → Profile before importing. Nothing was imported.';
+    try{
+      if(!syncReady())return fail(retry);
+      if(file.size>16*1024*1024)return fail('This backup exceeds 16 MB. Choose a smaller export.');
+      const text=await file.text();
+      if(!active()||!progress.isConnected)return;
+      const original=JSON.stringify(state.data);
+      const {data,added,updated,folders,rankings}=planImport(state.data,readBackup(text));
+      if(!added&&!updated&&!folders&&!rankings){
+        showModal('Import library',el('p',{},'There is nothing new to import.'),btn('Done','close-modal'));return;
+      }
+      const confirm=el('button',{type:'button',class:'button primary'},'Import');
+      confirm.addEventListener('click',async()=>{
+        if(!active()||confirm.disabled||!confirm.isConnected)return;
+        confirm.disabled=true;
+        if(!syncReady())return fail(retry);
+        if(id){
+          confirm.textContent='Checking…';
+          try{
+            const remote=await cloud.loadLibrary(id);
+            if(!active()||!confirm.isConnected)return;
+            if(!syncReady()||remote.cloudRevision!==revision||!equal(readSyncSnapshot(remote),state.base))return fail(retry);
+          }catch{return fail('Could not verify your account. Sync your library and try again.');}
+        }
+        if(original!==JSON.stringify(state.data))return fail('Your library changed. Select the backup again to review the latest totals.');
+        // Persist first. A full or disabled store must not change the live
+        // library or queue an upload. Existing cloud sync owns revision checks.
+        const full='Could not save this backup. Check device storage and try again. Your library is unchanged.';
+        if(id){
+          const prior={data:state.data,dirty:state.dirty};
+          state.data=data;state.dirty=true;
+          if(!rememberAccount()){Object.assign(state,prior);return fail(full);}
+          state.revision++;state.cloudStatus='pending';queueSync();
+        }else{
+          if(!write(KEYS.explore,data))return fail(full);
+          state.data=state.explore=data;
+        }
+        archiveGrid=null;closeModal();renderHeader();renderPage();
+        toast(id?'Backup imported. Cloud sync queued.':'Backup imported on this device.');
+      });
+      const count=(n,label)=>n+' '+label+(n===1?'':'s');
+      showModal('Import library',
+        el('p',{},id?'Merge into the account library for '+state.account.username+' and sync across devices?':'Merge into the guest library on this device?'),
+        el('p',{},count(added,'new title')+' · '+count(updated,'title')+' updated · '+count(folders,'new folder')+' · '+count(rankings,'ranking')+' updated'),
+        el('p',{class:'fine'},'Existing ratings, notes and watch dates take priority. No titles will be removed.'),
+        el('div',{class:'dialog-actions'},btn('Cancel','close-modal'),confirm));
+    }catch(error){fail(error.message||'Could not read this backup. Nothing was imported.');}
+  }
+  function backupControls(){
+    const generation=state.generation;
+    const chooser=el('input',{type:'file',hidden:true,accept:'.json,application/json','aria-label':'Choose a Film Ledger backup'});
+    chooser.addEventListener('change',()=>{
+      const file=chooser.files?.[0];chooser.value='';
+      if(file&&state.page==='settings'&&modusSection==='data'&&generation===state.generation)void reviewBackup(file);
+    });
+    return el('div',{class:'basher-auth-settings'},btn('Export JSON','export',{compact:true}),
+      el('button',{type:'button',class:'button secondary compact',disabled:transition||state.syncing||authPending,onclick:()=>chooser.click()},'Import JSON'),chooser);
   }
   function exportData(snapshot,label) {
     const blob=new Blob([JSON.stringify({...snapshot,exportedAt:now(),source:label},null,2)],{type:'application/json'});
@@ -3558,7 +4095,13 @@
     event.preventDefault();$('query').focus({preventScroll:false});
   });
   $('search-form').addEventListener('submit',event=>{event.preventDefault();state.query=$('query').value;void runSearch();});
-  window.addEventListener('hashchange',()=>{if(!$('shell').hidden)navigate(location.hash.slice(1),{focus:false});});
+  window.addEventListener('hashchange',()=>{
+    if(location.hash.startsWith('#share=')){
+      receivedShare=readQuickShare();
+      if(!$('shell').hidden)history.replaceState(history.state,'','#'+state.page);
+      deliverQuickShare();
+    }else if(!$('shell').hidden)navigate(location.hash.slice(1),{focus:false});
+  });
   window.addEventListener('online',()=>{renderHeader();if(state.account)void perform(async()=>{
     try {const user=await cloud.verifiedUser();if(user?.id===state.account?.id){state.account={...cloud.entitlements.fromUser(user,true),isOwner:can('ask')};rememberAccount();void checkOwner();}}
     catch{/* Retry sync still reports the actual failure. */}
@@ -3882,7 +4425,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   const directoryCache=new Map(),directoryPending=new Map();
   let cooldown=0;
   async function basherApi(action,args={},force=false){
-    if(!['universal','profile','facets','guide','season','details','discover','availability','entry'].includes(action))throw Error('Unknown catalogue operation.');
+    if(!['universal','profile','facets','guide','season','details','discover','availability','entry','imdb'].includes(action))throw Error('Unknown catalogue operation.');
     const key=JSON.stringify([action,args]), old=directoryCache.get(key);
     if(old&&!force&&Date.now()-old.at<300000)return old.value;
     if(directoryPending.has(key))return directoryPending.get(key);
@@ -4260,7 +4803,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const data=await basherApi('season',{id:title.tmdbId,season:s},!!force||!previous);
     if(!Array.isArray(data?.episodes)||Number(data.season_number)!==s)throw new Error('The season guide could not be loaded.');
     const episodes=[...new Map(data.episodes.filter(r=>tvInt(r?.episode_number,1)&&Number(r.season_number)===s)
-      .map(r=>[r.episode_number,{s,e:r.episode_number,date:titleDate(r.air_date),runtime:tvInt(r.runtime,1)?r.runtime:null,
+      .map(r=>[r.episode_number,{id:r.id,s,e:r.episode_number,date:titleDate(r.air_date),runtime:tvInt(r.runtime,1)?r.runtime:null,
         name:str(r.name),overview:str(r.overview)}])).values()].sort((a,b)=>a.e-b.e);
     tvSeasonCache.set(key,{time:Date.now(),episodes});
     if(tvSeasonCache.size>24)tvSeasonCache.delete(tvSeasonCache.keys().next().value);
@@ -4357,7 +4900,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const region=detailRegion();
     const fallback=()=>detailExternalLink(watchSearch(title,region),'Find series on JustWatch');
     function show(info,episode=true){
-      const {groups}=providerGroups(title,{...info,episode:episode?code:''});
+      const {groups}=providerGroups(title,{...info,episode:episode?code:'',episodeInfo:episode?ep:null});
       const links=el('div',{class:'tv-provider-groups'},groups);
       const flip=tvButton(episode?'Search series instead':'Search '+code+' instead',()=>{
         show(info,!episode);
@@ -4707,6 +5250,11 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     state.searchNeedsRefresh=false;
     const query=state.query.trim(),media=state.media,token=++tycheRequests.search,gen=state.generation;
     const valid=()=>token===tycheRequests.search&&state.generation===gen&&media===state.media&&query===state.query.trim();
+    if(sharedLink.test(query)){
+      state.query='';$('query').value='';syncClearQuery();
+      state.search={status:'idle',items:[]};renderSearchResults();
+      return perform(()=>quickAdd([query]));
+    }
     const old=state.search.iq;
     const q=iqNew({query});
     if(old?.query===query&&old.media===media) {
@@ -5314,5 +5862,6 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   try{brandTyche();tycheMotion()}catch(err){console.warn('Tyche decorations unavailable',err)}
   installTapDismiss();
   try{installPullRefresh()}catch(err){console.warn('Pull refresh unavailable',err)}
-  void perform(bootstrap);
+  $('modal').addEventListener('close',deliverQuickShare);
+  void perform(bootstrap).then(()=>{shareReady=true;deliverQuickShare();});
 })();

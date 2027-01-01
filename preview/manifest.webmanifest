@@ -6,6 +6,15 @@
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
+  "share_target": {
+    "action": "./index.html",
+    "method": "GET",
+    "params": {
+      "title": "share_title",
+      "text": "share_text",
+      "url": "share_url"
+    }
+  },
   "background_color": "#101111",
   "theme_color": "#101111",
   "icons": [
