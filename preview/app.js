@@ -699,7 +699,7 @@
     // (including any edits made while authentication was in flight).
     const cache=resume&&state.account?.id===user.id?
       {data:state.data,base:state.base,dirty:state.dirty,cloudVersion:state.cloudVersion}:cachedAccount(user.id);
-    clearArchiveView();resetOwner();state.account=cloud.entitlements.fromUser(user,verified);
+    clearAccountViews();resetOwner();state.account=cloud.entitlements.fromUser(user,verified);
     state.data=cache?.data||emptySnapshot();state.base=cache?.base||emptySnapshot();state.dirty=cache?.dirty||false;state.cloudVersion=cache?.cloudVersion??null;
     state.cloudStatus='syncing';state.cloudError='';state.chat=[];state.askError='';state.askBusy=false;state.discoveryStarted=false;
     if(cache)write(KEYS.active,{id:user.id});else rememberAccount();
@@ -733,7 +733,7 @@
     }
   }
   function exitAccount() {
-    transition=false;clearArchiveView();dismissAccountNotice();resetAvatar();
+    transition=false;clearAccountViews();dismissAccountNotice();resetAvatar();
     dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged(true);
     clearTimeout(syncTimer);stopReleaseJob();state.generation++;iqReset();resetOwner();state.account=null;state.base=emptySnapshot();state.cloudVersion=null;state.dirty=false;state.syncing=false;state.cloudStatus='local';state.cloudError='';
     state.data=state.explore;state.chat=[];state.askBusy=false;state.askError='';state.discoveryStarted=false;removeKey(KEYS.active);
@@ -1695,9 +1695,13 @@
   }
 
   let archiveGrid=null,archiveWindow=null;
-  function clearArchiveView(){
+  function clearAccountViews(){
     archiveWindow?.stop();archiveWindow=null;archiveGrid=null;
     $('library-content')?.replaceChildren();
+    // A hidden Persona or a dismissed sheet can still contain secret criteria.
+    $('profile-content')?.replaceChildren();
+    $('modal-body')?.replaceChildren();
+    if($('modal-title'))$('modal-title').textContent='';
     pageScroll.clear();
   }
   function renderLibraryResults() {

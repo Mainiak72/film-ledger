@@ -6,17 +6,33 @@
   const validKey=k=>/^(movie|tv):[1-9]\d{0,12}$/.test(k);
   const awardKey=k=>/^(?:[1-9]|[1-5]\d|6[0-8]|[A-Z]{2})$/.test(k);
   const premiumIds=new Set([33,59,60,61,62,63,64]);
-  // The private rarity is derived only. Never save its ID, expose it in history or feature it.
+  // Devious is derived from the signed-in library. Store only an explicit
+  // showcase/title preference, never an unlock record or a qualifying film.
+  // Safe to inspect on a showcase. Hints, goals and history belong to the owner.
+  const hiddenAwards=new Map([
+    [34,{key:'arcana-34',tone:'#a4c9ed',clue:'Quiet on set',teaser:'The piano did all the talking.'}],
+    [35,{key:'arcana-35',tone:'#f0af6a',clue:'Intermission',teaser:'Good thing the theater had an intermission.'}],
+    [36,{key:'arcana-36',tone:'#c6a5ef',clue:'Double take',teaser:'A familiar name on a very different poster.'}],
+    [37,{key:'exile',tone:'#ed8494',clue:'Deep cuts',teaser:'An empty theater. A film worth staying for.'}],
+    [38,{key:'arcana-38',tone:'#ee745f',clue:'Endurance',teaser:'By the finale, the cast felt like family.'}],
+    [39,{key:'arcana-39',tone:'#7ed6ae',clue:'Encore',teaser:'The last credits roll. The opening theme plays again.'}],
+    [40,{key:'arcana-40',tone:'#87cbdf',clue:'Strange worlds',teaser:'Dreams need no subtitles.'}],
+    [65,{key:'rarity-65',tone:'#ec869a',teaser:'Love at first fright.'}],
+    [66,{key:'rarity-66',tone:'#85c8cf',teaser:'A different century, a familiar flicker.'}],
+    [67,{key:'rarity-67',tone:'#c6c9df',teaser:'Check the clock when the credits roll.'}],
+    [68,{key:'rarity-68',tone:'#cd82d1',teaser:'Some riddles hide inside others.'}],
+    [69,{key:'devious',tone:'#f25b73',teaser:'Every masquerade has a secret.'}]
+  ]);
   const singleMedal=id=>premiumIds.has(+id)||(+id>=65&&+id<=69);
   const premiumTitles=new Set(['imperator','genera-59','atlas','sibyl','orpheus','mercury','minerva']);
-  const titleIds=['archive','exile','secrets','orbis',...premiumTitles,...Array.from({length:18},(_,i)=>'genera-'+(41+i))];
+  const titleIds=['archive',...Array.from(hiddenAwards.values(),a=>a.key),'secrets','orbis',...premiumTitles,...Array.from({length:18},(_,i)=>'genera-'+(41+i))];
   function clean(raw){
     const b={events:[],picks:{},dates:{},featured:[],title:'',since:'',chosenAt:''};
     if(!raw||typeof raw!=='object')return b;
     b.since=stamp(raw.since);
     b.chosenAt=stamp(raw.chosenAt);
     b.title=titleIds.includes(raw.title)?raw.title:'';
-    if(Array.isArray(raw.featured))b.featured=[...new Set(raw.featured.map(String).filter(awardKey))].slice(0,5);
+    if(Array.isArray(raw.featured))b.featured=[...new Set(raw.featured.map(String).filter(id=>id==='69'||awardKey(id)))].slice(0,5);
     for(const [k,v] of Object.entries(raw.picks||{}))if(validKey(k)&&stamp(v))b.picks[k]=v;
     for(const [id,row] of Object.entries(raw.dates||{})){
       if(!awardKey(id)||!Array.isArray(row))continue;
@@ -213,7 +229,24 @@
     const tierNames=['Locked','Bronze','Silver','Gold','Crimson','Tyrian','Black Onyx','Marble'];
     const finish=n=>n>3?' ho-glimmer-'+n:'';
     const name=id=>report.byId[id]?.name||orbis.title(id);
-    const level=id=>+id>=61&&!report?.byId[id]?.tier?0:book().dates[id]?.length||0;
+    const level=id=>+id===69?(report?.byId[id]?.tier||0):
+      +id>=61&&!report?.byId[id]?.tier?0:book().dates[id]?.length||0;
+    // The sprite uses warm ink for the emblem and neutral ink for its wreath.
+    // Isolate the emblem with the red/blue difference so the tier stays legible.
+    function enamel(id){
+      const key='ho-enamel-'+id;
+      if(!document.getElementById(key)){
+        const ns='http://www.w3.org/2000/svg';
+        const filter=document.createElementNS(ns,'filter'),matrix=document.createElementNS(ns,'feColorMatrix');
+        filter.id=key;
+        filter.setAttribute('color-interpolation-filters','sRGB');
+        const rgb=hiddenAwards.get(+id).tone.slice(1).match(/../g).map(hex=>parseInt(hex,16)/255);
+        matrix.setAttribute('values',rgb.map(c=>'0 0 0 0 '+c).join(' ')+' 2.55 0 -2.55 0 -.11');
+        filter.append(matrix);
+        document.getElementById('ho-rim-shine').parentNode.append(filter);
+      }
+      return 'url("#'+key+'")';
+    }
     const medal=(id,n=level(id),locked=false)=>{
       const shape=el('span',{class:'ho-art'+finish(n)+(locked?' ho-locked':'')+(isLean()?' ho-still':''),'aria-hidden':'true'});
       if(premiumIds.has(+id))shape.classList.add('ho-premium');
@@ -231,9 +264,11 @@
       }
       else if(+id===33)shape.append(el('img',{src:'honors/imperator.webp',alt:''}));
       else if(+id>=34&&+id<=40){
-        const idx=locked?7:+id-34;
+        const idx=+id-34;
         const col=(idx%4+.5)*106.5-50,y=(Math.floor(idx/4)+.5)*106.5-50;
-        shape.append(el('span',{class:'ho-secret'+(locked?'':' ho-tier-'+n),style:{'background-position':col/326*100+'% '+y/113*100+'%'}}));
+        const position=col/326*100+'% '+y/113*100+'%';
+        shape.append(el('span',{class:'ho-secret'+(locked?'':' ho-tier-'+n),style:{'background-position':position}}),
+          el('span',{class:'ho-enamel',style:{'background-position':position,filter:enamel(id)}}));
         if(!locked&&n>3){
           const ns='http://www.w3.org/2000/svg';
           const svg=document.createElementNS(ns,'svg'),rim=document.createElementNS(ns,'use');
@@ -247,6 +282,12 @@
       }else shape.append(globalThis.LedgerArt(+id,n||1));
       return shape;
     };
+    // Unknown secrets never create a named locked tile or expose their rule.
+    function hiddenTitle(a){
+      const key=hiddenAwards.get(a?.id)?.key;
+      if(!key||a.tier<(a.goldTier||1))return null;
+      return [key,a.id===37?'The Exiled':a.name,true,'',a];
+    }
     function titleInfo(){
       const gold=a=>a.tier>=(a.goldTier??a.targets.length);
       const arcana=report.awards.filter(a=>a.category==='Arcana');
@@ -254,7 +295,7 @@
       return [
         ['imperator','Imperator',!!report.byId[33].tier,'Earn all '+report.byId[33].target+' required achievements.'],
         ['archive','The Living Archive',gold(report.byId[4])&&report.films>=5000,'Reach Consul Gold and rate 5,000 different films.'],
-        ['exile','The Exiled',gold(report.byId[37]),report.byId[37].tier?'Reach Gold on The Exile in Arcana.':'Reach Gold on a secret Arcana medal.'],
+        ...[...arcana,...report.rarities].map(hiddenTitle).filter(Boolean),
         ['secrets','Keeper of Secrets',arcana.every(gold),'Reach Gold on all seven Arcana medals.'],
         ['atlas','Atlas',!!atlasTier,'Earn country medals in '+target+' countries, including a Gold in each of the six continents.'],
         ['orbis','Orbis Dominus',goldCountries>=100,'Earn 100 Gold country medals in Orbis.'],
@@ -268,9 +309,10 @@
     const sortTitle=label=>label.replace(/^(?:The|An|A) /i,'');
     function glint([id,label,,,a],still=false,previewTier){
       // A preview is local to the dialog. An equipped title always follows the earned medal.
-      const rank=a?.genreId?(previewTier??Math.max(a.goldTier,a.tier)):0;
+      const rank=(a?.genreId||a?.category==='Arcana')?(previewTier??Math.max(a.goldTier,a.tier)):0;
+      const tone=hiddenAwards.get(a?.id)?.tone||(!rank&&a?.color);
       return el('span',{class:'ho-title ho-'+id+(rank?' ho-rank-'+rank+finish(rank):'')+(isLean()||still?' ho-still':''),
-        style:a&&!rank?{'--ho-tone':a.color}:undefined},el('span',{},label));
+        style:tone?{'--ho-tone':tone}:undefined},el('span',{},label));
     }
     function tabs(labels,active,change,description,cls){
       return el('div',{class:cls,role:'group','aria-label':description},labels.map(k=>
@@ -294,7 +336,6 @@
       if(a)return a;
       if(id==='imperator')return report.byId[33];
       if(id==='atlas')return report.byId[60];
-      if(id==='exile')return report.byId[37];
       return report.completions.find(c=>c.name.toLowerCase()===id);
     }
     function genreGoal(a,rank){
@@ -307,21 +348,29 @@
       if(a?.id>=61&&a.id<=64)return 'You earned Gold on all '+a.target+' '+a.category+' medals.';
       return a?.description;
     }
+    function hiddenTitleAction(a){
+      const info=hiddenTitle(a);
+      if(!info)return null;
+      const [id]=info;
+      return book().title===id?mk('Change title',()=>titles('Hidden')):
+        mk('Wear title',()=>{choose({title:id});closeModal();},'ho-accent');
+    }
     function titleDetails(info,back){
       const [id,,open,goal]=info;
       if(!open)return;
       const a=titleMedal(info),active=book().title===id;
       const rank=a?.goldTier||1;
-      // Gold grants the genre title. Each later tier upgrades the glimmer only.
-      const glow=a?.genreId&&a.tier>rank;
+      // Arcana and Genera unlock at Gold. Higher tiers change the glimmer.
+      const arcana=a?.category==='Arcana';
+      const glow=(a?.genreId||arcana)&&a.tier>rank;
       const rule=a?.genreId?'You earned Gold by watching and rating '+genreGoal(a,rank)+'.':
-        id==='exile'?'You earned Gold on The Exile by rating '+a.goals[rank-1]+' with fewer than 1,000 TMDB votes each.':
+        arcana?'Gold · '+a.goals[rank-1]+'. '+a.description:
         a?medalRule(a):goal;
       showModal('Distinguished title',el('div',{class:'ho-dialog ho-earned-detail'},
         a?el('div',{class:'ho-focus'},medal(a.id,a.tier)):null,glint(info),
         heading('How you earned it'),el('p',{},rule),
         a?unlockedOn(a.id,rank):null,
-        glow?note(heading(tierNames[a.tier]+' glimmer'),small(genreGoal(a,a.tier)),
+        glow?note(heading(tierNames[a.tier]+' glimmer'),small(arcana?a.goals[a.tier-1]:genreGoal(a,a.tier)),
           unlockedOn(a.id,a.tier)):null,
         row(back?mk('Back to titles',back):mk('Change title',()=>titles(),'ho-accent'),
           active?mk('Hide title',()=>{choose({title:''});closeModal();}):
@@ -331,7 +380,7 @@
       if(typeof scope!=='string')scope='All';
       const options=titleInfo().sort((a,b)=>alphabetical(sortTitle(a[1]),sortTitle(b[1])));
       const selected=options.some(([id,,open])=>open&&book().title===id);
-      const category=([id,,,,a])=>a?'Genera':(id==='orbis'||id==='atlas')?'Orbis':
+      const category=([id,,,,a])=>hiddenAwards.has(a?.id)?'Hidden':a?'Genera':(id==='orbis'||id==='atlas')?'Orbis':
         report.completions.some(m=>m.name.toLowerCase()===id)?'Premium':'Imperial';
       const choices=options.filter(info=>scope==='All'||(scope==='Premium'?premiumTitles.has(info[0]):scope===category(info)));
       const unlocked=choices.filter(info=>info[2]),locked=choices.filter(info=>!info[2]);
@@ -346,6 +395,9 @@
           const award=titleMedal(info);
           icon=medal(award.id,1,!open);
           caption=open?award.category:goal;
+        }else if(hiddenAwards.has(a?.id)){
+          icon=medal(a.id,a.tier);
+          caption=a.category==='Arcana'?'Arcana · '+tierNames[a.tier]:'Rarities';
         }else if(a){
           icon=medal(a.id,open?a.tier:a.goldTier,!open);
           caption=a.genre+' · '+(open?tierNames[a.tier]:a.value+' of '+a.targets[a.goldTier-1]+' to Gold');
@@ -369,8 +421,10 @@
         return el('section',{class:'ho-title-group','aria-label':label+' titles'},
           el('h3',{class:'ho-heading'},label+' · '+count),items.map(choice));
       }
+      const groups=['All','Premium','Genera','Imperial','Orbis'];
+      if(options.some(info=>category(info)==='Hidden'))groups.push('Hidden');
       const panel=el('div',{class:'ho-dialog ho-titles'},
-        tabs(['All','Premium','Genera','Imperial','Orbis'],scope,titles,'Title categories','ho-scopes'),
+        tabs(groups,scope,titles,'Title categories','ho-scopes'),
         section(true),section(false),
         selected?mk('Hide title',()=>{choose({title:''});closeModal();}):null);
       showModal('Distinguished titles',panel);
@@ -379,7 +433,7 @@
     // Keep secret criteria out of the featured IDs and public-facing labels.
     function showcaseDetails(id,back,remove){
       const a=report.byId[id],rank=level(id);
-      if(!rank||a?.private)return;
+      if(!rank)return;
       let rule=medalRule(a);
       if(a?.genreId)rule='You watched and rated '+genreGoal(a,rank)+'.';
       if(orbis.codes.includes(String(id))){
@@ -393,6 +447,34 @@
         el('p',{},rule),unlockedOn(id,rank),
         back?row(mk('Back to showcase',back,'ho-accent'),mk('Remove',remove)):
           row(mk('View medal',()=>details(id),'ho-accent'),mk('Edit showcase',()=>editor()))));
+    }
+    // Use display data only. Never attach the owner's detail handlers or goals.
+    function visitorPreview(selected,back){
+      const worn=titleInfo().find(([key,,open])=>open&&key===book().title);
+      const display=selected.filter(level).slice(0,slots()).map(id=>({id:+id||id,label:name(id),rank:level(id)}));
+      function inspect({id,label,rank},button){
+        const secret=hiddenAwards.get(id);
+        const again=returnToPanel('Visitor preview',panel,()=>button);
+        showModal(label,el('div',{class:'ho-dialog ho-inspect'},
+          el('div',{class:'ho-focus'},medal(id,rank)),
+          secret?el('p',{},secret.teaser):null,
+          mk('Back to preview',again,'ho-accent')));
+      }
+      const title=worn?glint(worn):null;
+      const source=worn?.[4];
+      const hidden=hiddenAwards.has(source?.id);
+      const wornMedal=hidden?{id:source.id,label:worn[1],rank:source.tier}:null;
+      const card=el('section',{class:'ho-visitor'},
+        heading(state.account?.username||'Explore'),
+        hidden?mk(title,e=>inspect(wornMedal,e.currentTarget),'ho-visitor-title',{'aria-label':'Inspect '+worn[1]}):title,
+        display.length?el('div',{class:'ho-row'},display.map(item=>
+          mk([medal(item.id,item.rank),el('span',{},item.label)],e=>inspect(item,e.currentTarget),
+            'ho-visitor-medal',{'aria-label':'Inspect '+item.label}))):null);
+      const panel=el('div',{class:'ho-dialog'},card,
+        small(hidden||display.some(item=>hiddenAwards.has(item.id))?'Tap a hidden award for a clue. Your unlock details stay private.':
+          'Only your chosen title and medals appear with your name.'),
+        mk('Back to showcase',back,'ho-accent'));
+      showModal('Visitor preview',panel);
     }
     function showcase(){
       const list=book().featured.filter(level).slice(0,slots());
@@ -413,11 +495,13 @@
       const buckets=new Map();
       // Keep IDs only until a category is opened. In particular, an earned
       // country should not instantiate a map SVG on every visit to the picker.
-      for(const id of Object.keys(book().dates)){
+      const candidates=Object.keys(book().dates);
+      if(level(69))candidates.push('69');
+      for(const id of candidates){
         if(!level(id))continue;
         const award=report.byId[id];
         const section=premiumIds.has(+id)?'Premium':orbis.codes.includes(id)?'Orbis':award?.category;
-        if(!section||award?.private)continue;
+        if(!section)continue;
         if(!buckets.has(section))buckets.set(section,[]);
         buckets.get(section).push(id);
       }
@@ -557,8 +641,10 @@
       const controls=el('div',{class:'ho-editor-controls'},
         el('div',{class:'ho-editor-actions'},clear,count,mk('Save',()=>{choose({featured:[...selected]});closeModal();},'ho-accent')),
         preview);
+      const inspect=mk('Preview',()=>visitorPreview(selected,
+        returnToPanel('Medal showcase',panel,()=>inspect)),'ho-accent');
       const panel=el('div',{class:'ho-dialog ho-editor'},controls,
-        small('Drag to swap. Tap a selected medal for details.'),filters,field,pager,grid);
+        row(small('Drag to swap. Tap for details.'),inspect),filters,field,pager,grid);
       draw();
       showModal('Medal showcase',panel);
     }
@@ -691,17 +777,18 @@
         el('div',{class:'ho-steps'},codes.map(code=>{
           const rank=level(code),count=report.countries[code]||0;
           return mk([el('span',{},orbis.name(code)),el('span',{class:'orbis-t'+rank},
-            rank>=3?tierNames[rank]+' ›':count+' / '+(orbis.singleFilm(code)?1:orbis.thresholds(code)[2])+' ›')],()=>details(code,false,region),'ho-pair');
+            rank>=3?tierNames[rank]+' ›':count+' / '+(orbis.singleFilm(code)?1:orbis.thresholds(code)[2])+' ›')],()=>details(code,region),'ho-pair');
         }))));
     }
-    function details(id,reveal=false,region=null){
+    function details(id,region=null){
       if(+id>=65&&+id<=69){
         const bonus=report.byId[id];
         if(!bonus)return;
         showModal(bonus.name,el('div',{class:'ho-dialog'},
           el('div',{class:'ho-focus'},medal(id,1)),el('p',{},bonus.description),
-          bonus.private?small('Private · Only visible here.'):small('Unlocked '+pretty(book().dates[id][0])),
-          bonus.private?null:row(feature(id,1))));
+          unlockedOn(id,1),glint(hiddenTitle(bonus)),
+          small('Your profile shows the award without the unlock rule.'),
+          row(feature(id,1),hiddenTitleAction(bonus))));
         return;
       }
       if(+id===60)return atlasDetails();
@@ -717,8 +804,7 @@
       }
       const a=report.byId[id];
       if(!a)return;
-      const secret=a.category==='Arcana'&&!a.tier;
-      const unknown=secret&&!reveal;
+      const unknown=a.category==='Arcana'&&!a.tier;
       const picture=medal(id,a.tier||1,unknown);
       const tiered=!unknown&&a.goals.length>1;
       const unlocked=a.tier===a.goals.length;
@@ -734,12 +820,12 @@
       showModal(unknown?'Secret medal':a.name,
         el('div',{class:'ho-dialog'},+id===33?awardLabel(a.category):null,graphic,change,
           unknown?heading('Hint'):null,el('p',{},unknown?a.hint:a.description),
-          unknown?mk('Show exact goal',()=>details(id,true)):null,
+          unknown&&a.value>0?[small(a.progress+' to Bronze'),bar(a)]:null,
           !unlocked&&!unknown?[small(a.progress+(tiered?' to '+tierNames[a.tier+1]:'')),bar(a)]:null,
           tiered?tierRows(id,a.goals):a.tier?small('Unlocked '+pretty(book().dates[id][0])):null,
           +id===33?requirements():null,
           row(feature(id,a.tier),next),
-          +id===33||+id===37&&!unknown?mk('Distinguished titles',titles):null));
+          +id===33?mk('Distinguished titles',titles):hiddenTitleAction(a)));
     }
     function requirements(){
       return el('div',{class:'ho-steps'},['Arcana','Cinema','Discovery','Imperial','Series'].map(category=>{
@@ -1158,15 +1244,15 @@
         root.append(el('div',{class:'ho-grid'},members.map(a=>{
           const secret=group==='Arcana'&&!a.tier;
           const max=a.tier===a.goals.length;
-          return mk([medal(a.id,a.tier||1,!a.tier),el('span',{},secret?'Secret':a.name),
+          return mk([medal(a.id,a.tier||1,!a.tier),el('span',{},secret?hiddenAwards.get(a.id).clue:a.name),
             small(secret?'Hint ›':max?tierNames[a.tier]:(group==='Arcana'?tierNames[a.tier]+' · ':'')+a.progress),!secret&&!max?bar(a):null],
-            ()=>details(a.id),'ho-tile'+finish(a.tier)+(a.tier?' ho-earned':''),{'data-award-id':a.id,'aria-label':secret?'Secret '+(a.id-33)+' · Hint':a.name+' · '+tierNames[a.tier]+(max?'':' · '+a.progress)});
+            ()=>details(a.id),'ho-tile'+finish(a.tier)+(a.tier?' ho-earned':''),{'data-award-id':a.id,'aria-label':secret?hiddenAwards.get(a.id).clue+' · Secret medal hint':a.name+' · '+tierNames[a.tier]+(max?'':' · '+a.progress)});
         })));
       }
       if(group==='Arcana'&&report.rarities.length){
         root.append(heading('Rarities'),small('Bonus discoveries · Separate from Imperator'),
           el('div',{class:'ho-grid'},report.rarities.map(a=>
-            mk([medal(a.id,1),el('span',{},a.name),a.private?small('Private'):null],
+            mk([medal(a.id,1),el('span',{},a.name)],
               ()=>details(a.id),'ho-tile ho-earned',{'data-award-id':a.id}))));
       }
       if(pending&&group!=='Orbis')root.append(pending);
@@ -1175,7 +1261,7 @@
         heading('Your history'),small('Unlock dates start when Film Ledger first recognizes a goal. Bulk updates and imports don’t add active days or rewatch credit.'),
         heading('An encore'),small('Log a rewatch after you finish. Each film or episode can earn one rewatch per day. Wait ten minutes between different rewatches.'),
         heading('Premium awards'),small('Each of the seven tabs has a completion medal and a title. Earn Gold on every medal in Arcana, Cinema, Discovery or Series to complete that tab. Tap the medal at the top to see what’s left.'),
-        heading('Arcana'),small('Unlock each secret at Bronze, then keep going for Silver and Gold. Each tier has its own unlock date. You can showcase any earned tier. Distinguished titles require Gold.'),
+        heading('Arcana'),small('Unlock each secret at Bronze, then keep going for Silver and Gold. Each tier has its own unlock date. Showcase any earned tier. Gold unlocks the title. Rarities grant a title as soon as you earn them. Visitors see no unlock details.'),
         heading('Genera'),small('Each watched and rated film in your archive counts once for every genre it belongs to. Bronze takes 2 films, Silver takes 5 and Gold takes 15. Gold unlocks a title. Earn all 18 Gold medals for Caesar.'),
         heading('Atlas'),small('Earn 30 country medals, with at least one Gold medal on each of the six inhabited continents.'),
         heading('The Imperial Three'),small('Earn Imperator, Caesar and Atlas to add a glimmer to your profile name. Lean mode and reduced motion keep it still.'),

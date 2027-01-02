@@ -5,21 +5,24 @@
 #profile-account .ho-name .ho-owner{display:inline-block;flex:none;width:1.2em;height:1.2em;margin:0;aspect-ratio:1;background:url('honors/laurel.webp') 50% 34%/128% auto no-repeat;vertical-align:middle;mix-blend-mode:lighten}
 .ho-art{display:block;position:relative;flex:none;width:100%;aspect-ratio:1;line-height:0}
 .ho-art>*,.ho-art svg{display:block;width:100%;height:100%;object-fit:contain}
-.ho-secret{background:url('honors/arcana.webp') no-repeat;background-size:426% 213%;border-radius:50%}
+.ho-secret,.ho-enamel{background:url('honors/arcana.webp') no-repeat;background-size:426% 213%;border-radius:50%}
 /* Arcana retains its seven illustrations. Only revealed medals replace the diamond with a tier. */
-.ho-secret.ho-tier-1{--ho-number:'I';filter:grayscale(1) sepia(.85) saturate(1.65) hue-rotate(-24deg) brightness(.79)}
-.ho-secret.ho-tier-2{--ho-number:'II';filter:grayscale(1) sepia(.2) hue-rotate(164deg) brightness(1.12)}
-.ho-secret.ho-tier-3{--ho-number:'III';filter:grayscale(1) sepia(.9) saturate(1.6) brightness(.9)}
+.ho-secret.ho-tier-1{--ho-number:'I';filter:url("#medal-cutout") grayscale(1) sepia(.85) saturate(1.65) hue-rotate(-24deg) brightness(.79)}
+.ho-secret.ho-tier-2{--ho-number:'II';filter:url("#medal-cutout") grayscale(1) sepia(.2) hue-rotate(164deg) brightness(1.12)}
+.ho-secret.ho-tier-3{--ho-number:'III';filter:url("#medal-cutout") grayscale(1) sepia(.9) saturate(1.6) brightness(.9)}
 .ho-secret.ho-tier-4{--ho-number:'IV';filter:url("#arcana-crimson");mix-blend-mode:normal}
 .ho-secret.ho-tier-5{--ho-number:'V';filter:url("#arcana-tyrian");mix-blend-mode:normal}
-.ho-secret:is(.ho-tier-4,.ho-tier-5){clip-path:circle(47%)}
+.ho-secret{clip-path:circle(47%)}
 .ho-art>.ho-glint{position:absolute;inset:0;pointer-events:none}
-.ho-secret + .ho-glint{transform:scale(.95)}
+.ho-art>.ho-enamel{position:absolute;inset:0;pointer-events:none;clip-path:inset(0 0 24% 0)}
+.ho-secret ~ .ho-glint{transform:scale(.95)}
 .ho-secret[class*="ho-tier-"]{position:relative;container-type:inline-size}
 .ho-secret::after{content:var(--ho-number,none);position:absolute;inset:76% 40% 10%;display:grid;place-items:center;background:linear-gradient(90deg,transparent 23%,#0d0e0e 23% 77%,transparent 77%);color:#b8bac0;font:bold 12cqw/1 Georgia,serif}
-.ho-secret{mix-blend-mode:lighten}
+:root[data-theme=light] .ho-art:has(.ho-secret){filter:brightness(.66)}
 .ho-locked{opacity:.59}
-.ho-locked:has(.ho-secret){opacity:.9}
+.ho-locked:has(.ho-secret){opacity:.68}
+.ho-locked .ho-secret{filter:url("#medal-cutout") grayscale(1)}
+.ho-locked .ho-enamel{opacity:.6}
 :root[data-theme=light] :is(.ho-owner,.ho-secret,.ho-art>img){mix-blend-mode:normal;border-radius:50%}
 :root[data-theme=light] #profile-account .ho-name .ho-owner{mix-blend-mode:multiply;filter:invert(1) hue-rotate(180deg)}
 .ho-show,.ho-root,.ho-dialog{width:100%;min-width:0;text-align:center;margin-inline:auto}
@@ -147,7 +150,7 @@ html body button.ho-choice:disabled{opacity:1;filter:grayscale(1)}
 /* Distinguished titles */
 .ho-title{display:inline-block;position:relative;isolation:isolate;line-height:1.32;font-weight:400;--ho-period:7.2s;--ho-tone:#e4bf78;--ho-light:#fff0c1;color:var(--ho-tone)}
 .ho-title.ho-archive{--ho-tone:#d071bd;--ho-light:#ffe4f8}
-.ho-title.ho-exile{--ho-tone:#f06279;--ho-light:#ffded7}
+.ho-title.ho-exile{--ho-light:#ffded7}
 .ho-title.ho-secrets{--ho-tone:#cbd1ee;--ho-light:#fff}
 .ho-title.ho-orbis{--ho-tone:#75c8b4;--ho-light:#e7fff3}
 .ho-title>span{display:block;margin:-.15em -.18em;padding:.15em .18em;transform:skewX(-9deg);font-weight:400}
@@ -440,3 +443,22 @@ html body .ho-editor .ho-selected .ho-badge.ho-dragging{
 .ho-earned-detail>.ho-title{font-size:1.4rem;max-width:95%;text-wrap:balance}
 .ho-earned-detail .ho-note{display:grid;gap:.35rem;margin-top:.2rem;background:var(--ledger-line) top center/100% 1px no-repeat;border:0}
 .ho-earned-detail>.ho-row{margin-top:.3rem}
+
+/* Hidden titles use the medal's accent. Only earned titles enter the picker. */
+.ho-title.ho-rarity-65{--ho-light:#ffe9ed}
+.ho-title.ho-rarity-66{--ho-light:#edffff}
+.ho-title.ho-rarity-67{--ho-light:#fff}
+.ho-title.ho-rarity-68{--ho-light:#ffe6ff}
+.ho-title.ho-devious{--ho-light:#ffdae3;--ho-period:7.6s}
+.ho-titles>.ho-scopes:has(:nth-child(6)){display:grid;grid-template-columns:repeat(3,1fr);width:min(100%,28rem)}
+.ho-visitor{width:min(100%,30rem);display:grid;justify-items:center;gap:.48rem;padding:.75rem 0 1.15rem;background:var(--ledger-line) bottom center/86% 1px no-repeat}
+.ho-visitor .ho-title{font-size:1.15rem}
+.ho-visitor .ho-heading,.ho-visitor .ho-title{max-width:100%;overflow-wrap:anywhere}
+.ho-visitor .ho-row{width:100%;margin-top:.65rem;gap:1rem .5rem;align-items:start}
+html body .ho-visitor button.ho-visitor-medal{display:grid;grid-template-columns:auto;padding:0;justify-items:center;gap:.45rem;flex:0 0 auto;min-width:25%;max-width:100%;width:min-content;font-size:.86rem;overflow-wrap:break-word}
+.ho-visitor-medal .ho-art{width:clamp(3.4rem,19vw,5rem)}
+
+html body .ho-visitor button.ho-visitor-title{padding:0 1.3rem;min-height:44px;max-width:100%}
+.ho-inspect p{font-style:italic;max-width:27ch;font-size:1.12rem}
+.ho-inspect .ho-focus{width:min(58vw,13.5rem);margin-block:.55rem}
+.ho-inspect p::before{content:'';display:block;width:5rem;height:1px;background:var(--ledger-line);margin:0 auto .9rem}
