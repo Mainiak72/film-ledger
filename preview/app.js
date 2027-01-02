@@ -1376,6 +1376,7 @@
       canQueue?action(compactLabels?'Next':'Up Next',()=>moveTitle(key,'next'),'','Move to Up Next'):null,
       canStart?action(compactLabels?'Now':'Start',()=>moveTitle(key,'now'),'','Start watching now'):null,
       action(ratingLabel,()=>openRating(key),'ty-rate'),
+      archiveMode&&!posterCard?fileButton(item):null,
       removable?action('Delete',()=>confirmRemoveTitle(key),'danger','Delete'):null);
   }
   function folderScope(){
@@ -1410,6 +1411,20 @@
     if(!item||isLean()||state.page==='profile'||!item.folderIds.length)return null;
     const names=[...new Set((folders||sortedFolders()).filter(f=>item.folderIds.includes(f.id)).map(f=>folderDecade(f.name)===null?f.name:folderDecade(f.name)+'s'))];
     return names.length?el('p',{class:'ty-folder-labels'},names.join(' · ')):null;
+  }
+  function folderIcon(selected){
+    const icon=tycheIcon('folder');
+    if(selected){
+      const mark=document.createElementNS(icon.namespaceURI,'path');
+      mark.setAttribute('d','M12 19l3 3 5-6');
+      icon.append(mark);
+    }
+    return icon;
+  }
+  function fileButton(item){
+    return el('button',{type:'button',class:'archive-file','aria-haspopup':'dialog',
+      title:'Edit folders','aria-label':'Edit folders — '+item.title,'data-focus-key':'folders:'+item.key,
+      onclick:()=>assignFolders(item.key)},folderIcon(item.folderIds.length));
   }
   function assignFolders(key){
     const item=findItem(key);if(!item)return;
@@ -1478,7 +1493,8 @@
         'data-focus-key':'add:'+key,onclick:()=>addResult(key,'',surprise)},'Add to watchlist');
     const more=library&&item.status==='watched'&&state.page!=='profile'?null:quickButton(item,surprise);
     return el('article',{class:'list-card dot-card bullet-row'+(library?' ty-library-card':saved?' ty-saved':'')},
-      open,library&&item.television?.tracking?tvCardLink(item):null,control,more);
+      open,library&&item.television?.tracking?tvCardLink(item):null,control,
+      library&&state.page==='library'?fileButton(item):null,more);
   }
   function card(title,context,mode,folders) {
     const library=context==='library', key=title.key, saved=library?title:findItem(key);
@@ -1490,7 +1506,7 @@
     const label=el('button',{type:'button',class:'title-button','data-focus-key':'title:'+key,onclick:details},title.title);
     let action;
     const attrs={type:'button','data-focus-key':'add:'+key};
-    if(isLean())action=quickButton(saved||title,surprise);
+    if(isLean())action=[library&&state.page==='library'&&mode!=='posters'?fileButton(saved):null,quickButton(saved||title,surprise)];
     else if(library)action=saved?titleActions(saved,{archiveMode:state.page==='profile'?'':mode}):null;
     else if(!saved)action=el('button',{...attrs,class:'button primary ty-add',onclick:()=>addResult(key,'',surprise)},'Add to watchlist');
     else action=el('span',{class:'basher-saved-status'},saved.status==='watched'?'✓ Watched'+(saved.rating==null?'':' · '+formatRating(saved.rating)):isNewAddition(saved)?'✓ Added':'✓ In library');
@@ -1500,7 +1516,8 @@
       'aria-label':ratingLabel+' — '+title.title,onclick:()=>openRating(key)},ratingLabel):null;
     const remove=!library&&saved?el('button',{type:'button','data-focus-key':'remove:'+key,class:'basher-remove danger','aria-label':'Remove '+title.title+' from library',onclick:()=>removeDiscoveryTitle(key)},'Remove'):null;
     const cls=(mode==='posters'?'poster-card':'list-card')+(!library&&saved?' ty-saved':'')+(library?' ty-library-card':'');
-    return el('article',{class:cls},art,el('div',{class:'card-body'},el('div',{class:'title-wrap'},label,el('p',{class:'title-meta'},meta(library?title:(saved||title))),
+    return el('article',{class:cls},art,
+      library&&state.page==='library'&&mode==='posters'?fileButton(saved):null,el('div',{class:'card-body'},el('div',{class:'title-wrap'},label,el('p',{class:'title-meta'},meta(library?title:(saved||title))),
         library&&saved?.rating!=null?el('p',{class:'score ty-card-score'},score(saved)):null,
         library&&saved?.television?.tracking?tvCardLink(saved):null,
         library?folderLabels(saved,folders):null,
@@ -1725,7 +1742,10 @@
     queryInput.addEventListener('input',updateQuery);
     const search=el('div',{class:'basher-library-search',role:'search'},
       el('button',{type:'button',class:'icon-button','aria-label':'Search your library',
-        onclick:()=>queryInput.focus({preventScroll:true})},tycheIcon('search')),queryInput,clear,filterToggle('library'));
+        onclick:()=>queryInput.focus({preventScroll:true})},tycheIcon('search')),queryInput,clear,
+      el('button',{type:'button',id:'archive-folders',class:'icon-button','aria-label':'Archive folders',
+        title:'Folders','aria-haspopup':'dialog',onclick:showArchiveFolders},folderIcon(folderScope()!=='all')),
+      filterToggle('library'));
 
     if(state.tab==='watchlist') {
       const decades=[...new Set(
@@ -1775,11 +1795,10 @@
       iqPicker('library-rating',['Rating',ratingOptions],state.ratingFilter,value=>{state.ratingFilter=value;renderLibrary();},'row')));
     if(state.media==='tv'&&mediaItems.length)controls.push(tvArchiveTools());
     controls.push(libraryFilterChips());
-    // Do not present filters over an empty category. Keep controls when an
-    // existing category has zero matches, so users can undo a filter.
+    // Keep the folder shortcut in the same spot even on an empty tab.
     const populated=counts[state.tab]>0;
     $('library-view').hidden=!populated;
-    set('library-controls',populated?search:null,el('div',{class:'ty-library-top'},tabs),
+    set('library-controls',search,el('div',{class:'ty-library-top'},tabs),
       populated?controls:state.media==='tv'&&mediaItems.length?tvArchiveTools():null);
     renderLibraryResults();
   }
@@ -1875,41 +1894,52 @@
       state.media==='movie'?'Rate a movie to move it to Watched.':'Rate a series or choose Mark watched without rating in Details.';
     return empty('No '+unit+'s in '+statuses[state.tab],help,explore);
   }
+  const archiveQuery=()=>(state.libraryQuery[libraryQueryKey()]||'').trim().toLowerCase();
+  // Both the folder picker and the grid use the same search, stage and filters.
+  function archiveMatches(items,query,decade){
+    return items.filter(item=>{
+      if(query&&!item.title.toLowerCase().includes(query))return false;
+      if(state.tab==='watchlist'&&decade!=='all'&&String(decadeOf(item))!==String(decade))return false;
+      if(state.tab==='watching'&&item.watching!==state.watchStage)return false;
+      if(state.media==='movie'&&state.releaseFilter!=='all'&&releaseKind(item)!==state.releaseFilter)return false;
+      if(state.tab==='watched'&&state.ratingFilter!=='all')return state.ratingFilter==='unrated'?item.rating==null:item.rating!=null;
+      return true;
+    });
+  }
+  function showArchiveFolders(){
+    const folders=sortedFolders(),current=folderScope(),generation=state.generation;
+    const decadeIds=new Set(folders.filter(f=>folderDecade(f.name)!==null).map(f=>f.id));
+    const counts=new Map();
+    let total=0;
+    // Selecting a decade folder clears the independent release-decade filter.
+    for(const item of archiveMatches(currentLibraryItems(),archiveQuery(),'all')){
+      const matches=state.tab!=='watchlist'||state.decade==='all'||String(decadeOf(item))===String(state.decade);
+      if(matches)total++;
+      for(const id of item.folderIds)if(matches||decadeIds.has(id))counts.set(id,(counts.get(id)||0)+1);
+    }
+    function option(id,name,count){
+      return el('button',{type:'button',class:'archive-folder-option','aria-pressed':String(id===current),onclick:()=>{
+        closeModal();
+        if(state.page!=='library'||state.generation!==generation)return;
+        state.folder=id;
+        if(decadeIds.has(id))state.decade='all';
+        renderLibrary();
+        $('archive-folders')?.focus({preventScroll:true});
+      }},el('span',{},name),el('span',{},count.toLocaleString()),el('span',{'aria-hidden':'true'},id===current?'✓':''));
+    }
+    openQuickModal('Folders',el('div',{class:'archive-folder-picker'},
+      el('div',{class:'dialog-actions'},
+        el('button',{type:'button',class:'button primary',disabled:folders.length>=cloud.entitlements.folderLimit(state.account),onclick:()=>folderEditor()},'Create folder'),
+        el('button',{type:'button',class:'button secondary',onclick:showFolders},'Manage folders')),
+      option('all','All folders',total),folders.map(f=>option(f.id,f.name,counts.get(f.id)||0)),
+      !folders.length?el('p',{class:'fine'},'Tap the folder on a title to file it here.'):null));
+  }
   function renderLibraryResults() {
-    const items=currentLibraryItems();
-    const query=(
-      state.libraryQuery[libraryQueryKey()]||''
-    ).trim().toLowerCase();
-
-    let shown=items.filter(item =>
-      !query || item.title.toLowerCase().includes(query)
-    );
-
-    if(state.tab==='watchlist' && state.decade!=='all') {
-      shown=shown.filter(item =>
-        String(decadeOf(item))===String(state.decade)
-      );
-    }
-
-    if(
-      folderScope()!=='all'
-    ) {
-      shown=shown.filter(item =>
-        item.folderIds.includes(state.folder)
-      );
-    }
-
-    if(state.tab==='watching') {
-      shown=shown.filter(item =>
-        item.watching===state.watchStage
-      );
-    }
-
+    const items=currentLibraryItems(),query=archiveQuery();
+    const matches=archiveMatches(items,query,state.decade);
+    const shown=folderScope()==='all'?matches:matches.filter(item=>item.folderIds.includes(state.folder));
     const filterRelease=state.media==='movie'&&state.releaseFilter!=='all';
-    if(filterRelease)shown=shown.filter(t=>releaseKind(t)===state.releaseFilter);
-    const filterRating=state.tab==='watched'&&state.ratingFilter!=='all';
-    const caughtUp=filterRating&&state.ratingFilter==='unrated'&&items.length>0&&items.every(t=>t.rating!=null);
-    if(filterRating)shown=shown.filter(t=>state.ratingFilter==='unrated'?t.rating==null:t.rating!=null);
+    const caughtUp=state.tab==='watched'&&state.ratingFilter==='unrated'&&items.length>0&&items.every(t=>t.rating!=null);
     const unit=state.media==='movie'?'movie':'TV show';
     $('library-summary').textContent=shown.length+' '+unit+(shown.length===1?'':'s');
     const warning=state.account && state.cloudStatus==='error'
@@ -1989,7 +2019,7 @@
     }
     const limit=cloud.entitlements.folderLimit(state.account);
     const generation=state.generation,missing=missingDefaultDecades();
-    showModal('Custom folders',el('p',{class:'muted'},'Open Details → Folders on a title to add or remove it. Only empty folders can be deleted.'),list,
+    showModal('Custom folders',el('p',{class:'muted'},'Tap the folder icon on a title to add or remove it. Only empty folders can be deleted.'),list,
       state.data.folders.length===0?el('p',{class:'fine'},'Create a folder or restore the default decade folders.'):null,
       el('div',{class:'dialog-actions basher-folder-footer'},
         el('button',{type:'button',class:'button primary',disabled:state.data.folders.length>=limit,onclick:()=>folderEditor()},'Create folder'),
@@ -4977,6 +5007,7 @@
     settings:'M13 3h6l1 4 2 1 4-1 3 5-3 3v2l3 3-3 5-4-1-2 1-1 4h-6l-1-4-2-1-4 1-3-5 3-3v-2l-3-3 3-5 4 1 2-1z M20 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z',
     undo:'M12 7 5 14l7 7 M5 14h12q11 0 11 11',
     refresh:'M27 13a11 11 0 1 0-1 9M27 5v8h-8',
+    folder:'M3 8a2 2 0 0 1 2-2h8l3 3h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 13h26',
     filters:'M4 7h24 M4 16h24 M4 25h24 M11 4v6 M21 13v6 M13 22v6',
     bullets:'M5 7h1 M5 16h1 M5 25h1 M11 7h16 M11 16h16 M11 25h16',
     rows:'M4 5h7v9H4z M4 18h7v9H4z M15 7h13 M15 12h9 M15 20h13 M15 25h9',

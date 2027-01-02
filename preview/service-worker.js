@@ -3,9 +3,9 @@
 const scope = new URL(self.registration.scope);
 const PREFIX = 'film-ledger-preview-static-';
 const SCOPE_PREFIX = PREFIX + encodeURIComponent(scope.pathname) + ':';
-const CACHE = SCOPE_PREFIX + 'ulysses-standings';
+const CACHE = SCOPE_PREFIX + 'ulysses-folders';
 const CORE = [
-  './index.html', './styles.css?v=forum-1', './tyche-wordmark.css?v=210-final',
+  './index.html', './styles.css?v=ulysses-folders', './tyche-wordmark.css?v=210-final',
   './cloud.js?v=210-final', './lines.css?v=forum-1',
   './honores.css?v=forum-1',
   './orbis.css?v=forum-1',
@@ -31,7 +31,7 @@ const CORE = [
   './campaign.css?v=ulysses-rivals',
   './standards.css?v=ulysses-rivals',
   './forum.css?v=ulysses-standings',
-  './app.js?v=ulysses-rivals', './manifest.webmanifest',
+  './app.js?v=ulysses-folders', './manifest.webmanifest',
   './imperial-cinema.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
   './honors/agrippa.webp',
   './honors/atlas.webp',
