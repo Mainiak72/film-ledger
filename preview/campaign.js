@@ -1,0 +1,199 @@
+// Ulysses Alpha. Server receipts drive every checkpoint and ranked position.
+(() => {
+  'use strict';
+  const routes=[
+    ['Across the Ages','Before 1970','1970 – 1989','1990 – 2009','2010 – 2019','2020 or later'],
+    ['The Odyssey','Action, adventure or western','Comedy','Animation, fantasy or sci-fi','Crime, thriller or mystery','Drama'],
+    ['Around the World','United States','Britain, Ireland, Australia, Canada or New Zealand','France, Italy, Germany, Spain, Denmark, Poland or Sweden','Japan, Taiwan, South Korea, China, India or Hong Kong','A Hidden Gem from outside the US']
+  ];
+  const medals=[
+    ['Vanguard','Reach the first checkpoint of an expedition.','M9 36L31 13 29 24 36 26 12 38 18 30Z'],
+    ['Expeditor','Complete at least one checkpoint on a voyage that reaches its final port.','M5 29H39L33 36H12ZM20 8V26H7ZM24 10L36 25H24Z'],
+    ['Peregrinus','Help finish Around the World.','M22 5L26 18 39 22 26 26 22 39 18 26 5 22 18 18Z'],
+    ['Inventor','Claim the first Hidden Gem bonus for a film in a match.','M4 18L12 9H32L40 18 22 37ZM5 18H39M16 18L22 36 28 18 22 9Z'],
+    ['Socius','Complete a weekly challenge for your Legion.','M22 14Q15 8 5 10V32Q15 30 22 35Q29 30 39 32V10Q29 8 22 14V34'],
+    ['Legatus','Serve as Legatus and help complete an expedition.','M8 32L5 13 16 22 22 8 28 22 39 13 36 32ZM9 36H35'],
+    ['Victor','Score for the winning side in a seven-day match.','M12 9H32Q32 26 22 27Q12 26 12 9M12 12H5Q6 22 16 22M32 12H39Q38 22 28 22M22 27V35M14 36H30'],
+    ['Fortitudo','Score in a win after your Legion trailed by five points or more.','M22 38Q6 29 8 12L22 6 36 12Q38 29 22 38ZM16 24L22 16 28 24'],
+    ['Laureatus','Contribute ranked points in a quarter your Legion finishes first. Ties count.','M22 5L27 16 39 17 30 25 33 38 22 31 11 38 14 25 5 17 17 16Z'],
+    ['Vexillarius','Help finish expeditions to raise the standard.','M11 38V7M12 10Q18 6 24 10T36 10V25Q30 29 24 25T12 25']
+  ];
+  function mount({api,btn,div,row,line,stack,note,heading,pick,input,clock,date,refresh,get,errorText,numerals,medal}){
+    const {state,el,toast,closeModal,showModal,confirmAction}=api;
+    const fold=(title,...body)=>el('details',{},el('summary',{},title),stack(...body));
+    const section=(...children)=>div('fo-stack ua-section',...children);
+    const family=()=>btn('Family expedition',()=>FLFamily.open(api),'ua-family');
+    let data=null,version=0,pending=false,preview=1;
+    function reset(){data=null;version++;pending=false;preview=1;}
+    async function home(token,team){
+      const stamp=version;
+      try{
+        const fresh=await api.authCall('/rest/v1/rpc/film_campaign','POST',{op:'home',args:team?{team:team.code}:{}},token);
+        if(stamp===version)data=fresh;
+      }catch(e){if(stamp===version)data=null;}
+    }
+    async function operation(op,args={},success){
+      const owner=state.account?.id,stamp=version,team=get()?.legion?.code;
+      if(!owner||pending||!team||!api.ready())return;
+      const current=()=>owner===state.account?.id&&stamp===version&&get()?.legion?.code===team;
+      pending=true;
+      try{
+        const token=await api.accountToken(owner);
+        if(!current())return;
+        const result=await api.authCall('/rest/v1/rpc/film_campaign','POST',{op,args:{team,...args}},token);
+        if(!current())return;
+        if(op==='catalog')return result;
+        const before=data?.cabinet?.[get().me.code]||{};
+        data=result;
+        const earned=Object.entries(data.cabinet[get().me.code]||{}).filter(([k,v])=>v>(before[k]||0));
+        success?.();
+        if(result.receipt)toast([result.receipt,...earned.map(([key])=>key)].join(' · '));
+        await refresh();
+      }catch(e){if(current())toast(errorText(e));}
+      finally{if(current())pending=false;}
+    }
+    function waiting(){return row(note('Voyage unavailable.'),btn('Retry',refresh));}
+    function currentFilm(){
+      const watch=data.watch;
+      if(!watch)return null;
+      return div('ua-watch',btn(watch.title,()=>api.film(watch.film,false)),
+        note([watch.route?'Expedition':'',watch.race?'Match':''].filter(Boolean).join(' · ')),
+        note((watch.seen?'Log a rewatch':'Rate or log a rewatch')+' on or after '+clock(watch.eligible)+'. Sync your library, then claim.'),
+        row(btn('Claim progress',()=>operation('collect')),btn('Cancel film',()=>confirmAction('Cancel film?','Your watch history will stay. Choosing a film again starts a new hour.','Cancel film',()=>{closeModal();return operation('abandon',{film:watch.film});}),'fo-muted')));
+    }
+    async function selection(isMap){
+      const holder=stack(note('Opening this quarter’s films…'));
+      showModal(isMap?'Checkpoint films':'Race films',holder);
+      const result=await operation('catalog');
+      if(!holder.isConnected)return;
+      if(!result){holder.replaceChildren(btn('Try again',()=>selection(isMap)));return;}
+      const list=div('fo-list'),filters=div('');
+      const field=input('Search title or director',{type:'search',oninput:()=>draw()});
+      const films=(result.films||[]).filter(f=>!isMap||f.fits);
+      let mode='All',limit=10;
+      const saved=f=>api.findItem('movie:'+f.film);
+      const gem=f=>f.bonus&&!f.taken;
+      const genres=new Map();
+      for(const item of state.data.items){
+        if(item.type==='movie'&&item.status==='watched'&&item.rating>=7)
+          for(const g of item.genreIds||[])genres.set(g,(genres.get(g)||0)+1);
+      }
+      const score=f=>(saved(f)?.status==='watched'?-1000:saved(f)?1000:0)+(f.fits?80:0)+(gem(f)?f.bonus:0)+f.genres.reduce((n,g)=>n+Math.log(1+(genres.get(g)||0)),0);
+      films.sort((a,b)=>score(b)-score(a));
+      const playing=data.race?.playing;
+      function tile(f){
+        const inLibrary=saved(f),watched=inLibrary?.status==='watched';
+        const prize=f.taken?'Gem claimed':f.bonus?(playing?'Gem +'+f.bonus:'Hidden Gem'):'';
+        return div('ua-movie',
+          f.poster?.startsWith('/')?el('img',{src:'https://image.tmdb.org/t/p/w185'+f.poster,alt:'',loading:'lazy',onerror:e=>e.target.style.visibility='hidden'}):div(''),
+          div('',btn(f.title,()=>api.film(f.film,false),'ua-title'),note(f.yr+' · '+f.minutes+' min · '+f.director),
+            note([prize,f.fits&&!isMap?'Checkpoint':'',watched?'Rewatch':inLibrary?'In archive':''].filter(Boolean).join(' · ')),
+            row(btn('Choose',()=>confirmAction(f.title,(watched?'Log a new rewatch':'Watch and rate this film')+' at least an hour after choosing. Sync and claim before the checkpoint or match ends. Your Legion will see the title.','Start film',()=>{closeModal();return operation('watch',{film:f.film});})),
+             !inLibrary?btn('Watchlist',async()=>{await api.film(f.film,true);draw(true);},'fo-muted'):null)));
+      }
+      function draw(keep=false){
+        if(!keep)limit=10;
+        const query=field.value.trim().toLowerCase();
+        filters.replaceChildren(pick(['All','Gems','Unseen'],mode,v=>{mode=v;draw();},'Film selection'));
+        const subset=films.filter(f=>(mode==='All'||(mode==='Gems'?gem(f):saved(f)?.status!=='watched'))&&(f.title+' '+f.director).toLowerCase().includes(query));
+        list.replaceChildren(...subset.slice(0,limit).map(tile));
+        if(subset.length>limit)list.append(btn('More films',()=>{limit+=10;draw(true);}));
+        if(!subset.length)list.append(note('No matching films. Try another filter or ask a teammate to take this stop.'));
+      }
+      holder.replaceChildren(field,filters,list);draw();
+    }
+    function expedition(team){
+      if(!data)return waiting();
+      const node=section(),complete=data.path||[],active=!!data.route;
+      function show(){
+        const id=data.route||preview,route=routes[id-1],at=complete.length;
+        const description=div('fo-stack ua-stop');
+        function select(i){
+          const stop=complete[i];
+          const info=stop?stop.title+' · '+stop.person:i>at?'Complete checkpoint '+numerals[i]+' first.':active?'Choose one film for your Legion.':'Tap a stop to preview its challenge.';
+          description.replaceChildren(el('strong',{},numerals[i+1]+' · '+route[i+1]),note(info));
+          if(active&&at===i&&!data.watch)description.append(btn('Choose a film',()=>selection(true)));
+        }
+        const map=FLVoyage.map({steps:route.slice(1).map((title,i)=>({title,done:i<at})),onSelect:select});
+        select(at);
+        const controls=active?note(at+' of 5 checkpoints'):pick(['Eras','Genres','World'],['Eras','Genres','World'][id-1],v=>{preview=['Eras','Genres','World'].indexOf(v)+1;show();},'Expedition route');
+        node.replaceChildren(div('ua-kicker',active?'Expedition':'Choose an expedition'),heading(route[0]),controls,map,description);
+        if(!active)node.append(team.role==='Member'?note('Your Legatus or a Tribune can start this route.'):id===3&&team.level<3?note('Unlocks at Legion level III.'):btn('Start expedition',()=>operation('start',{route:id})));
+        if(data.watch)node.append(currentFilm());
+        node.append(fold('How to earn Expeditor',note('Every stop needs a different film. Watch it, then rate or log a rewatch at least an hour after choosing. Sync and claim while the stop is open.'),
+          note('The first valid claim moves the ship. Everyone who reached a checkpoint earns Expeditor when the Legion finishes all five. A matching film can also score in an active race.'),
+          ...(data.journeys||[]).map(j=>line(routes[j.route-1][0],note(date(j.finished))))));
+      }
+      show();return node;
+    }
+    function arena(team){
+      if(!team)return section(heading('Legion races'),note('Join a Legion to compete, or play together on one device.'),family());
+      if(!data)return waiting();
+      const {race,roster,record,queued}=data,me=get().me,officer=team.role!=='Member';
+      const crew=team.members.filter(p=>roster?.includes(p.code));
+      const inCrew=roster?.includes(me.code);
+      const target=Math.max((race?.size||2)*35,Math.max(race?.home||0,race?.away||0)+1);
+      const art=FLVoyage.race({home:race?.home,away:race?.away,target});
+      const actions=race?stack(
+        note(race.size+' v '+race.size+' · Ends '+clock(race.ends,Math.floor)),
+        race.playing?(!data.watch?btn('Choose a race film',()=>selection(false)):null):note('Watching this race · Rosters are locked.'),
+        race.gems?.length?fold('Claimed gems · '+race.gems.length,...race.gems.map(g=>line(g.title,note((g.home?'Your Legion':'Opponent')+' +'+g.value)))):null):
+        stack(note(queued?'Finding a Legion with '+crew.length+' competitors…':'Two or more volunteers per side · Seven days'),
+          crew.length?note(crew.map(p=>p.name).join(' · ')):null,
+          row(!me.ranked?note('Unranked · Spectator'):queued?null:btn(inCrew?'Withdraw':'Volunteer',()=>operation(inCrew?'withdraw':'volunteer')),
+            officer&&me.ranked&&(queued||crew.length>=2)?btn(queued?'Cancel search':'Find opponent',()=>operation(queued?'cancel':'queue')):null),
+          !queued?note('The Legatus or a Tribune starts matchmaking. Both sides lock in when matched.'):null);
+      return section(div('ua-kicker','Legion v Legion'),race?div('ua-score',
+          div('',team.name,heading(race.home)),el('small',{},'vs'),div('',race.opponent,heading(race.away))):heading('Race to the temple'),
+        art,actions,data.watch?currentFilm():null,row(btn('Refresh',refresh,'fo-muted'),family()),
+        fold('Race rules',note('Highest score after seven days wins. The ships show the score gap. Equal scores draw. Leaving a Legion forfeits your spot.'),
+          note('Choose a film before watching. Rate or log a rewatch at least one hour later, sync and claim before time runs out. Each film counts once per person per quarter. Two scores a day, resetting at midnight UTC.'),
+          note('Each film earns 3 points. A director new to you adds 1, a new country adds 2. The first claim for a Hidden Gem earns 5, 8, 12 or 15 extra points. Once taken, neither side can earn that bonus again.'),
+          note('Gems rotate each quarter. Rarer films with fewer audience votes are worth more. Use Gems in the film picker to find unclaimed ones.')),
+        record?.length?fold('Past races',...record.map(v=>line(date(v.ends),el('strong',{},v.home+' – '+v.away),note(v.home===v.away?'Draw':v.home>v.away?'Won':'Lost')))):null);
+    }
+    function insignia(index,count){
+      const holder=div('ua-seal'+(count?'':' ua-unearned'));
+      // Static geometry and palette only. Never insert display names in SVG.
+      const color=['#d06958','#80cfc7','#7fa9da','#6ec39e','#ca9acf','#edc166','#d77686','#ed9962','#c59ef0','#da9da3'][index];
+      holder.innerHTML='<svg aria-hidden="true" viewBox="0 0 64 68" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke="currentColor"><path d="M15 6H49L46 19H18Z" fill="'+color+'" stroke-width="1.3"/><path d="M22 6L24 15M42 6L40 15"/><circle cx="32" cy="39" r="25" stroke-width="1.6"/><circle cx="32" cy="39" r="22" opacity=".55"/><path transform="translate(10 17)" stroke-width="2.5" fill="'+color+'" fill-opacity=".25" d="'+medals[index][2]+'"/></svg>';
+      return holder;
+    }
+    function cabinet(person,privateView=false){
+      if(!data)return waiting();
+      const counts=data.cabinet[person.code]||{};
+      const mystery=[3,8,15,30,50],tier=mystery.filter(n=>n<=(counts.Expeditor||0)).length;
+      const body=div('fo-badges ua-cabinet');
+      medals.forEach(([key,rule],i)=>{
+        const hidden=i===9,n=hidden?tier:counts[key]||0;
+        if(!n&&(hidden||!privateView))return;
+        const status=hidden?'Tier '+numerals[n]:n?'× '+n:'Locked';
+        body.append(btn([insignia(i,n),el('strong',{},key),el('small',{},status)],()=>showModal(key,
+          stack(div('ua-large',insignia(i,n)),heading(status),note(hidden?privateView?rule+' Milestones at 3, 8, 15, 30 and 50.':'A secret Campaign honor.':rule)))));
+      });
+      if(!body.childElementCount)body.append(note('No campaign medals yet.'));
+      return stack(body,privateView&&data.history?.length?fold('Campaign history',...data.history.map(v=>line(v.medal,note(v.name+' · '+date(v.earned))))):null);
+    }
+    function mini(p){
+      const counts=data?.cabinet[p.code]||{};
+      const awards=medals.flatMap(([key],i)=>counts[key]?[insignia(i,true)]:[]);
+      if((counts.Expeditor||0)>=3)awards.push(insignia(9,true));
+      const civic=[p.augustus?medal(70):null,p.goldStandard?medal(71):null].filter(Boolean);
+      if(!awards.length&&!civic.length)return null;
+      return btn([...civic,...awards].slice(0,3),()=>showModal(p.name,stack(row(p.augustus?'Augustus':null,p.goldStandard?'Gold Standard':null),cabinet(p,!!get().me&&p.code===get().me.code))),'ua-mini',{'aria-label':p.name+' · Medal cabinet'});
+    }
+    function crest(team){
+      const artwork=FLVoyage.crest(data?.color||'crimson');
+      if(team.level>=4)artwork.classList.add('ua-laurels');
+      if(team.level===7)artwork.classList.add('ua-imperial');
+      if(!data||team.role!=='Leader')return artwork;
+      return btn(artwork,()=>showModal('Legion crest',stack(note('Choose the plume displayed in your Legion hall.'),
+        div('ua-plumes',...['Crimson','Cobalt','Emerald','Tyrian'].map(name=>{
+          const value=name.toLowerCase(),locked=value==='tyrian'&&team.level<2;
+          return btn([FLVoyage.crest(value),name,locked?note('Level II'):data.color===value?'✓':null],()=>operation('crest',{color:value},closeModal),'',{disabled:locked});
+        })))),'ua-crest',{'aria-label':'Change Legion crest'});
+    }
+    return {reset,home,expedition,arena,cabinet,mini,crest,family,fold,section};
+  }
+  window.FLCampaign={mount};
+})();

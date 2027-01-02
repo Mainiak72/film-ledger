@@ -3593,6 +3593,7 @@
     tabs.forEach(([value]) => {
       $(value+'-panel').hidden=state.searchTab!==value;
     });
+    window.FLClub?.upcoming({state,el,tvGetGuide,tvToday,tvAir,tvLabel,tvGuides,openDetails,tvOpen,tvCalendar,tvExportButton,tvCalendarEntries});
   }
 
   // Keep a received share only in memory until Explore or sign-in is ready.
@@ -6886,15 +6887,15 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     if(refresh)void getRecommended(1,true);
   }
   const forumUI=FilmForum.mount({
-    state,el,showModal,closeModal,toast,confirmAction,navigate,authModal,loading,findItem,authCall,accountToken,
+    askEndpoint,publicApiKey,state,el,showModal,closeModal,toast,confirmAction,navigate,authModal,loading,findItem,authCall,accountToken,
     ready:()=>shareReady&&!transition&&!$('shell').hidden,
     awards:me=>honorUI.forumAwards(me),
-    film:async(id,add)=>{
-      const key=titleKey('movie',id),generation=state.generation;
+    film:async(id,add,type='movie')=>{
+      const key=titleKey(type,id),generation=state.generation;
       if(!findItem(key)&&!state.runtimeCache.has(key)){
-        const raw=await basherApi('entry',{media:'movie',id});
+        const raw=await basherApi('entry',{media:type,id});
         if(generation!==state.generation)return;
-        const title=normalizeTitle(raw,'movie');
+        const title=normalizeTitle(raw,type);
         if(!title||title.key!==key||!isTitleDetail(raw,title))throw Error('Film details unavailable.');
         state.runtimeCache.set(key,title);
       }

@@ -1,0 +1,15 @@
+.flv-crest {display:block;width:82px;aspect-ratio:1;align-self:center;flex-shrink:0;margin-inline:auto}
+.flv-chart {display:block;position:relative;isolation:isolate;align-self:center;width:min(100%,32rem);aspect-ratio:360/244;overflow:hidden;border-radius:11px;margin-inline:auto;background:#0e191c}
+.flv-chart>svg,.flv-crest>svg{display:block;width:100%;height:auto;pointer-events:none}
+html body .flv-chart button.flv-stop {
+  position:absolute;display:grid;place-items:center;width:max(44px,13.8889%);height:auto;min-height:0;aspect-ratio:1;transform:translate(-50%,-50%);margin:0;padding:0!important;
+  outline:0;border:0!important;border-radius:50%;background:none!important;box-shadow:none!important;opacity:1;cursor:pointer
+}
+html body .flv-chart .flv-stop>svg {width:100%;height:auto;display:block;pointer-events:none;transition:transform .16s ease-out}
+.flv-stop .flv-pick{opacity:0}
+.flv-stop[aria-pressed=true] .flv-pick,.flv-stop:focus-visible .flv-pick{opacity:1}
+.flv-stop:focus-visible .flv-pick{stroke-width:2.5}
+.flv-next svg{filter:drop-shadow(0 0 4px #eab85d88)}
+@media(hover:hover){.flv-stop:hover svg{transform:scale(1.09)}}
+@media(prefers-reduced-motion:no-preference){.flv-next[aria-pressed=true] .flv-pick{animation:flv-tide 3.5s ease-in-out infinite}}
+@keyframes flv-tide{50%{opacity:.42}}

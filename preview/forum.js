@@ -17,8 +17,8 @@
   function mount(api){
     const {state,el,showModal,closeModal,toast,confirmAction}=api;
     const root=document.getElementById('forum-body');
-    let dashboard=null,tab='Patrons',sub='Overview',active=false,invitation=null,
-      epoch=0,polling,request=null,failure='',draft='',catalog='Public',search='',chatFilm=null;
+    let dashboard=null,tab='Patrons',sub='Hall',active=false,invitation=null,
+      epoch=0,polling,request=null,failure='',catalog='Public',search='';
     const btn=(label,action,cls='',attrs={})=>el('button',{type:'button',class:'fo-action '+cls,
       onclick:e=>{Promise.resolve().then(()=>action(e)).catch(err=>toast(err.message));},...attrs},label);
     const div=(cls,...parts)=>el('div',{class:cls},parts);
@@ -50,7 +50,7 @@
     const visible=()=>active&&state.page==='community'&&api.ready();
     function reset(){
       epoch++;clearTimeout(polling);request=null;active=false;failure='';dashboard=null;
-      draft='';chatFilm=null;tab='Patrons';sub='Overview';catalog='Public';search='';
+      chatPanel.reset();campaign.reset();tab='Patrons';sub='Hall';catalog='Public';search='';
       root.replaceChildren();
     }
     function capture(){
@@ -100,9 +100,11 @@
           if(!current())return null;
           if(!data?.me?.code||!Array.isArray(data.patrons))throw Error('Missing profile.');
           const same=quiet&&JSON.stringify(data)===JSON.stringify(dashboard)&&!failure;
-          if(data.legion?.code!==dashboard?.legion?.code){sub='Overview';draft='';chatFilm=null;}
+          if(data.legion?.code!==dashboard?.legion?.code){sub='Hall';chatPanel.reset();campaign.reset();}
+          if(!quiet)await campaign.home(token,data.legion);
+          if(!current())return null;
           dashboard=data;failure='';
-          if(op==='chat'){draft='';chatFilm=null;}
+
           if(op==='request'||op==='join')invitation=null;
           if(data.me.augustusAt||data.me.goldStandardAt)api.awards({...data.me,userId:owner});
           if(visible()&&!same)render(quiet);
@@ -196,15 +198,14 @@
         const hits=movies.filter(t=>!q||t.title.toLowerCase().includes(q)).slice(0,24);
         list.replaceChildren(...hits.map(t=>btn([t.title,el('small',{},t.year||'')],async()=>{
           closeModal();
-          if(op==='attach'){chatFilm=t;render();document.getElementById('fo-chat-text')?.focus();return;}
           await action(op,{tmdbId:t.tmdbId,...(code?{code}:{})},op==='recommend'?'Recommendation sent.':'Challenge started.')();
         },'fo-movie')));
         if(!hits.length)list.append(note(movies.length?'No matching films.':'Watch, rate and sync a film first.'));
       }
       filter();
-      showModal(op==='challenge'?'Start a challenge':op==='attach'?'Share a film':'Recommend a film',
+      showModal(op==='challenge'?'Start a challenge':'Recommend a film',
         stack(field,note(op==='challenge'?'Choose a rated film your Legion hasn’t used before. Tapping it starts a 7-day challenge.':
-          op==='attach'?'Attach a film you’ve rated to your chat message.':'Pick a film you’ve rated and synced. Selecting it sends the recommendation.'),list));
+          'Pick a film you’ve rated and synced. Selecting it sends the recommendation.'),list));
     }
     function filmRow(t,take=false){
       const saved=api.findItem('movie:'+t.tmdbId),pending=take&&!t.accepted;
@@ -256,18 +257,18 @@
     function patrons(){
       const {me,patrons,incoming,outgoing,recommendations}=dashboard;
       const pending=timed()&&recommendations.some(t=>t.accepted&&!t.shared);
-      return stack(row(btn('Add Patron',()=>codeForm('patron')),btn('My QR code',()=>share('patron',me.code,me.name))),
+      return stack(heading('Patrons'),row(btn('Add Patron',()=>codeForm('patron')),btn('My QR code',()=>share('patron',me.code,me.name))),
         incoming.length?heading('Requests'):null,incoming.map(p=>line(label(p),
           row(btn('Accept',action('accept',{code:p.code})),btn('Decline',action('decline',{code:p.code}),'fo-muted')))),
         outgoing.length?heading('Sent requests'):null,outgoing.map(p=>line(label(p),btn('Cancel',action('remove',{code:p.code})))),
-        heading('Your Patrons'),patrons.length?patrons.map(p=>line(label(p),row(btn('Recommend',()=>pickMovie('recommend',p.code)),
+        patrons.length?patrons.map(p=>line(label(p),row(btn('Recommend',()=>pickMovie('recommend',p.code)),
           btn('•••',confirm('Remove Patron','Stop sharing recommendations with '+p.name+'?','Remove','remove',{code:p.code}),'fo-muted',{'aria-label':'Remove '+p.name})))):note('Share your QR code or enter a friend’s code to connect.'),
         heading('Recommendations'),recommendations.length?scoringStatus():null,
         recommendations.length?pointsRules():null,
         recommendations.length?recommendations.map(t=>div('fo-pick',
           note(t.name+(t.shared?' · Shared film':t.accepted?' · Accepted':'')+(t.ranked===false?' · Unranked':'')),
           t.accepted&&!t.shared?nextStep(t):null,filmRow(t,true))):
-          note('Films your Patrons recommend will appear here.'),
+          note('Films your Patrons recommend will appear here.'),campaign.family(),
         pending?note('After you sync your library, check for new film credits.'):null,
         pending?btn('Check progress',refresh):null);
     }
@@ -310,15 +311,13 @@
       const next=thresholds[team.level+1],leader=team.role==='Leader';
       const trial=team.challenges.find(t=>new Date(t.ends)>new Date());
       const old=team.challenges.filter(t=>t!==trial);
-      return stack(heading('Legion progress'),note(team.points+' lifetime points'+(next?' · '+(next-team.points)+' to level '+numerals[team.level+1]:' · Maximum level')),
-        el('progress',{max:next||400,value:Math.min(team.points,next||400),'aria-label':'Legion progress'}),
-        timed()?pointsRules():note('Earn 3 points for completing a challenge and 1 for a shared film. Active Legions can grow to 50 members.'),
+      return campaign.section(
         heading('Weekly challenge'),
         trial?stack(filmRow(trial),note(trial.count+' completed · Ends '+clock(trial.ends,Math.floor)),
           timed()?note(trial.ranked===false?'Unranked · No Arena points':'3 points for your Legion'):null,challengeAction(trial)):
           team.role!=='Member'?btn('Start a challenge',()=>pickMovie('challenge')):note('Your Legatus or a Tribune can choose the next film.'),
         old.length?el('details',{},el('summary',{},'Past challenges'),old.map(t=>line(t.title,note(t.count+' completed')))):null,
-        row(btn('Check progress',refresh),team.public||team.invite?btn('Invite',()=>share('legion',team.public?team.code:team.invite,team.name)):null),
+        row(btn('Check progress',refresh)),pointsRules(),
         el('details',{},el('summary',{},'Manage Legion'),
           leader&&!team.public?btn('Replace invitation',confirm('Replace invitation?','The previous link and QR code will stop working.','Replace','rotate')):null,
           leader&&team.members.length>1?note('Transfer leadership in Members before leaving.'):
@@ -328,7 +327,7 @@
       return stack(...team.members.map(p=>{
         const actions=team.role==='Leader'&&!own(p);
         const op=p.role==='Officer'?'demote':'promote',name=p.role==='Officer'?'Return to member':'Promote to Tribune';
-        return line(label(p),note(role(p)+' · '+p.points+' pts'),actions?btn('•••',()=>{
+        return line(div('fo-person',label(p),campaign.mini(p)),note(role(p)+' · '+p.points+' pts'),actions?btn('•••',()=>{
           showModal(p.name,stack(btn(name,confirm(name+'?',p.name+(op==='promote'?' will be able to start weekly challenges.':' will lose the ability to start challenges.'),'Confirm',op,{code:p.code})),
             btn('Transfer leadership',confirm('Transfer leadership?',p.name+' will manage members and invitations as Legatus. You’ll become a Tribune. Private invitation codes will change.','Transfer','transfer',{code:p.code})),
             btn('Remove member',confirm('Remove member?',p.name+' will lose access to Legion chat. Private invitation codes will change.','Remove','kick',{code:p.code}))));
@@ -347,46 +346,35 @@
             ()=>showModal(key,stack(heading(earned?'Earned':'How to earn it'),note(rule))),earned?'':'fo-locked');
         })));
     }
-    const chatLog=team=>team.messages.length?team.messages.map(m=>div('fo-entry'+(own(m)?' fo-own':''),
-      row(label(m),el('time',{datetime:m.at,title:new Date(m.at).toLocaleString()},new Date(m.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))),
-      div('fo-bubble',m.body!==m.filmTitle?el('p',{},m.body):null,m.tmdbId?filmRow(m):null))):[note('Be the first to send a message.')];
-    function scrollChat(){
-      const log=document.getElementById('fo-chat-log');
-      if(log)log.scrollTop=log.scrollHeight;
-    }
-    function chat(team){
-      const field=el('textarea',{id:'fo-chat-text',rows:2,maxlength:2000,'aria-label':'Legion message',
-        placeholder:'Message '+team.name,oninput:e=>{draft=e.target.value;}},draft);
-      const send=el('button',{type:'submit',class:'fo-action'},'Send');
-      const attach=btn('Film',()=>pickMovie('attach'));
-      const form=el('form',{class:'fo-compose',onsubmit:async e=>{
-        e.preventDefault();if(send.disabled)return;
-        const body=draft.trim()||chatFilm?.title;
-        if(!body)return field.focus();
-        field.readOnly=true;send.disabled=attach.disabled=true;
-        const stamp=epoch;
-        const data=await run('chat',{body,...(chatFilm?{tmdbId:chatFilm.tmdbId}:{})});
-        if(epoch!==stamp)return;
-        field.readOnly=false;send.disabled=attach.disabled=false;
-        if(data&&visible()&&tab==='Legions'&&sub==='Chat'){
-          document.getElementById('fo-chat-text')?.focus({preventScroll:true});scrollChat();
-        }
-      }},attach,field,send);
-      requestAnimationFrame(scrollChat);
-      return stack(el('div',{class:'fo-log',id:'fo-chat-log',role:'log','aria-label':'Legion chat',tabindex:0},chatLog(team)),
-        chatFilm?btn(chatFilm.title+' ×',()=>{chatFilm=null;render();}):null,form);
+    const chatPanel=FilmLegionChat.mount({api,btn,div,row,stack,note,label,own,input,refresh,render});
+    const chat=chatPanel.view;
+    const campaign=FLCampaign.mount({api,btn,div,row,line,stack,note,heading,pick,input,clock,date,
+      refresh:()=>request?request.then(refresh):refresh(),get:()=>dashboard,errorText,numerals,medal});
+    function hall(team){
+      const next=thresholds[team.level+1];
+      return stack(note(team.points+' lifetime points'+(next?' · '+(next-team.points)+' to level '+numerals[team.level+1]:' · Maximum level')),
+        el('progress',{max:next||400,value:Math.min(team.points,next||400),'aria-label':'Legion progress'}),
+        row(team.public||team.invite?btn('Invite',()=>share('legion',team.public?team.code:team.invite,team.name)):null,
+          btn('Levels',()=>showModal('Legion levels',stack(note('Every level adds space. Ranked races use equal teams and never grant a level bonus.'),
+            [5,10,15,20,30,40,50].map((n,i)=>line(el('strong',{},numerals[i+1]),note(thresholds[i+1]+' pts'),n+' members')),
+            note('The Legatus can tap the crest to choose a plume. Tyrian opens at II, the world route at III, and the crest shines at IV and VII.'),
+            note('Club check-ins and expedition stops earn 2 lifetime points. A stop that also scores in a race earns the match points instead.')))),
+          btn('Refresh',refresh,'fo-muted')),
+        campaign.expedition(team),
+        FLClub.hall(api,team,()=>{sub='Chat';render();schedule();}),
+        overview(team),campaign.family());
     }
     function legion(){
       const team=dashboard.legion;
-      if(!team)return teamBrowser();
-      return stack(div('fo-banner',heading(team.name),
+      if(!team)return stack(FLVoyage.crest('crimson'),heading('Find your Legion'),teamBrowser(),campaign.family());
+      return stack(div('fo-banner',sub==='Hall'?campaign.crest(team):null,heading(team.name),
         note('Level '+numerals[team.level]+' · '+team.members.length+' / '+team.capacity+' members · '+(team.public?'Public':'Invite only'))),
-        pick(['Overview','Members','Honores','Chat'],sub,v=>{sub=v;render();schedule();},'Legion sections'),
-        ({Overview:overview,Members:members,Honores:teamHonors,Chat:chat})[sub](team));
+        pick(['Hall','Chat','Members','Honores'],sub,v=>{sub=v;render();schedule();},'Legion sections'),
+        ({Hall:hall,Members:members,Honores:teamHonors,Chat:chat})[sub](team));
     }
     function arena(){
       const {season,arena,history,legion}=dashboard;
-      return stack(heading('Arena · '+season),note('Legions rank by points earned this quarter. Every January, April, July and October, the scores reset. Levels and medals stay.'),
+      return stack(campaign.arena(legion),heading('Arena · '+season),note('Legions rank by points earned this quarter. Every January, April, July and October, the scores reset. Levels and medals stay.'),
         scoringStatus(),pointsRules(),
         arena.length?arena.map(t=>line(el('strong',{},'#'+t.rank),div('fo-person',t.name+(t.code&&t.code===legion?.code?' · Yours':'')),note(t.points+' pts'))):note('Legions appear here when they earn their first point this quarter.'),
         legion?heading('Legion history'):null,legion?(history.length?history.map(t=>line(t.season,el('strong',{},'#'+t.rank),note(t.points+' pts'))):note('Your completed seasons will appear here.')):null);
@@ -395,7 +383,8 @@
       const {me}=dashboard;
       const criteria=(name,n,max)=>line(name,el('strong',{},n+' / '+max));
       const status=(when,title)=>when?note('Earned '+date(when)+' · '+title):note('Unlocks the title '+title);
-      return stack(div('fo-hero',medal(70)),heading('Augustus'),status(me.augustusAt,'Augustus'),
+      return stack(heading('Campaign Honores'),note('Yours across Legions. Tap a medal to see how to earn it.'),campaign.cabinet(me,true),
+        div('fo-hero',medal(70)),heading('Augustus'),status(me.augustusAt,'Augustus'),
         note('Meet all four goals. The months and quarters don’t have to be in a row.'),
         criteria('Months with a film credit',me.months,6),criteria('Different challenge films',me.challenges,12),
         criteria('Different shared films',me.shared,30),criteria('Completed quarters',me.seasons,3),
@@ -407,17 +396,10 @@
     }
     function render(quiet=false){
       if(!active)return;
-      if(!state.account){root.replaceChildren(stack(note('Sign in to connect with Patrons and join a Legion.'),btn('Sign in',()=>api.authModal())));return;}
+      if(!state.account){root.replaceChildren(stack(note('Sign in to connect with Patrons and join a Legion.'),btn('Sign in',()=>api.authModal()),FLVoyage.crest('emerald'),heading('Family movie night'),note('Play on one device. No sign-in or chat.'),campaign.family()));return;}
       const retry=failure?div('fo-retry',note(failure),btn('Retry',refresh)):null;
       if(!dashboard){root.replaceChildren(retry||api.loading('Opening Forum…'));return;}
-      if(quiet&&tab==='Legions'&&sub==='Chat'&&dashboard.legion){
-        const log=document.getElementById('fo-chat-log');
-        if(log){
-          const atEnd=log.scrollHeight-log.clientHeight-log.scrollTop<36,top=log.scrollTop;
-          log.replaceChildren(...chatLog(dashboard.legion));
-          log.scrollTop=atEnd?log.scrollHeight:top;return;
-        }
-      }
+      if(quiet&&tab==='Legions'&&sub==='Chat'&&dashboard.legion&&chatPanel.update(dashboard.legion))return;
       const invite=invitation,patron=invite?.kind==='patron';
       const prompt=invite?stack(heading(patron?'Patron invitation':'Legion invitation'),note(invite.code),
         row(btn(patron?'Send request':'Join Legion',action(patron?'request':'join',{code:invite.code})),btn('Dismiss',()=>{invitation=null;render();},'fo-muted'))):null;

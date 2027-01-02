@@ -1,0 +1,19 @@
+.fl-club,#fl-next-air{width:min(100%,36rem);margin-inline:auto;text-align:center;overflow-wrap:anywhere}
+.fl-club-body,.fl-club-picks{display:grid;justify-items:stretch;gap:.2rem;grid-template-columns:minmax(0,1fr)}
+.fl-club .fo-heading,#fl-next-air .fo-heading{margin:0 auto .4rem}
+.fl-club .fo-line{flex-wrap:nowrap;gap:.6rem}
+.fl-club .fo-title{flex:1;text-align:left;justify-content:flex-start;flex-wrap:wrap}
+.fl-club .fo-line .fo-note{font-size:.86rem}
+.fl-club .fo-line [aria-pressed=true]{color:var(--text)}
+.fl-club-feature{display:flex;align-items:center;gap:.9rem;justify-content:center;text-align:left}
+.fl-club-feature .fo-row{justify-content:start;gap:1rem}
+.fl-club-feature .fo-action{padding-inline:0}
+.fl-club-feature progress{display:block;margin:.5rem 0 0;width:100%;height:4px}
+.fl-club-feature .fl-club-title{font-size:1.22rem;text-align:left;font-weight:600}
+.fl-club-poster{width:clamp(4.7rem,24vw,6.6rem);aspect-ratio:2/3;object-fit:cover;flex-shrink:0;border-radius:.24rem}
+#fl-next-air{margin-bottom:1rem;padding-top:.65rem;min-width:0}
+#fl-next-air .fo-line{flex-wrap:nowrap;gap:.45rem;text-align:left}
+#fl-next-air .fl-club-episode{display:flex;flex:1;flex-direction:column;align-items:start;text-align:left;min-width:0;padding:.5rem 0;gap:.2rem}
+#fl-next-air .tv-btn{flex-shrink:0;max-width:38%}
+#fl-next-air small{color:var(--muted);font-size:.85rem}
+#fl-next-air .fo-action[hidden]{display:none}

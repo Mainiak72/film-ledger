@@ -1,0 +1,18 @@
+.fl-family .fo-tabs{margin:0}
+.fl-family .fo-tabs button{flex:1 1 0}
+.fl-family .fo-heading{margin:0}
+.fl-family .fl-family-films{display:grid;justify-items:stretch}
+.fl-family .fl-family-films button{position:relative;line-height:1.25;text-wrap:balance}
+.fl-family .fl-family-films button+button::before{
+  content:"";position:absolute;inset:0 0 auto;height:1px;
+  background:linear-gradient(90deg,transparent,var(--line),transparent)
+}
+.fl-family-score,.fl-family-cabinet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.3rem;align-items:center}
+.fl-family-score span:first-child{color:var(--ho-gold)}
+.fl-family-score span:last-child{color:#8fcbe3}
+.fl-family-medal{display:grid;gap:.45rem;justify-items:center}
+.fl-family-medal .flv-crest{max-width:100%}
+.fl-family-tie{display:flex;align-self:center;gap:.7rem}
+.fl-family-medal.ff-wait .flv-crest{opacity:.51;filter:grayscale(1)}
+.fl-family .fl-family-discuss{display:flex;align-items:center;justify-content:center;gap:.6rem;cursor:pointer;min-height:44px}
+.fl-family .fl-family-discuss input[type=checkbox]{width:20px;min-height:20px;height:20px;accent-color:var(--ho-gold)}

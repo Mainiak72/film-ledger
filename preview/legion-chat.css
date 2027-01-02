@@ -1,0 +1,17 @@
+.lc-chat {gap:.12rem}
+.lc-chat [hidden]{display:none!important}
+.lc-chat .lc-log {min-height:12rem;overscroll-behavior-y:contain}
+.lc-chat .lc-day,.lc-chat .lc-event {display:block;text-align:center;margin:.7rem auto;color:var(--muted);font-size:.87rem}
+.lc-chat .lc-day {color:var(--ho-gold)}
+.lc-event time {margin-left:.55rem}
+.lc-chat .fo-entry {min-width:min(11rem,90%);margin-bottom:.45rem}
+.lc-chat .lc-parent {display:block;border-inline-start:2px solid var(--ho-gold);padding-inline-start:.45rem;margin-bottom:.35rem}
+.lc-actions,.lc-tools,.lc-options {display:flex;gap:.25rem;align-items:center;flex-wrap:wrap;justify-content:center}
+.lc-tools {justify-content:flex-start}
+.fo-own .lc-tools {justify-content:flex-end}
+.lc-chat .lc-tools .fo-action,.lc-chat .lc-tag,.lc-chat .lc-actions .fo-action {font-size:.86rem;min-height:36px}
+.lc-chat .lc-actions .fo-action {min-height:44px}
+.lc-chat .fo-action[aria-pressed=false] {color:var(--muted)}
+.lc-chat .fo-action[aria-pressed=true] {text-decoration:underline;text-underline-offset:.3rem}
+.lc-chat .lc-media img,.lc-chat .lc-media video {display:block;max-width:100%;max-height:19rem;border-radius:.5rem;margin:.4rem auto}
+.lc-chat .fo-compose {margin-top:.35rem}
