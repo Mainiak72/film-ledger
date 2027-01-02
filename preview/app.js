@@ -2341,7 +2341,7 @@
   }
   // Four separate strokes, then one slash through the group. Keep long
   // histories compact and leave the exact text count for screen readers.
-  function rewatchTally(count,showLabel=true){
+  function rewatchTally(count,showLabel=true,toggle=null){
     const full=Math.floor(count/5),tail=count%5;
     const marks=el('span',{class:'rewatch-marks','aria-hidden':'true'});
     function group(n){
@@ -2370,13 +2370,46 @@
       marks.append('×'+full+(tail?' +':''));
     }else for(let i=0;i<full;i++)group(5);
     if(tail)group(tail);
-    return el('span',{class:'rewatch-tally'},count?marks:null,
+    return el(toggle?'button':'span',{class:'rewatch-tally',type:toggle?'button':null,onclick:toggle},count?marks:null,
       el('span',{},count+(showLabel?(count===1?' rewatch':' rewatches'):'')));
+  }
+  function rewatchDisclosure(days,view={}){
+    if(!days.length)return {tally:rewatchTally(0),history:null};
+    const history=el('section',{class:'rewatch-history',id:'rewatch-dates','aria-label':'Rewatch dates, newest first'});
+    const tally=rewatchTally(days.length,true,()=>setOpen(!view.rewatchOpen));
+    tally.setAttribute('aria-controls',history.id);
+    tally.dataset.focusKey='rewatch-dates';
+    function setOpen(open){
+      view.rewatchOpen=open;
+      tally.setAttribute('aria-expanded',String(open));
+      tally.setAttribute('aria-label',tally.lastChild.textContent+' · '+(open?'Hide dates':'Show dates'));
+      history.hidden=!open;
+      if(!open||history.childElementCount)return;
+      const short=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric'});
+      const long=new Intl.DateTimeFormat(undefined,{month:'long',day:'numeric',year:'numeric'});
+      // Sort a copy. Episode edits and undo depend on the original log order.
+      let year,grid;
+      for(const day of [...days].sort().reverse()){
+        if(year!==day.slice(0,4)){
+          year=day.slice(0,4);
+          grid=el('div',{class:'rewatch-days'});
+          history.append(el('h4',{},year),grid);
+        }
+        const date=new Date(day+'T12:00:00');
+        grid.append(el('time',{datetime:day,'aria-label':long.format(date)},short.format(date)));
+      }
+      if(days.length>12)history.append(el('button',{type:'button',class:'rewatch-hide',onclick:()=>{
+        setOpen(false);tally.focus({preventScroll:true});tally.scrollIntoView({block:'nearest'});
+      }},'Hide dates'));
+    }
+    setOpen(!!view.rewatchOpen);
+    return {tally,history};
   }
   function honorFilmWatches(item,detail){
     if(item?.type!=='movie'||item.status!=='watched'||item.rating==null)return null;
     const key=item.key,gen=state.generation,today=tvToday();
-    const days=[...new Set((honorBook().events||[]).filter(log=>log.key===key&&log.rewatch).map(log=>log.day))].sort();
+    const days=[...new Set((honorBook().events||[]).filter(log=>log.key===key&&log.rewatch).map(log=>titleDate(log.day)).filter(Boolean))].sort();
+    const {tally,history}=rewatchDisclosure(days,detail);
     const last=days.at(-1),logged=days.includes(today);
     const note=el('p',{class:'fine',role:'status'},logged?'Logged today':last?'Last logged '+tvAir(last):'Log after watching again.');
     const button=el('button',{type:'button',class:'button quiet','data-focus-key':'film-rewatch',onclick:()=>{
@@ -2389,7 +2422,7 @@
       commit();renderDetail();
     }},'Log rewatch');
     return el('div',{class:'ty-detail-folder honor-film-watches'},
-      el('div',{},el('strong',{},rewatchTally(days.length)),note),button);
+      el('div',{},el('strong',{},tally),note),button,history);
   }
 
   function detailOverviewContent(t,item,detail){
@@ -5725,8 +5758,10 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       if(ep&&(!seen&&!live()?.television?.spoilers)&&!reveal){
         form.append(tvButton('Reveal episode details',()=>{reveal=true;const info=el('div',{},el('strong',{},ep.name),el('p',{},ep.overview||'Synopsis unavailable.'));form.firstChild.replaceWith(info);}));
       }else if(ep?.overview)form.append(el('p',{},ep.overview));
-      if(seen&&row.days.length>1)form.append(rewatchTally(row.days.length-1));
-      if(seen)form.append(el('p',{class:'fine'},'Watched '+row.days.length+'× · '+row.days.map(tvAir).join(' · ')));
+      if(seen&&row.days.length>1){
+        const {tally,history}=rewatchDisclosure(row.days.slice(1));
+        form.append(tally,el('p',{class:'fine'},'Watched '+row.days.length+'× · First watch '+tvAir(row.days[0])),history);
+      }else if(seen)form.append(el('p',{class:'fine'},'Watched 1× · '+tvAir(row.days[0])));
       form.append(el('div',{class:'tv-fields'},field(season?'Season rating %':'Episode rating %',rating),
         ep&&!coming?field(seen?'Last watch date':'Watch date',date):null),field('Notes',note),err);
       if(ep&&!coming){
@@ -5901,6 +5936,18 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     paint(state.tvRankGroup||0);
     return el('div',{class:'tv-rankings'},switcher,content);
   }
+  function showEpisodeRewatches(entries){
+    const rows=[];
+    for(const entry of entries){
+      const days=entry.record.days;
+      for(let i=1;i<(days?.length||0);i++)rows.push({day:days[i],entry});
+    }
+    rows.sort((a,b)=>b.day.localeCompare(a.day));
+    const name=({entry})=>entry.item.title+' · '+entry.label;
+    showTitleList('Episode rewatches · '+rows.length,rows,name,row=>
+      el('button',{type:'button',class:'basher-stat-link',onclick:()=>tvOpen(row.entry.item,row.entry)},
+        el('span',{},name(row)),el('small',{},el('time',{datetime:row.day},tvAir(row.day)))));
+  }
   function tvStatistics(items){
     const entries=tvRecords(items,'episodes'),seasons=tvRecords(items,'seasons');
     let count=0,minutes=0,repeat=0,missing=0;
@@ -5914,7 +5961,8 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const done=items.filter(t=>t.television?.tracking&&tvProgress(t.television).done&&t.television.mode==='active');
     const complete=done.filter(t=>t.television.guide?.ended),caught=done.filter(t=>!t.television.guide?.ended);
     return el('section',{class:'panel section-block tv-stats'},el('h2',{},'Episode ledger'),
-      stat('Episodes watched',count),stat('Rewatches',rewatchTally(repeat,false)),stat('Logged runtime'+(missing?' · estimate':''),duration(minutes)||'—'),
+      stat('Episodes watched',count),stat('Rewatches',rewatchTally(repeat,false),repeat?()=>showEpisodeRewatches(entries):null),
+      stat('Logged runtime'+(missing?' · estimate':''),duration(minutes)||'—'),
       stat('Caught Up',caught.length,caught.length?()=>openStatTitles('Caught Up',caught):null),
       stat('Completed',complete.length,complete.length?()=>openStatTitles('Completed',complete):null),
       stat('Average season rating',formatRating(average(rated(seasons))),rank(1)),

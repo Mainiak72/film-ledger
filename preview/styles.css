@@ -3162,3 +3162,40 @@ html body #main .bullet-ranks .bullet-row::before{display:none}
   paint-order:stroke fill;stroke:var(--bg);stroke-width:1.8;stroke-linejoin:round
 }
 @media(max-width:360px){.rewatch-marks .tally-group{font-size:1.08em}}
+html body #modal button.rewatch-tally{
+  min-width:0;min-height:44px;justify-self:start;padding:3px 0;gap:.2em .48em;
+  color:var(--ty-ink);font-size:.9rem;font-weight:650;text-align:left
+}
+#modal button.rewatch-tally>span:last-child{
+  display:inline-flex;align-items:center;min-width:0
+}
+@media(max-width:360px){
+  html body #modal .honor-film-watches>.button{max-width:5.6em}
+}
+#modal button.rewatch-tally>span:last-child::after{
+  content:"";flex:none;width:.4em;height:.4em;margin:0 .15em .19em .6em;
+  border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)
+}
+#modal button.rewatch-tally[aria-expanded=true]>span:last-child::after{
+  transform:translateY(.18em) rotate(225deg)
+}
+@media(prefers-reduced-motion:no-preference){
+  #modal button.rewatch-tally>span:last-child::after{transition:transform .18s ease}
+}
+#modal .rewatch-history{grid-column:1/-1;min-width:0;padding-bottom:8px;text-align:center}
+#modal .rewatch-history[hidden]{display:none}
+#modal .rewatch-history h4{
+  display:flex;align-items:center;gap:1em;margin:.7em 0 .3em;
+  color:var(--ty-ink);font-size:.94rem;font-weight:600;letter-spacing:.04em
+}
+#modal .rewatch-history h4::before,#modal .rewatch-history h4::after{
+  content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--ty-rule) 65%,transparent)
+}
+#modal .rewatch-history h4::after{transform:scaleX(-1)}
+#modal .rewatch-days{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,5.25em),1fr));
+  gap:.45em .28em;padding-block:.25em;font-size:.86rem;line-height:1.4;
+  color:var(--muted);font-variant-numeric:tabular-nums
+}
+#modal .rewatch-days time{overflow-wrap:anywhere}
+html body #modal .rewatch-hide{margin-top:.5em;color:var(--ty-ink);font-size:.85rem}
