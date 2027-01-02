@@ -3297,3 +3297,61 @@ html body #modal .archive-folder-picker button.archive-folder-option:is([aria-pr
   html body #main .basher-library-search{gap:0}
 }
 
+/* File titles together without changing the active Archive filters. */
+#archive-batch-bar{
+  display:grid;grid-template-columns:auto 1fr auto;align-items:center;max-width:580px;
+  margin:auto;padding:2px var(--ty-pad) 5px;
+  background:var(--ledger-line) bottom center/100% 1px no-repeat
+}
+html body #shell #archive-batch-bar button{
+  min-height:44px!important;min-width:0;padding:0 3px!important;line-height:1.25!important;
+  text-align:center;color:var(--muted)!important;font-size:clamp(.8rem,3.8vw,1rem)!important;
+  overflow-wrap:anywhere
+}
+html body #shell #archive-batch-bar #archive-batch-add{color:var(--ty-ink)!important;font-weight:650}
+#archive-batch-bar button:disabled{opacity:.5}
+#archive-batch-count{font-variant-numeric:tabular-nums}
+body:has(#archive-batch-bar) #library{padding-bottom:74px}
+body:has(#archive-batch-bar) #notification-stack{bottom:calc(146px + env(safe-area-inset-bottom,0px))}
+html body #modal .archive-batch-start{
+  display:flex;justify-content:center;align-items:center;width:100%;min-height:46px;
+  background:var(--ledger-line) bottom center/100% 1px no-repeat!important
+}
+#modal .archive-batch-create{display:flex;align-items:end;gap:.6rem;margin-bottom:.8rem}
+#modal .archive-batch-create .field{flex:1;min-width:0;margin:0}
+#modal .archive-batch-create button{min-height:44px;padding-inline:4px!important}
+#modal .archive-folder-picker .rating-error:empty{display:none}
+#modal .archive-batch-destination:disabled{opacity:.65}
+#modal .archive-batch-destination span:nth-child(2){font-size:.78rem}
+html body #main #library .archive-batch-item{padding:0;min-width:0}
+html body #main #library button.archive-batch-title{
+  display:flex;position:relative;justify-content:flex-start;align-items:center;
+  min-height:46px!important;min-width:0;width:100%!important;gap:.7rem;padding:5px 4px!important;
+  color:var(--ty-ink)!important;text-align:left!important;background:none!important;
+  scroll-margin-block:145px calc(155px + env(safe-area-inset-bottom,0px))
+}
+#library .archive-batch-info{display:grid;flex:1;min-width:0;gap:3px;overflow-wrap:anywhere}
+#library .archive-batch-info strong{font-size:1rem;line-height:1.24;font-weight:620}
+#library .archive-batch-info>span{font-size:max(12px,.78rem);line-height:1.32;color:var(--muted)}
+#library .archive-batch-title .poster{width:50px;flex:none}
+#library .archive-batch-mark{
+  flex:none;display:grid;place-items:center;width:23px;height:23px;
+  border:1.6px solid var(--muted);border-radius:50%;background:var(--bg)
+}
+html body #main #library .poster-card .archive-batch-title{
+  flex-direction:column;align-items:stretch;text-align:center!important;gap:.55rem;padding:0!important
+}
+#library .poster-card .archive-batch-title .poster{width:100%}
+#library .poster-card .archive-batch-mark{
+  position:absolute;right:9px;top:9px;box-shadow:0 0 5px #0008;
+  background:#0c0e0fb8;border-color:#fffefaeb
+}
+#library .archive-batch-title[aria-pressed=true] .archive-batch-mark{
+  background:var(--accent);border-color:var(--accent)
+}
+#library .archive-batch-title[aria-pressed=true] .archive-batch-mark:before{
+  content:'';width:6px;height:11px;border:solid var(--accent-ink);
+  border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)
+}
+#library .archive-batch-title[aria-pressed=true] .poster{opacity:.66}
+#library .archive-batch-title:focus-visible .archive-batch-mark{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--ty-ink)}

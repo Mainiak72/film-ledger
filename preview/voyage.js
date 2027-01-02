@@ -352,7 +352,7 @@
     return root;
   }
 
-  function race({home=0,away=0,target=1,family=false,seed=0}={}) {
+  function race({home=0,away=0,target=1,family=false,seed=0,stages=4}={}) {
     const region=terrain(seed);
     const id = 'flv'+(++serial);
     const tracks = [[
@@ -384,9 +384,9 @@
       path.setAttribute('stroke-dasharray',`${progress*total} ${total+1}`);
       const point = path.getPointAtLength(total*progress);
       path.parentElement.insertAdjacentHTML('beforeend',
-        seq(5,j=>{
-          const p = path.getPointAtLength(total*j/4);
-          return `<circle cx="${p.x}" cy="${p.y}" r="3" stroke-width="1" fill="${progress>=j/4?color:'#12232a'}"/>`;
+        seq(stages+1,j=>{
+          const p = path.getPointAtLength(total*j/stages);
+          return `<circle cx="${p.x}" cy="${p.y}" r="3" stroke-width="1" fill="${progress>=j/stages?color:'#12232a'}"/>`;
         })+group(point.x,point.y-6,.95,region?standard(color):ship(color,true))
       );
     });

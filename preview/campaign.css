@@ -42,3 +42,17 @@ body #modal .fo-stack .ua-title,body #modal .ua-movie .fo-row .fo-action:first-c
 .fo-stack .ua-rival-row {display:flex;width:100%;align-items:center;justify-content:flex-start;gap:.7rem}
 .ua-rival-row .flv-crest {width:3rem;margin:0}
 .ua-rival-row .fo-person{min-width:0;overflow-wrap:anywhere}
+
+/* Team score and private viewing receipts. */
+.ua-war-stage{display:flex;justify-content:center;align-items:baseline;gap:.9rem;font-size:1rem}
+.ua-war-stage span{color:var(--muted);font-variant-numeric:tabular-nums;font-size:.92rem}
+.fo-stack .ua-war-stage+progress{width:min(18rem,76%);height:3px;margin:0 auto;mask-image:linear-gradient(to right,transparent,#000 7% 93%,transparent)}
+.ua-war-film,.ua-war-riddle{position:relative;padding:.95rem .4rem 0}
+.ua-war-film:before,.ua-war-riddle:before{content:"";position:absolute;inset:0 0 auto;height:1px;background:linear-gradient(90deg,transparent,var(--line) 27% 73%,transparent)}
+.ua-war-riddle .ua-kicker{color:var(--ho-gold)}
+.ua-war-riddle p{margin:.6rem auto .2rem;max-width:30rem;color:var(--text);font-style:italic;font-size:1.04rem;line-height:1.45;text-wrap:balance}
+.ua-war-film .ua-spotlight{font-size:1.18rem}
+.fo-stack .ua-inventor.fo-action{gap:.66rem;align-self:center;font-size:.95rem}
+.fo-stack .ua-inventor .ua-seal{width:2.2rem}
+.fo-stack .ua-receipts.fo-action{font-size:.93rem;margin:-.42rem 0}
+.ua-score>div{overflow-wrap:anywhere;text-wrap:balance}

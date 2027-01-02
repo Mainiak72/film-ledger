@@ -567,7 +567,7 @@
           btn('Levels',()=>showModal('Legion levels',stack(note('Every level adds space. Ranked races use equal teams and never grant a level bonus.'),
             [5,10,15,20,30,40,50].map((n,i)=>line(el('strong',{},numerals[i+1]),note(thresholds[i+1]+' pts'),n+' members')),
             note('Tap the crest to preview designs. The Legatus can equip unlocked crests. Tyrian opens at II, the world route at III, and the crest shines at IV and VII.'),
-            note('Club check-ins and expedition stops earn 2 lifetime points. A stop that also scores in a race earns the match points instead.')))),
+            note('Club check-ins and expedition stops earn 2 lifetime points. War Score also counts toward Legion levels.')))),
           btn('Refresh',refresh,'fo-muted')),
         campaign.expedition(team),
         FLClub.hall(api,team,()=>{sub='Chat';render();schedule();}),
@@ -584,7 +584,7 @@
     function arena(){
       const {season,history,legion}=dashboard;
       const sections=pick(['Races','Standings'],arenaSection,value=>{arenaSection=value;render();schedule();},'Arena sections');
-      if(arenaSection==='Races')return stack(sections,campaign.arena(legion),scoringStatus(),pointsRules());
+      if(arenaSection==='Races')return stack(sections,campaign.arena(legion));
       const mine=legion&&dashboard.arena?.find(t=>t.code===legion.code);
       const first=dashboard.arena?.[0];
       const gap=mine?Math.round(((first.form??first.points)-(mine.form??mine.points))*100)/100:0;
@@ -592,6 +592,7 @@
         gap>0?' · '+scoreText({score:gap})+' behind first':''):null;
       return stack(sections,heading('Legion standings · '+season),summary,legionDirectory(),
         campaign.fold('How ranking works',
+          note('War Score, weekly challenges and shared films all contribute to quarterly standings.'),
           note('Ranks include all Legions that scored this quarter. Filters keep each Legion’s overall rank. Ties share a rank.'),
           note('After two weeks without a ranked point, your standings score drops 2% for each additional full week, up to 10%. Your next ranked point restores it.'),
           note('Standings reset every January, April, July and October. Levels, member slots and medals stay.')),

@@ -405,6 +405,7 @@
     }
   }
   function renderPage() {
+    if(state.page!=='library')endFolderBatch();
     document.documentElement.dataset.screen=state.page;
     forumUI.visit(state.page==='community');
     const mediaSwitch=$('media-switch'), mediaVisible=state.page!=='settings'&&state.page!=='community';
@@ -1412,6 +1413,127 @@
     const names=[...new Set((folders||sortedFolders()).filter(f=>item.folderIds.includes(f.id)).map(f=>folderDecade(f.name)===null?f.name:folderDecade(f.name)+'s'))];
     return names.length?el('p',{class:'ty-folder-labels'},names.join(' · ')):null;
   }
+  // Archive selection is transient. Keep keys across searches, tabs and
+  // windowed batches, never across accounts or different media libraries.
+  let folderBatch=null;
+  function endFolderBatch(){
+    if(!folderBatch)return;
+    folderBatch=null;
+    archiveGrid=null;
+    $('archive-batch-bar')?.remove();
+  }
+  function startFolderBatch(){
+    closeModal();
+    if(state.page!=='library'||folderBatch)return;
+    if(transition){toast('Wait for your library to load.');return;}
+    folderBatch={generation:state.generation,media:state.media,keys:new Set(),matches:[],selectedHere:0};
+    archiveGrid=null;
+    const bar=el('div',{id:'archive-batch-bar',role:'group','aria-label':'File selected titles'},
+      el('button',{type:'button',onclick:()=>{
+        endFolderBatch();renderLibrary();$('archive-folders')?.focus({preventScroll:true});
+      }},'Cancel'),
+      el('button',{type:'button',id:'archive-batch-all',onclick:toggleFolderMatches}),
+      el('button',{type:'button',id:'archive-batch-add','aria-haspopup':'dialog',onclick:pickBatchFolder},
+        'Add to folder ',el('span',{id:'archive-batch-count',role:'status'})));
+    document.querySelector('.bottom-nav').prepend(bar);
+    renderLibrary();
+    $('library-content').querySelector('.archive-batch-title')?.focus({preventScroll:true});
+  }
+  function refreshFolderBar(){
+    const {keys,matches,selectedHere}=folderBatch;
+    const all=$('archive-batch-all');
+    all.disabled=!matches.length;
+    all.textContent=matches.length&&selectedHere===matches.length?'Deselect all':'Select all';
+    all.title=all.textContent+' matching titles in this tab';
+    $('archive-batch-count').textContent='('+keys.size.toLocaleString()+')';
+    $('archive-batch-add').disabled=!keys.size;
+  }
+  function toggleFolderMatches(){
+    const {keys,matches,selectedHere}=folderBatch;
+    const select=matches.length!==selectedHere;
+    for(const {key} of matches)select?keys.add(key):keys.delete(key);
+    folderBatch.selectedHere=select?matches.length:0;
+    for(const button of $('library-content').querySelectorAll('.archive-batch-title')){
+      button.setAttribute('aria-pressed',String(select));
+    }
+    refreshFolderBar();
+  }
+  function folderBatchCard(title,mode){
+    const {key}=title, batch=folderBatch;
+    const posterMode=mode==='posters';
+    const toggle=el('button',{type:'button',class:'archive-batch-title','data-key':key,
+      'aria-pressed':String(batch.keys.has(key)),onclick:()=>{
+        if(batch!==folderBatch)return;
+        const selected=batch.keys.has(key);
+        if(selected)batch.keys.delete(key);else batch.keys.add(key);
+        batch.selectedHere+=selected?-1:1;
+        toggle.setAttribute('aria-pressed',String(!selected));
+        refreshFolderBar();
+      }},
+      mode==='dots'?null:poster(title),
+      el('span',{class:'archive-batch-info'},el('strong',{},title.title),el('span',{},meta(title))),
+      el('span',{class:'archive-batch-mark','aria-hidden':'true'}));
+    return el('article',{class:(posterMode?'poster-card':'list-card')+' ty-library-card archive-batch-item'},toggle);
+  }
+  function pickBatchFolder(){
+    const batch=folderBatch;
+    if(!batch?.keys.size)return;
+    const limit=cloud.entitlements.folderLimit(state.account);
+    const name=el('input',{name:'new-folder',type:'text',maxlength:60,required:true,autocomplete:'off',placeholder:'Folder name'});
+    const error=el('p',{class:'rating-error',role:'alert'});
+    function add(folderId){
+      if(batch!==folderBatch||batch.generation!==state.generation||state.media!==batch.media||state.page!=='library'){closeModal();return;}
+      if(transition){error.textContent='Wait for your library to load.';return;}
+      const items=state.data.items.filter(item=>item.type===batch.media&&batch.keys.has(item.key));
+      if(items.length!==batch.keys.size){
+        batch.keys=new Set(items.map(item=>item.key));
+        closeModal();renderLibrary();toast('Your library changed. Check your selection and try again.');return;
+      }
+      const folders=state.data.folders;
+      let folder=folders.find(f=>f.id===folderId);
+      if(!folderId){
+        const value=name.value.trim();
+        if(!value){error.textContent='Enter a folder name.';return;}
+        folder=folders.find(f=>f.name.toLowerCase()===value.toLowerCase());
+        if(!folder){
+          if(folders.length>=cloud.entitlements.folderLimit(state.account)){error.textContent='Folder limit reached.';return;}
+          folder={id:uid(),name:value};
+          folders.push(folder);
+        }
+      }
+      if(!folder){error.textContent='That folder is no longer available. Choose another.';return;}
+      // One change set for the local cache and sync. Never overwrite a
+      // membership, re-rate an item or touch its watch history.
+      const changedKeys=[],stamp=now();
+      for(const item of items){
+        if(item.folderIds.includes(folder.id))continue;
+        item.folderIds=[...item.folderIds,folder.id];
+        item.updatedAt=stamp;
+        if(isNewAddition(item))tycheAdds.get(item.key).changed=true;
+        changedKeys.push(item.key);
+      }
+      closeModal();endFolderBatch();
+      if(changedKeys.length)commit({changedKeys});else renderLibrary();
+      const n=changedKeys.length;
+      toast(n?'Added '+n.toLocaleString()+(n===1?' title':' titles')+' to '+folder.name+'.':'Already in '+folder.name+'.');
+    }
+    const counts=new Map();
+    for(const item of state.data.items)if(batch.keys.has(item.key)){
+      for(const id of item.folderIds)counts.set(id,(counts.get(id)||0)+1);
+    }
+    const n=batch.keys.size;
+    openQuickModal('Add to folder',el('div',{class:'archive-folder-picker'},
+      el('p',{class:'fine'},n.toLocaleString()+(n===1?' title':' titles')+' selected. Existing folders stay the same.'),
+      error,
+      state.data.folders.length<limit?el('form',{class:'archive-batch-create',onsubmit:event=>{event.preventDefault();add();}},
+        field('New folder',name),el('button',{type:'submit',class:'button primary'},'Create and add')):null,
+      sortedFolders().map(folder=>{
+        const all=counts.get(folder.id)===n;
+        return el('button',{type:'button',class:'archive-folder-option archive-batch-destination',disabled:all,onclick:()=>add(folder.id)},
+          el('span',{},folder.name),el('span',{},all?'Already added':''),el('span',{'aria-hidden':'true'},all?'✓':'›'));
+      })));
+  }
+
   function folderIcon(selected){
     const icon=tycheIcon('folder');
     if(selected){
@@ -1498,6 +1620,7 @@
   }
   function card(title,context,mode,folders) {
     const library=context==='library', key=title.key, saved=library?title:findItem(key);
+    if(library&&state.page==='library'&&folderBatch)return folderBatchCard(title,mode);
     if(!library)state.runtimeCache.set(key,title);
     const surprise=context==='surprise';
     const details=()=>void perform(()=>openDetails(key,false,surprise));
@@ -1684,6 +1807,7 @@
     );
   }
   function renderLibrary() {
+    if(folderBatch&&(folderBatch.generation!==state.generation||folderBatch.media!==state.media))endFolderBatch();
     const mediaItems=state.data.items.filter(
       item => item.type===state.media
     );
@@ -1870,6 +1994,7 @@
 
   let archiveGrid=null,archiveWindow=null;
   function clearAccountViews(){
+    endFolderBatch();
     $('library-progress').hidden=true;
     forumUI.reset();
     $('ho-notice')?.remove();
@@ -1928,6 +2053,7 @@
       }},el('span',{},name),el('span',{},count.toLocaleString()),el('span',{'aria-hidden':'true'},id===current?'✓':''));
     }
     openQuickModal('Folders',el('div',{class:'archive-folder-picker'},
+      !folderBatch&&currentLibraryItems().length?el('button',{type:'button',class:'button primary archive-batch-start',onclick:startFolderBatch},'Select titles'):null,
       el('div',{class:'dialog-actions'},
         el('button',{type:'button',class:'button primary',disabled:folders.length>=cloud.entitlements.folderLimit(state.account),onclick:()=>folderEditor()},'Create folder'),
         el('button',{type:'button',class:'button secondary',onclick:showFolders},'Manage folders')),
@@ -1938,6 +2064,11 @@
     const items=currentLibraryItems(),query=archiveQuery();
     const matches=archiveMatches(items,query,state.decade);
     const shown=folderScope()==='all'?matches:matches.filter(item=>item.folderIds.includes(state.folder));
+    if(folderBatch){
+      folderBatch.matches=shown;
+      folderBatch.selectedHere=shown.reduce((n,t)=>n+Number(folderBatch.keys.has(t.key)),0);
+      refreshFolderBar();
+    }
     const filterRelease=state.media==='movie'&&state.releaseFilter!=='all';
     const caughtUp=state.tab==='watched'&&state.ratingFilter==='unrated'&&items.length>0&&items.every(t=>t.rating!=null);
     const unit=state.media==='movie'?'movie':'TV show';
@@ -1957,7 +2088,7 @@
     if(canReuse&&previous&&previous.generation===state.generation&&previous.mode===mode&&previous.lean===isLean()&&previous.hq===can('highQualityPosters')&&
        previous.grid.parentNode===$('library-content')&&previous.rows.length===ordered.length&&
        ordered.every((t,i)=>previous.rows[i]===t))return;
-    const scope=JSON.stringify([state.generation,viewKey(libraryViewScope()),mode,state.prefs.sorts[state.tab],query,state.decade,state.folder,state.releaseFilter,state.ratingFilter]);
+    const scope=JSON.stringify([state.generation,viewKey(libraryViewScope()),mode,!!folderBatch,state.prefs.sorts[state.tab],query,state.decade,state.folder,state.releaseFilter,state.ratingFilter]);
     // Rebuilding after a rating edit should not collapse previously read pages.
     const restore=archiveWindow?.scope===scope?archiveWindow.sizes():[];
     archiveWindow?.stop();archiveWindow=null;
@@ -6923,6 +7054,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   const forumUI=FilmForum.mount({
     askEndpoint,publicApiKey,state,el,showModal,closeModal,toast,confirmAction,navigate,authModal,loading,findItem,authCall,accountToken,
     ready:()=>shareReady&&!transition&&!$('shell').hidden,
+    inquire:honorInquire,
     awards:me=>honorUI.forumAwards(me),
     isLean,sharedMedal:pick=>honorUI.sharedMedal(pick),
     ownPortrait:async()=>{
