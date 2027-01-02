@@ -385,8 +385,10 @@
       const point = path.getPointAtLength(total*progress);
       path.parentElement.insertAdjacentHTML('beforeend',
         seq(stages+1,j=>{
-          const p = path.getPointAtLength(total*j/stages);
-          return `<circle cx="${p.x}" cy="${p.y}" r="3" stroke-width="1" fill="${progress>=j/stages?color:'#12232a'}"/>`;
+          // Match the cumulative whole-point thresholds on the war map.
+          const stop = family ? j/stages : Math.ceil(target*j/stages)/Math.max(1,target);
+          const p = path.getPointAtLength(total*stop);
+          return `<circle cx="${p.x}" cy="${p.y}" r="3" stroke-width="1" fill="${progress>=stop?color:'#12232a'}"/>`;
         })+group(point.x,point.y-6,.95,region?standard(color):ship(color,true))
       );
     });

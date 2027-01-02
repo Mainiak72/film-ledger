@@ -3,9 +3,9 @@
 const scope = new URL(self.registration.scope);
 const PREFIX = 'film-ledger-preview-static-';
 const SCOPE_PREFIX = PREFIX + encodeURIComponent(scope.pathname) + ':';
-const CACHE = SCOPE_PREFIX + 'ulysses-war-score';
+const CACHE = SCOPE_PREFIX + 'ulysses-monthly';
 const CORE = [
-  './index.html', './styles.css?v=ulysses-war-score', './tyche-wordmark.css?v=210-final',
+  './index.html', './styles.css?v=ulysses-monthly', './tyche-wordmark.css?v=210-final',
   './cloud.js?v=210-final', './lines.css?v=forum-1',
   './honores.css?v=forum-1',
   './orbis.css?v=forum-1',
@@ -17,12 +17,12 @@ const CORE = [
   './local-cache.js?v=forum-1',
   './sync-engine.js?v=forum-2',
   './forum-qr.js?v=forum-1',
-  './voyage.js?v=ulysses-war-score',
+  './voyage.js?v=ulysses-monthly',
   './standards.js?v=ulysses-rivals',
   './family.js?v=ulysses-rivals',
   './legion-chat.js?v=ulysses-rivals',
   './club.js?v=ulysses-alpha',
-  './campaign.js?v=ulysses-war-score',
+  './campaign.js?v=ulysses-monthly',
   './forum.js?v=ulysses-war-score',
   './voyage.css?v=ulysses-alpha',
   './family.css?v=ulysses-alpha',
@@ -31,7 +31,8 @@ const CORE = [
   './campaign.css?v=ulysses-war-score',
   './standards.css?v=ulysses-rivals',
   './forum.css?v=ulysses-standings',
-  './app.js?v=ulysses-war-score', './manifest.webmanifest',
+  './names.css?v=ulysses-monthly',
+  './app.js?v=ulysses-monthly', './manifest.webmanifest',
   './imperial-cinema.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
   './honors/agrippa.webp',
   './honors/atlas.webp',

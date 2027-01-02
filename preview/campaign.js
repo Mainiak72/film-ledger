@@ -123,12 +123,18 @@
           const stop=complete[i];
           const info=stop?stop.title+' · '+stop.person:i>at?'Complete checkpoint '+numerals[i]+' first.':active?'Choose one film for your Legion.':'Tap a stop to preview its challenge.';
           description.replaceChildren(el('strong',{},numerals[i+1]+' · '+route[i+1]),note(info));
-          if(active&&at===i&&!data.watch)description.append(btn('Choose a film',()=>selection()));
+          if(active&&at===i&&!data.watch){
+            const remaining=Date.parse(data.routeEnds)-Date.now();
+            if(remaining<=0)description.append(btn('Expedition ended · Refresh',refresh));
+            else if(remaining<=3600000)description.append(note('New films need at least an hour. Claim any pending watches before the deadline.'));
+            else description.append(btn('Choose a film',()=>selection()));
+          }
         }
         const map=FLVoyage.map({seed:team.code+'|'+id+'|'+(data.journeys?.[0]?.finished||'first'),steps:route.slice(1).map((title,i)=>({title,done:i<at})),onSelect:select});
         select(at);
-        const controls=active?note(at+' of 5 checkpoints'):pick(['Eras','Genres','World'],['Eras','Genres','World'][id-1],v=>{preview=['Eras','Genres','World'].indexOf(v)+1;show();},'Expedition route');
-        node.replaceChildren(div('ua-kicker',active?'Expedition':'Choose an expedition'),heading(route[0]),controls,map,description);
+        const controls=active?note(at+' of 5 checkpoints'+(data.routeEnds?' · Ends '+clock(data.routeEnds,Math.floor):'')):pick(['Eras','Genres','World'],['Eras','Genres','World'][id-1],v=>{preview=['Eras','Genres','World'].indexOf(v)+1;show();},'Expedition route');
+        node.replaceChildren(div('ua-kicker',active?'Expedition':'Choose an expedition'),heading(route[0]),controls,
+          ...(!active?[note('Your Legion has one month from the start to reach all five checkpoints.')]:[]),map,description);
         if(!active)node.append(team.role==='Member'?note('Your Legatus or a Tribune can start this route.'):id===3&&team.level<3?note('Unlocks at Legion level III.'):btn('Start expedition',()=>operation('start',{route:id})));
         if(data.watch)node.append(currentFilm());
         node.append(fold('How to earn Expeditor',note('Every stop needs a different film. Watch it, then rate or log a rewatch at least an hour after choosing. Sync and claim while the stop is open.'),
@@ -244,13 +250,14 @@
         gems.length?fold('Gems found · '+gems.length,...gems.map(g=>line(el('strong',{},numerals[g.stage]+' · '+g.title),note(discovered(g)+' +'+g.value)))):null,
         btn([insignia(3,count),el('span',{},'Inventor · '+(count?metals[gemTier(count)-1]:'Hidden Gem medal'))],()=>gemDetails(count),'ua-mini ua-inventor'));
     }
-    function warRules(){
+    function warRules(race){
       return fold('War Score rules',
         note('Highest War Score after seven days wins. Equal scores draw. Leaving your Legion forfeits your spot.'),
         note('Rate a movie after watching it for 3 points. Log a single episode for 1 point, or 2 if it runs 40 minutes or longer. Your library sync adds points automatically.'),
         note('A movie or episode counts once per player per war. Rewatches qualify. Edits, imports and bulk logs don’t. Sync before the war ends.'),
         note('Allow an hour per movie from the start of the war or your last score. For episodes, allow their runtime, between 10 and 60 minutes. Unknown runtimes use 20 minutes. Earlier logs stay in your Archive.'),
-        note('Each player can earn 6 base points per UTC day. Bonuses still count after that. Each stage takes 3 points per teammate, pooled across the Legion. Extra points carry forward.'),
+        note('Each player can earn 6 base points per UTC day. Bonuses still count after that.'),
+        note((race?.finish&&race.finish!==race.size*9?'This war takes '+race.finish+' points to clear all five stages.':'All five stages together take 9 points per volunteer, equal to three regular movies each.')+' Your team pools its points. One person can cover another, and extra points carry into the next stage.'),
         note('Both sides get the same random Spotlight Film per stage. Each player can earn 3 extra points for it while their team is on that stage.'),
         note('Solve the riddle by watching the hidden movie. The first qualifying sync across both teams earns 5, 8, 12 or 15 extra points and a discovery toward Inventor. Both teams see the reveal.'),
         note('Finish all five stages to earn Triumphus for everyone who scores that week. The highest weekly total still decides the winner.'));
@@ -262,10 +269,13 @@
       const paired=rivals&&rivals.state!=='none';
       const crew=team.members.filter(p=>roster?.includes(p.code));
       const inCrew=roster?.includes(me.code);
-      const target=(race?.target||6)*5;
+      // The last stage can cost a different number of points than the first.
+      // Older payloads used five equal stages and omitted the full target.
+      const target=race?.finish||(race?.target?race.target*5:Math.max(2,crew.length)*9);
       const art=FLVoyage.race({stages:5,seed:race?.id||race?.ends||team.code,home:race?.home,away:race?.away,target});
       const actions=race?stack(
         note(race.size+' v '+race.size+' · Ends '+clock(race.ends,Math.floor)),
+        race.finish&&!race.complete?note('Map goal · '+race.finish+' team points'):null,
         race.target?warProgress(race):note('Refresh to load this week’s stages.')):
         stack(note(queued?'Finding a Legion with '+crew.length+' competitors…':'Two or more volunteers per side · Seven days'),
           crew.length?note(crew.map(p=>p.name).join(' · ')):null,
@@ -275,7 +285,7 @@
       return section(div('ua-kicker',race?'War Score':'Legion v Legion'),race?div('ua-score',
           div('',team.name,heading(race.home)),el('small',{},'vs'),div('',race.opponent,heading(race.away))):stack(heading('Race to the temple'),note('Watch movies or episodes to build War Score. The highest total after seven days wins.')),
         art,actions,pairing(team,rivals,officer,race,crew),data.watch?currentFilm():null,row(btn('Refresh',refresh,'fo-muted'),family()),
-        warRules(),
+        warRules(race),
         record?.length?fold('Past races',...record.map(v=>line(date(v.ends),el('strong',{},v.home+' – '+v.away),note(v.home===v.away?'Draw':v.home>v.away?'Won':'Lost')))):null);
     }
     function insignia(index,count){

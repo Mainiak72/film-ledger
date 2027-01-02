@@ -757,7 +757,7 @@
       if(!saved)map.set(item.key,{...item,folderIds:mapped});
       else {
         const better=item.rating!==null&&(saved.rating===null||item.rating>saved.rating);
-        map.set(item.key,{...saved,...(item.television?{television:mergeTelevision(null,item.television,saved.television)}:{}),status:saved.status==='watched'||item.status==='watched'?'watched':saved.status,rating:better?item.rating:saved.rating,...(typeof saved.note!=='string'&&typeof item.note==='string'?{note:item.note}:{}),folderIds:[...new Set([...saved.folderIds,...mapped])],updatedAt:now()});
+        map.set(item.key,{...saved,...(item.favorite===true?{favorite:true}:{}),...(item.television?{television:mergeTelevision(null,item.television,saved.television)}:{}),status:saved.status==='watched'||item.status==='watched'?'watched':saved.status,rating:better?item.rating:saved.rating,...(typeof saved.note!=='string'&&typeof item.note==='string'?{note:item.note}:{}),folderIds:[...new Set([...saved.folderIds,...mapped])],updatedAt:now()});
       }
     }
     out.items=[...map.values()];
@@ -1338,9 +1338,11 @@
     const preview=el('p',{class:'ty-rating-preview','aria-live':'polite'});
     const updatePreview=()=>{const value=parseRating(input.value);preview.textContent=value===null?'':formatRating(value);};
     updatePreview();
+    let favorite=item.favorite===true;
+    const heart=item.type==='movie'?movieFavorite(favorite,next=>{favorite=next;}):null;
     const form=el('form',{class:'ty-rating-form'},el('p',{class:'ty-dialog-title'},item.title),
       el('div',{class:'ty-rating-entry'},input,el('span',{},'%')),
-      preview,el('p',{class:'fine'},'Enter a whole number from 0 to 100.'),warning,
+      preview,el('p',{class:'fine'},'Enter a whole number from 0 to 100.'),heart,warning,
       item.television?.tracking?el('p',{class:'fine'},'Rating this series leaves your episode ratings and progress unchanged.'):item.status!=='watched'?el('p',{class:'fine'},'Saving your rating also marks this title as watched.'):null,
       el('div',{class:'dialog-actions'},el('button',{type:'button',class:'button quiet',onclick:closeModal},'Cancel'),
         el('button',{type:'submit',class:'button primary'},'Save rating')));
@@ -1350,7 +1352,7 @@
       const rating=parseRating(input.value);
       if(rating===null){warning.textContent='Use a whole number from 0 to 100, like 85.';input.setAttribute('aria-invalid','true');input.focus();return;}
       if(candidate&&!findItem(key))addResult(key,'',surprise);
-      if(updateItem(key,{rating})){closeModal();toast(item.status==='watched'?'Rated '+formatRating(rating)+' · Watched':'Rating saved.');}
+      if(updateItem(key,{rating,...(heart&&favorite!==!!item.favorite?{favorite}:{})})){closeModal();toast(item.status==='watched'?'Rated '+formatRating(rating)+' · Watched':'Rating saved.');}
     });
     input.addEventListener('input',()=>{input.removeAttribute('aria-invalid');warning.textContent='';updatePreview();});
     openQuickModal('Rate title',form);input.focus();input.select();
@@ -1377,6 +1379,10 @@
       canQueue?action(compactLabels?'Next':'Up Next',()=>moveTitle(key,'next'),'','Move to Up Next'):null,
       canStart?action(compactLabels?'Now':'Start',()=>moveTitle(key,'now'),'','Start watching now'):null,
       action(ratingLabel,()=>openRating(key),'ty-rate'),
+      !details&&item.type==='movie'&&item.status==='watched'&&item.rating!=null?movieFavorite(item.favorite===true,next=>{
+        if(!updateItem(key,{favorite:next}))return false;
+        if(state.detail?.key===key)renderDetail();
+      }):null,
       archiveMode&&!posterCard?fileButton(item):null,
       removable?action('Delete',()=>confirmRemoveTitle(key),'danger','Delete'):null);
   }
@@ -1726,7 +1732,7 @@
     if(item.type==='movie'&&item.status!=='watched'&&changes.status==='watched'){
       recordHonorWatch(item);
     }
-    Object.assign(item,changes,{updatedAt:now()});commit({render,changedKeys:[key]});return true;
+    Object.assign(item,changes,{updatedAt:now()});inkIndex=null;commit({render,changedKeys:[key]});return true;
   }
   function removeItem(key) {
     if(transition)return;
@@ -4416,11 +4422,18 @@
     return el('button',{type:'button',class:'stat-row basher-stat-link basher-stat-bar',onclick:go,'aria-label':aria},
       el('span',{},label),el('span',{class:'bar','aria-hidden':'true'},el('span',{style:{width:(100*ratio)+'%'}})),el('strong',{},value));
   }
+  function highlightRow(label,name,titles,value,person=false){
+    return el('button',{type:'button',class:'fl-highlight',onclick:()=>openStatTitles(name,titles)},
+      el('span',{class:'fl-stat-identity'},label?el('small',{},label):null,
+        el('span',{class:'fl-stat-name'},person?personInk(name):name)),
+      el('span',{class:'fl-stat-number'},value??titles.length.toLocaleString(),
+        value==null?el('span',{class:'sr-only'},' '+(state.media==='movie'?'film':'show')+(titles.length===1?'':'s')):null));
+  }
   function favoriteStat(items,label,key,transform=x=>x) {
     const groups=new Map();
     for(const i of items){
       const entries=key==='countries'?titleCountries(i):i[key];
-      for(const name of new Set(entries.map(transform))){
+      for(const name of new Set((entries||[]).map(transform).filter(Boolean))){
         if(!groups.has(name))groups.set(name,[]);
         groups.get(name).push(i);
       }
@@ -4429,10 +4442,11 @@
     for(const [name,titles] of groups){
       if(!top||titles.length>top[1].length||titles.length===top[1].length&&name.localeCompare(top[0])<0)top=[name,titles];
     }
-    return top?stat(label,top[0]+' ('+top[1].length+')',()=>openStatTitles(top[0],top[1])):stat(label,'Not enough data');
+    return top?highlightRow(label,top[0],top[1],null,['actors','directors','composers'].includes(key)):null;
   }
   function countryStat(items){
-    const row=favoriteStat(items,'Country of origin','countries',countryName);
+    // Release checks refresh this slot when the first country becomes known.
+    const row=favoriteStat(items,'Country of origin','countries',countryName)||el('span',{hidden:true});
     row.classList.add('basher-country-stat');
     return row;
   }
@@ -4451,13 +4465,35 @@
       metric(avg===null?'—':formatRating(avg),'Average rating',avg===null?null:viewRated));
     const advanced=can('advancedStats');
     const decades=[...new Set(rated.map(decadeOf).filter(Boolean))].sort((a,b)=>a-b);
-    const favoritePanel=advanced?el('section',{class:'panel section-block'},el('h2',{},'Your favorites'),
-      favoriteStat(items,'Director','directors'),favoriteStat(items,'Actor','actors'),favoriteStat(items,'Studio','studios'),countryStat(items),
-      el('p',{class:'fine'},'Counts include Watchlist, Watching and Watched. Tap a name to see the titles.')):notice('Advanced statistics are unavailable for your current plan.');
-    const decadePanel=advanced?el('section',{class:'panel section-block'},el('h2',{},'Average by decade'),decades.length?decades.map(d=>{
+    const decadePanel=()=>el('section',{class:'panel section-block'},el('h2',{},'Average by decade'),decades.map(d=>{
       const subset=rated.filter(i=>decadeOf(i)===d),value=average(subset);
-      return statBar(d+'s',value/10,[formatRating(value),el('span',{class:'fine'},' ('+subset.length+')')],()=>openStatTitles(d+'s',subset));
-    }):el('p',{class:'muted'},'Rate a title with a known release year to see your average for that decade.')):null;
+      return statBar(d+'s',value/10,[formatRating(value),el('span',{class:'fine'},' ('+subset.length.toLocaleString()+')')],()=>openStatTitles(d+'s',subset));
+    }));
+    let details=null;
+    if(items.length&&!isLean()){
+      const body=el('div',{class:'fl-stat-details'});
+      details=launchDisclosure('stats-more','Detailed statistics',body);
+      // Skip credit grouping for large archives until this disclosure opens.
+      function showDetails(){
+        if(!details.open||body.childElementCount)return;
+        if(!advanced){body.append(notice('Advanced statistics are unavailable for your current plan.'));return;}
+        const scope=state.media+':stats-archive';
+        const panel=el('div',{id:'fl-stat-panel'});
+        const buttons=['Watched','Full archive'].map((label,i)=>el('button',{
+          type:'button','aria-controls':panel.id,onclick:()=>selectScope(!!i)
+        },label));
+        function selectScope(all){
+          if(all)launchOpen.add(scope);else launchOpen.delete(scope);
+          buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(all===!!i)));
+          panel.replaceChildren(expandedStats(all?items:watched,all));
+          if(!all&&decades.length)panel.append(decadePanel());
+        }
+        body.append(el('div',{class:'fl-stat-scope',role:'group','aria-label':'Titles to count'},buttons),panel);
+        selectScope(!watched.length||launchOpen.has(scope));
+      }
+      details.addEventListener('toggle',showDetails);
+      showDetails();
+    }
     return el('div',{},el('div',{class:'section-heading'},el('h2',{},state.media==='movie'?'Movie statistics':'TV statistics')),metrics,
       el('div',{class:'panel'},
         now?stat('Watching now',now,()=>showArchiveGroup('watching',{stage:'now'})):null,
@@ -4466,8 +4502,7 @@
         rated.length?stat('Rated titles',rated.length,viewRated):null,
         state.media==='movie'&&timed.length?stat('Known watched runtime',Math.round(timed.reduce((total,i)=>total+i.runtime,0)/60)+' h',()=>openStatTitles('Known watched runtime',timed)):null),
       items.length?(state.media==='movie'?releasePanel(items):items.some(i=>i.television?.tracking||Object.keys(i.television?.episodes||{}).length||Object.keys(i.television?.seasons||{}).length)?tvStatistics(items):null):null,
-      items.length&&!isLean()?launchDisclosure('stats-more','Detailed statistics',[
-        favoritePanel,advanced?expandedStats(watched):null,decades.length?decadePanel:null]):null);
+      details);
   }
   let modusSection='account',profileWritePending=false;
   let avatarCache={id:null,generation:-1,status:'idle',url:'',pending:null,error:''},avatarWriting=false;
@@ -5581,10 +5616,95 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       const type=r.kind==='query'?'Search':r.kind==='title'?(r.media==='movie'?'Movie':'TV show'):r.kind==='company'?'Studio':r.kind==='collection'?'Collection':'Person';
       const remove=dirButton('×',()=>{write(journalKey('history'),journal('history').filter(v=>v.key!==r.key));renderJournalBar();historyPanel();});
       remove.setAttribute('aria-label','Forget '+r.name);
-      return el('div',{class:'dl-row'},dirButton([r.name,el('small',{},type)],()=>journalOpen(r)),remove);
+      return el('div',{class:'dl-row'},dirButton([r.kind==='person'?personInk(r.name,r.id,r.media):r.name,el('small',{},type)],()=>journalOpen(r)),remove);
     }):el('p',{class:'muted'},'Search in Inquire or open a title to see it here. Recent activity stays on this device.'),
     list.length?dirButton('Clear recent activity',()=>{write(journalKey('history'),[]);renderJournalBar();historyPanel();},'dl-gold'):null));
   }
+  // Personal name colors are derived from this account's follows and explicit
+  // favorites. Never persist a level, change a rating, or award a War point.
+  function nameFinish(followed,n){
+    return !followed?'ivory':n>=10?'marble':n>=5?'onyx':n>=3?'tyrian':n>=1?'crimson':'gold';
+  }
+  function movieFavorite(active,save){
+    const ns='http://www.w3.org/2000/svg',heart=document.createElementNS(ns,'svg'),shape=document.createElementNS(ns,'path');
+    heart.setAttribute('viewBox','0 0 24 24');heart.setAttribute('aria-hidden','true');
+    shape.setAttribute('d','M12 21C10 19 2 13 2 7.7c0-5 6.5-7.4 10-2.4 3.5-5 10-2.6 10 2.4 0 5.3-8 11.3-10 13.3Z');
+    heart.append(shape);
+    const button=el('button',{type:'button',class:'ty-quick movie-favorite','aria-pressed':String(active),
+      'data-focus-key':'movie-favorite',onclick:()=>{
+        const next=button.getAttribute('aria-pressed')!=='true';
+        if(save(next)!==false)button.setAttribute('aria-pressed',String(next));
+      }},heart,'Favorite');
+    return button;
+  }
+  // Use the unfiltered public filmography so role and shared-credit filters
+  // never change a name's color. The follow journal holds only catalog IDs.
+  function creditIds(rows){
+    return [...new Set(rows.filter(t=>t.type==='movie').map(t=>t.tmdbId))].sort((a,b)=>a-b);
+  }
+  let inkIndex;
+  function favoriteIndex(){
+    if(inkIndex?.data===state.data&&inkIndex.owner===state.account?.id)return inkIndex;
+    const byId=new Map(),byName=new Map(),index={data:state.data,owner:state.account?.id,byId,byName};
+    inkIndex=index;
+    // A credits page can render hundreds of names. Scan the library once
+    // during that render and never reuse results across turns or accounts.
+    queueMicrotask(()=>{if(inkIndex===index)inkIndex=null;});
+    for(const ref of journal('following')){
+      if(ref.kind!=='person'||ref.media!=='movie')continue;
+      const entry={ref,titles:new Map()};
+      byId.set(+ref.id,entry);
+      byName.set(ref.name,byName.has(ref.name)?null:entry);
+    }
+    if(!byId.size)return index;
+    const hearts=new Map();
+    for(const t of state.data.items){
+      if(t.type!=='movie'||!t.favorite||t.status!=='watched'||t.rating==null)continue;
+      hearts.set(t.tmdbId,t);
+      const credits=ledgerCredits.get(t.key)?.credits;
+      const cast=Array.isArray(credits?.cast)?credits.cast:[];
+      const crew=Array.isArray(credits?.crew)?credits.crew:[];
+      if(cast.length||crew.length){
+        for(const p of [...cast,...crew]){
+          byId.get(+p?.id)?.titles.set(t.tmdbId,t);
+        }
+      }else{
+        // Legacy records have names only. Avoid assigning an ambiguous name
+        // or overriding an ID-based filmography with a text match.
+        for(const name of [t.actors,t.directors,t.composers].filter(Array.isArray).flat()){
+          const matched=byName.get(name);
+          if(matched&&!matched.ref.movieIds)matched.titles.set(t.tmdbId,t);
+        }
+      }
+    }
+    if(hearts.size)for(const entry of byId.values()){
+      if(Array.isArray(entry.ref.movieIds))for(const id of entry.ref.movieIds){
+        if(hearts.has(id))entry.titles.set(id,hearts.get(id));
+      }
+    }
+    return index;
+  }
+  function personInk(name,id=0,media=state.media,profile=null){
+    if(media!=='movie')return name;
+    const index=favoriteIndex(),record=id?index.byId.get(+id):index.byName.get(name);
+    const count=record?.titles.size||0,finish=nameFinish(!!record,count);
+    const shine=profile?.ready&&profile.lastFinish!==finish&&count>0&&!isLean();
+    if(profile?.ready)profile.lastFinish=finish;
+    return el('span',{class:'person-ink'+(shine?' name-shine':''),'data-finish':finish,
+      onanimationend:shine?event=>{if(event.animationName==='person-light')event.currentTarget.classList.remove('name-shine');}:null},name,
+      record?el('span',{class:'sr-only'},', following, '+count+(count===1?' favorite movie':' favorite movies')):null);
+  }
+  function personFavorites(e,media){
+    if(e.kind!=='person'||media!=='movie')return null;
+    const entry=favoriteIndex().byId.get(+e.id);
+    if(!entry)return null;
+    const items=[...entry.titles.values()];
+    if(!items.length)return el('p',{class:'fine'},'Favorite a watched movie with '+e.name+' to turn their name crimson.');
+    const names={crimson:'Crimson',tyrian:'Tyrian',onyx:'Black Onyx',marble:'Marble'};
+    return dirButton(names[nameFinish(true,items.length)]+' · '+items.length+(items.length===1?' favorite':' favorites')+' ›',
+      ()=>openStatTitles(e.name+' · Favorites',items),'dl-gold');
+  }
+
   function followButton(entity,media=state.media){
     const r=entityRef(entity,media);if(!r)return null;
     const followed=()=>journal('following').some(f=>f.key===r.key);
@@ -5593,9 +5713,22 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       button.setAttribute('aria-pressed',String(followed()));
     }
     const button=dirButton('',()=>{
-      if(followed())write(journalKey('following'),journal('following').filter(f=>f.key!==r.key));
-      else write(journalKey('following'),[{...r,added:now()},...journal('following')]);
+      const key=journalKey('following'),refs=journal('following');
+      if(followed()){
+        if(!write(key,refs.filter(f=>f.key!==r.key)))return;
+      }else{
+        const entry={...r,added:now()};
+        if(r.kind==='person'&&media==='movie'&&iqCurrent?.entity?.id===r.id&&iqCurrent.movieIds)entry.movieIds=iqCurrent.movieIds;
+        if(!write(key,[entry,...refs])){
+          if(!entry.movieIds)return;
+          // Keep the follow even if the optional filmography does not fit.
+          delete entry.movieIds;
+          if(!write(key,[entry,...refs]))return;
+        }
+      }
+      inkIndex=null;
       update();renderJournalBar();toast((followed()?'Following ':'Unfollowed ')+r.name);
+      if(state.page==='search'&&r.kind==='person'&&media==='movie')renderSearchResults();
     },'dl-follow');
     update();return button;
   }
@@ -5613,8 +5746,8 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const list=journal('following');
     openQuickModal('Following',el('div',{class:'dl-stack'},
       list.length?dirButton('Check for new releases',()=>checkFollowing(true),'dl-gold'):el('p',{class:'muted'},'Open a person, studio or collection in Inquire and tap Follow to see new releases here.'),
-      list.map(r=>el('section',{class:'dl-followed'},el('div',{class:'dl-row'},dirButton([r.name,el('small',{},r.media==='tv'?'TV shows':'Movies')],()=>journalOpen(r),'dl-gold'),
-        dirButton('Unfollow',()=>{write(journalKey('following'),journal('following').filter(f=>f.key!==r.key));renderJournalBar();followingPanel();})),
+      list.map(r=>el('section',{class:'dl-followed'},el('div',{class:'dl-row'},dirButton([r.kind==='person'?personInk(r.name,r.id,r.media):r.name,el('small',{},r.media==='tv'?'TV shows':'Movies')],()=>journalOpen(r),'dl-gold'),
+        dirButton('Unfollow',()=>{if(!write(journalKey('following'),journal('following').filter(f=>f.key!==r.key)))return;inkIndex=null;renderJournalBar();followingPanel();if(state.page==='search')renderSearchResults();})),
         (r.releases||[]).map(t=>dirButton([t.title,el('small',{},new Date(t.releaseDate+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))],()=>journalOpen({kind:'title',title:t}))),
         r.error?el('small',{},'Could not refresh. Try again later.'):r.checked&&!r.releases?.length?el('small',{},'No upcoming releases or new releases in the last 30 days.'):null))));
     write(journalKey('following'),list.map(f=>({...f,alert:false})));renderJournalBar();
@@ -5640,6 +5773,9 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
             .map(({title,type,key,tmdbId,releaseDate,posterPath})=>({title,type,key,tmdbId,releaseDate,posterPath}));
           const alert=releases.some(t=>!r.releases?.some(p=>t.key===p.key&&(t.releaseDate>today.toISOString().slice(0,10))===(p.releaseDate>new Date(r.checked||0).toISOString().slice(0,10))));
           patch={releases,checked:Date.now(),alert:alert||r.alert,error:false};
+          if(r.kind==='person'&&r.media==='movie'&&Array.isArray(data.results)&&iqPages(data)===1){
+            patch.movieIds=creditIds(normalizeResults(data,'movie'));
+          }
         }catch{patch={checked:Date.now(),error:true};}
         if(state.generation!==gen||transition)break;
         if(patch.alert)updates++;
@@ -5671,7 +5807,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
         if(!name||names.has(name))continue;
         names.add(name);
         const entry={id:Number(r?.id),name,kind,image:r?.profile_path||r?.logo_path||r?.poster_path};
-        nodes.push(dirButton(name,()=>{
+        nodes.push(dirButton(kind==='person'?personInk(name,entry.id,t.type):name,()=>{
           if(entry.id)return openLedgerProfile(entry,t.type,role);
           modalFocus=null;closeModal();return iqSelectQuery(name);
         },'dl-credit'));
@@ -5693,8 +5829,15 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       links('Studios',data.production_companies,'',t.studios,'company'),
       links('Collection',data.belongs_to_collection?[data.belongs_to_collection]:[],'',[],'collection')];
   }
-  function expandedStats(items){
-    if(!items.length)return null;
+  function expandedStats(items,all){
+    if(!items.length)return el('p',{class:'fine'},'Watch and rate a title to see your highlights.');
+    const unit=state.media==='movie'?'Films':'Shows';
+    function group(title,column,rows){
+      const available=rows.filter(Boolean);
+      if(!available.length)return null;
+      return el('section',{class:'fl-stat-group'},el('div',{class:'fl-stat-heading'},
+        el('h3',{},title),el('span',{},column)),available);
+    }
     const best=(label,key)=>{
       const group=new Map();
       for(const t of items.filter(t=>t.rating!=null)){
@@ -5711,18 +5854,26 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
            titles.length===top.titles.length&&name.localeCompare(top.name)<0))top={name,titles,value};
       }
       if(!top)return null;
-      return stat(label,top.name+' · '+formatRating(top.value),()=>openStatTitles(top.name,top.titles));
+      return highlightRow(label,top.name,top.titles,formatRating(top.value),true);
     };
+    const top=group(all?'Most common':'Most watched',unit,[
+      favoriteStat(items,'Actor','actors'),favoriteStat(items,'Director','directors'),
+      favoriteStat(items,'Genre','genres'),favoriteStat(items,'Studio','studios'),
+      favoriteStat(items,'Composer','composers'),all?countryStat(items):null
+    ]);
+    const how=launchDisclosure('stats-counts','How these are counted',[
+      el('p',{class:'fine'},all?'Full archive includes Watchlist, Watching and Watched.':'Only watched titles count here.'),
+      el('p',{class:'fine'},'Each title counts once per credit, even after a rewatch. Tap a row to see the titles.'),
+      all?null:el('p',{class:'fine'},'Highest rated uses your average rating for actors and directors with at least two rated titles.')
+    ]);
+    const empty=()=>el('p',{class:'fine fl-stat-empty'},'Highlights will appear as credit details become available.');
+    if(all)return el('div',{},top,top.querySelector('.fl-highlight')?null:empty(),how);
     const winners=new Set();
     if(state.media==='movie')for(const row of Object.values(oscarIndex))for(const [film,role,won] of row)if(!role&&won)winners.add(film);
     const winning=items.filter(t=>winners.has(t.tmdbId));
-    const high=[best('Highest rated actor','actors'),best('Highest rated director','directors')].filter(Boolean);
-    return el('section',{class:'panel section-block'},el('h2',{},'Watched highlights'),
-      favoriteStat(items,'Most watched actor','actors'),favoriteStat(items,'Most watched director','directors'),
-      favoriteStat(items,'Studio','studios'),favoriteStat(items,'Genre','genres'),
-      items.some(t=>t.composers?.length)?favoriteStat(items,'Composer','composers'):null,
-      state.media==='movie'?stat('Films with Oscar-winning performances',winning.length,winning.length?()=>openStatTitles('Oscar-winning performances',winning):null):null,
-      high,high.length?el('p',{class:'fine'},'Highest rated compares your average score for actors and directors with at least two rated titles.'):null);
+    const high=group('Highest rated','Avg. rating',[best('Actor','actors'),best('Director','directors')]);
+    const awards=winning.length?group('Awards',unit,[highlightRow('','Films with an acting Oscar',winning)]):null;
+    return el('div',{},top,high,awards,top||high||awards?null:empty(),how);
   }
 
   // Ulysses episode ledger. Only personal records and a small schedule travel
@@ -6610,6 +6761,13 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
         }
       }
       let rows=iqRows(isEntity?[]:raw,q.media);
+      if(iqIsPerson(q)&&q.media==='movie'&&limit===pages){
+        q.movieIds=creditIds(rows.map(r=>r.t));
+        const refs=journal('following'),follow=refs.find(r=>r.kind==='person'&&r.media==='movie'&&r.id===Number(q.entity.id));
+        if(follow&&!equal(follow.movieIds,q.movieIds)){
+          follow.movieIds=q.movieIds;write(journalKey('following'),refs);inkIndex=null;
+        }
+      }
       for(const e of q.shared.filter(e=>e.kind==='person'&&(!studio||q.media==='tv'))){
         const data=await profile(e);
         if(!active())return;
@@ -6839,7 +6997,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   function iqEntityCard(e,action){
     const known=stringList((e.known_for||[]).map(t=>t?.title||t?.name)).slice(0,3);
     const subtitle=stringList([iqKinds[e.kind],e.known_for_department,countryName(str(e.origin_country))]).join(' · ');
-    return iqButton([iqArt(e),el('span',{class:'iq-entity-body'},el('strong',{},e.name),el('span',{},subtitle),known.length?el('small',{},known.join(' · ')):null),el('span',{'aria-hidden':'true'},'›')],action,{class:'iq-entity','data-focus-key':e.kind+':'+e.id});
+    return iqButton([iqArt(e),el('span',{class:'iq-entity-body'},el('strong',{},e.kind==='person'?personInk(e.name,e.id):e.name),el('span',{},subtitle),known.length?el('small',{},known.join(' · ')):null),el('span',{'aria-hidden':'true'},'›')],action,{class:'iq-entity','data-focus-key':e.kind+':'+e.id});
   }
   function iqSharedPicker(q){
     let request=0;
@@ -6871,7 +7029,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const e=q.info||q.entity;
     const fields=[['Born',e.birthday],['Birthplace',e.place_of_birth],['Died',e.deathday],['Headquarters',e.headquarters],['Origin',countryName(str(e.origin_country))],['Founded',e.founded||e.founding_date],['Parent studio',e.parent_company?.name]];
     const text=e.biography||e.description||e.overview;
-    openQuickModal(e.name,el('div',{class:'iq-about'},fields.filter(x=>x[1]).map(([label,value])=>el('p',{},el('strong',{},label+' · '),value)),el('p',{},text||'No biography or background is listed for this profile.')));
+    openQuickModal(e.name,el('div',{class:'iq-about'},personFavorites(e,q.media),fields.filter(x=>x[1]).map(([label,value])=>el('p',{},el('strong',{},label+' · '),value)),el('p',{},text||'No biography or background is listed for this profile.')));
   }
   function iqMode(q){
     if(!q.entity)return viewMode('search');
@@ -6898,7 +7056,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const credits=stringList([info.known_for_department,...q.roles]).map(r=>jobs[r]).filter(Boolean).slice(0,3);
     const subtitle=iqIsPerson(q)?credits.join(' · ')||str(info.known_for_department)||'Person':iqIsCollection(q)?'Film collection':stringList(['Studio',countryName(str(info.origin_country))]).join(' · ');
     const awards=iqIsPerson(q)?ledgerAwards(info.id,info.name):null;
-    const infoButton=iqButton([iqArt(info),el('span',{class:'iq-info-text'},el('strong',{},info.name),el('span',{},subtitle),awards?.nominations?el('small',{class:'iq-wins'},awards.wins+' Oscar win'+(awards.wins===1?'':'s')+' · '+awards.nominations+' nomination'+(awards.nominations===1?'':'s')):null)],()=>iqAbout(q),{class:'iq-info','aria-label':'About '+info.name});
+    const infoButton=iqButton([iqArt(info),el('span',{class:'iq-info-text'},el('strong',{},iqIsPerson(q)?personInk(info.name,info.id,q.media,q):info.name),el('span',{},subtitle),awards?.nominations?el('small',{class:'iq-wins'},awards.wins+' Oscar win'+(awards.wins===1?'':'s')+' · '+awards.nominations+' nomination'+(awards.nominations===1?'':'s')):null)],()=>iqAbout(q),{class:'iq-info','aria-label':'About '+info.name});
     const roleChoices=iqIsPerson(q)&&q.ready?[...new Set(['All',...q.roles,q.role])]:[];
     const roleButtons=roleChoices.length>1?roleChoices.map(role=>iqButton(role,()=>{
       q.role=role;q.f.billing='';q.f.award='';iqPage(q,1);

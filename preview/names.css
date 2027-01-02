@@ -1,0 +1,31 @@
+/* Only the lettering catches light. Lists keep the same tones at rest. */
+.person-ink{--ink:#f3eee3;--glint:#fff;--facet:var(--ink);color:var(--ink)!important;overflow-wrap:anywhere}
+.person-ink[data-finish=gold]{--ink:#dfbf7e}
+.person-ink[data-finish=crimson]{--ink:#f27a8e;--glint:#ffdedb}
+.person-ink[data-finish=tyrian]{--ink:#da90d5;--glint:#fce2ff}
+.person-ink[data-finish=onyx]{--ink:#aebdd4;--glint:#f2f9ff;--facet:#8192a9}
+.person-ink[data-finish=marble]{--ink:#fff3d9;--glint:#fffefa;--facet:#e2b866}
+:root[data-theme=light] .person-ink{--ink:#2f302b;--glint:var(--ink);--facet:var(--ink)}
+:root[data-theme=light] .person-ink[data-finish=gold]{--ink:#795311}
+:root[data-theme=light] .person-ink[data-finish=crimson]{--ink:#a51a40;--glint:#7c1235}
+:root[data-theme=light] .person-ink[data-finish=tyrian]{--ink:#822577;--glint:#521451}
+:root[data-theme=light] .person-ink[data-finish=onyx]{--ink:#2e3645;--glint:#000311;--facet:#58687f}
+:root[data-theme=light] .person-ink[data-finish=marble]{--ink:#715427;--glint:#482b00;--facet:#815b13}
+@supports ((-webkit-background-clip:text) or (background-clip:text)){
+ .person-ink:is([data-finish=onyx],[data-finish=marble]){
+   background:linear-gradient(113deg,var(--ink) 16%,var(--facet) 35%,var(--glint) 49%,var(--ink) 72%);
+   -webkit-background-clip:text;background-clip:text;color:transparent!important;
+ }
+ @media (prefers-reduced-motion:no-preference){
+  .person-ink.name-shine{
+   background:linear-gradient(110deg,var(--ink) 32%,var(--facet) 44%,var(--glint) 49%,var(--glint) 50%,var(--ink) 57%);
+   background-size:330% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;
+   animation:person-light 2.1s ease-in-out .12s 1 both;
+  }
+ }
+}
+@keyframes person-light{0%{background-position:100% 0}54%{text-shadow:0 .025em .46em color-mix(in srgb,var(--ink) 24%,transparent)}100%{background-position:0 0}}
+@media(forced-colors:active){.person-ink{background:none!important;color:CanvasText!important;animation:none!important}}
+html body #modal button.movie-favorite{display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:44px;align-self:center;justify-self:center;color:var(--muted);font-size:.95rem}
+.movie-favorite svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linejoin:round}
+.movie-favorite[aria-pressed=true] svg{fill:var(--ho-crimson);stroke:var(--ho-crimson)}
