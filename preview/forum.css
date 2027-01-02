@@ -1,0 +1,71 @@
+/* Forum follows the same text, metal, responsive type and inset lines as Persona. */
+#library-progress{color:var(--ho-gold);text-align:center;font-size:.92rem;padding:.5rem 0}
+#forum-body{width:min(100%,40rem);margin:auto}
+.fo-stack,.fo-share,.fo-list{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:.65rem;text-align:center;min-width:0}
+.fo-stack *,.fo-share *{min-width:0;overflow-wrap:anywhere}
+.fo-stack :is(input,textarea),.fo-share input{font-size:max(16px,1rem);background:var(--surface);border:0;width:100%;padding:10px 12px;border-radius:.55rem;color:var(--text)}
+.fo-stack strong,.fo-heading,.fo-person strong,.fo-hero{color:var(--ho-gold)}
+.fo-heading{font-size:1.29rem;text-align:center;margin-top:.45rem}
+.fo-note,.fo-stack small,.fo-stack time{color:var(--muted);font-size:.93rem;line-height:1.4;margin:0;text-wrap:pretty}
+.fo-stack small,.fo-stack time{font-size:.83rem}
+.fo-stack summary{padding:.6rem;cursor:pointer;color:var(--muted);list-style:none}
+.fo-stack summary::-webkit-details-marker{display:none}
+.fo-stack summary::before{content:"";display:inline-block;width:.42em;height:.42em;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin:0 .7em .1em 0}
+.fo-stack details[open]>summary::before{transform:rotate(135deg);vertical-align:.09em}
+.fo-action{position:relative;display:inline-flex;justify-content:center;align-items:center;gap:.36rem;padding:5px .4rem;min-height:44px;color:var(--ho-gold);font:inherit;line-height:1.28;border:0;background:none;cursor:pointer;overflow-wrap:anywhere}
+.fo-action:hover,.fo-action:focus-visible{color:var(--text)}
+.fo-action:focus-visible{outline:none;text-decoration:underline;text-underline-offset:.32em}
+.fo-action:active{opacity:.72}
+.fo-row,.fo-tabs,.fo-line,.fo-film,.fo-compose{display:flex;align-items:center;justify-content:center;gap:.4rem;flex-wrap:wrap}
+.fo-tabs,.fo-line,.fo-film{position:relative;justify-content:space-between;padding:.32rem 0;gap:.15rem}
+.fo-line::after,.fo-tabs::after,.fo-film::after{content:"";position:absolute;inset:auto 0 0;height:1px;background:linear-gradient(to right,transparent,var(--line) 27% 73%,transparent);pointer-events:none}
+.fo-tabs{flex-wrap:nowrap;margin-bottom:.45rem}
+.fo-tabs button{color:var(--muted);flex:1 1 auto;padding:4px;font-size:clamp(.86rem,3.9vw,1.04rem)}
+.fo-tabs button[aria-pressed=true]{color:var(--ho-gold)}
+
+.fo-muted{color:var(--muted)}
+.fo-person{display:flex;flex:1;flex-direction:column;text-align:left;align-items:flex-start;gap:2px}
+.fo-person .ho-title{font-size:.85rem}
+.fo-film{gap:.6rem;font-size:.95rem}
+.fo-film .fo-title,.fo-movie{color:var(--text);text-align:left;flex:1;justify-content:space-between}
+.fo-movie{flex:0 0 auto}
+.fo-pick{text-align:left}
+.fo-pick .fo-note{padding-inline:.4rem}
+.fo-stack progress{width:min(20rem,80%);height:5px;appearance:none;background:var(--line);margin:0 auto 6px;border:none}
+.fo-stack progress::-webkit-progress-bar{background:var(--line)}
+.fo-stack progress::-webkit-progress-value{background:var(--ho-gold)}
+.fo-stack progress::-moz-progress-bar{background:var(--ho-gold)}
+.fo-banner h2{font-size:1.57rem;margin-bottom:.36rem}
+.fo-badges{display:flex;flex-wrap:wrap;justify-content:center;gap:.7rem 0}
+.fo-badges button{flex:0 0 33.333%;flex-direction:column;font-size:.96rem}
+.fo-wreath{width:min(100%,5.5rem);aspect-ratio:1;color:var(--ho-gold)}
+.fo-wreath svg{width:100%;height:100%;display:block}
+.fo-locked :is(.fo-wreath,.fl-civic){filter:grayscale(.6) opacity(.55)}
+.fo-hero{width:9rem;align-self:center;margin:.75rem 0 0}
+.fl-civic{display:block;width:100%;aspect-ratio:1;background:url('honors/forum.png') 15.3% 24.2%/270.8% auto no-repeat;border-radius:50%;filter:url('#medal-cutout')}
+.fl-civic-71{background-position:84% 24.2%}
+.fo-log{min-height:10rem;max-height:52vh;max-height:clamp(10rem,100dvh - 24rem,36rem);overflow-y:auto;overscroll-behavior:contain;text-align:left;padding:.15rem}
+.fo-entry{width:fit-content;max-width:90%;margin-bottom:.9rem}
+.fo-own{margin-left:auto}
+.fo-own .fo-row{flex-direction:row-reverse}
+.fo-own .fo-person{align-items:flex-end}
+.fo-entry .fo-row{justify-content:space-between;font-size:.94rem;gap:.8rem;padding:.1rem .36rem}
+.fo-bubble{padding:.55rem .8rem;background:var(--raised);border-radius:.15rem .8rem .8rem .8rem;line-height:1.38}
+.fo-bubble p{white-space:pre-wrap;color:var(--text)}
+.fo-own .fo-bubble{background:var(--accent-tint);border-radius:.8rem .15rem .8rem .8rem}
+.fo-bubble .fo-film::after{display:none}
+.fo-compose{flex-wrap:nowrap}
+.fo-compose textarea{resize:vertical;flex:1}
+.fo-share{align-items:center}
+.fo-share canvas{width:min(72vw,16rem);image-rendering:pixelated}
+.fo-avatar{--size:clamp(58px,17vw,78px);justify-self:center;display:grid;justify-items:center;align-self:center;gap:.12rem}
+.fo-portrait{height:var(--size);width:var(--size);position:relative;perspective:600px}
+html body #main #profile-account .fo-portrait :is(.avatar,button){width:100%!important;height:100%!important;margin:0!important;padding:0!important;max-width:none!important;max-height:none!important}
+.fo-portrait button{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;transition:transform .35s}
+.fo-code{transform:rotateY(180deg)}
+.fo-flip .fl-avatar-button{transform:rotateY(-180deg)}
+.fo-flip .fo-code{transform:rotateY(0deg)}
+.fo-code canvas{display:block;width:100%;height:100%}
+.fo-avatar .fo-toggle{font-size:.82rem;min-height:32px;padding:3px 12px}
+@media(prefers-reduced-motion:reduce){.fo-portrait button{transition:none}}
+@media(max-width:370px){.fo-tabs button{font-size:.8rem}.fo-line .fo-row{gap:0}.fo-line .fo-action{font-size:.9rem}}

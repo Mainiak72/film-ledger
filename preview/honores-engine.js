@@ -228,7 +228,8 @@
 
   // Reconcile individual watch events with the current library. Only explicit
   // events may establish active days, Surprise me provenance or a rewatch.
-  function history(items,events,today,now) {
+  function history(items,events,today,now,trace) {
+    const doubleDays=trace?.id===30?new Map():null;
     const movieDays=new Set(), episodeDays=new Set(), surprise=new Set(), first=new Map();
     const replay=new Map(), replayDays=new Set(), replayEpisodes=new Set(), pilots=new Map();
     const initial=new Set(), repeats=new Set();
@@ -270,14 +271,23 @@
         }
       }
       (movie?movieDays:episodeDays).add(day);
+      if(trace?.id===29)trace.add(e.key);
+      if(doubleDays){
+        if(!doubleDays.has(day))doubleDays.set(day,new Set());
+        doubleDays.get(day).add(e.key);
+      }
     }
+    if(doubleDays)for(const [day,keys] of doubleDays)if(movieDays.has(day)&&episodeDays.has(day))for(const key of keys)trace.add(key);
+    if(trace?.id===27)for(const key of surprise)trace.add(key);
     const returns=[];
     for(const [key,days] of replay) {
       const item=items.get(key);
       const start=first.get(key)||dayOf(item.legacyWatchedDate)||dayOf(item.statusAt)||dayOf(item.addedAt);
       const sorted=[...days].sort();
       const includeFirst=start && start<sorted[0];
-      returns.push({watches:sorted.length+Number(!!includeFirst),span:months(includeFirst?start:sorted[0],sorted.at(-1))});
+      const row={watches:sorted.length+Number(!!includeFirst),span:months(includeFirst?start:sorted[0],sorted.at(-1))};
+      returns.push(row);
+      if(trace?.id===11||trace?.id===12&&row.watches>=trace.target&&row.span>=returnMonths[trace.index])trace.add(key);
     }
     return {
       active:new Set([...movieDays,...episodeDays]).size, together:[...movieDays].filter(day=>episodeDays.has(day)).length,
@@ -285,20 +295,36 @@
     };
   }
 
-  function television(items,meta,log,today) {
+  function seriesInfo(m,guide={}){
+    const ended=m.status ? /^(ended|cancelled|canceled)$/i.test(m.status) :
+      (m.ended??guide.ended??/^(ended|cancelled|canceled)$/i.test(guide.status));
+    const type=word(m.show_type||m.showType||(m.type!=='tv'&&m.type)||guide.type||guide.show_type);
+    const sizes=new Map();
+    for(const s of firstList(m.seasons,guide.seasons)) {
+      const n=s?.n??s?.season_number, size=s?.count??s?.episode_count;
+      if(Number.isInteger(n) && n>0 && Number.isInteger(size) && size>0) sizes.set(n,size);
+    }
+    return {ended,sizes,limited:/\b(?:mini[ -]?series|limited(?: series)?)\b/.test(type)};
+  }
+  // Recommend series that actually meet the format or length of this medal.
+  // Checking a candidate never writes to the viewer's episode ledger.
+  function seriesCandidate(id,meta={},guide={}){
+    const {ended,sizes,limited}=seriesInfo(meta,guide||{});
+    if(!sizes.size)return false;
+    const lengths=[...sizes.values()];
+    if(id===23)return lengths.some(n=>n>=6);
+    if(id!==20&&id!==21&&!ended)return false;
+    if(id===22)return limited;
+    if([20,21,38].includes(id))return lengths.reduce((a,b)=>a+b,0)>=definitions.find(a=>a.id===id).targets[0];
+    return true;
+  }
+  function television(items,meta,log,today,trace) {
     const top=new Set();
     let rated=0,episodes=0,longest=0,complete=0,seasons=0,limited=0,revival=0,devoted=0,gladiator=0,resurrection=0;
     for(const [key,item] of items) {
       if(item.type!=='tv') continue;
       const tv=item.television, guide=tv?.guide||{}, m=meta(key);
-      const ended=m.status ? /^(ended|cancelled|canceled)$/i.test(m.status) :
-        (m.ended??guide.ended??/^(ended|cancelled|canceled)$/i.test(guide.status));
-      const type=word(m.show_type||m.showType||(m.type!=='tv'&&m.type)||guide.type||guide.show_type);
-      const sizes=new Map();
-      for(const s of firstList(m.seasons,guide.seasons)) {
-        const n=s?.n??s?.season_number, size=s?.count??s?.episode_count;
-        if(Number.isInteger(n) && n>0 && Number.isInteger(size) && size>0) sizes.set(n,size);
-      }
+      const {ended,limited:shortRun,sizes}=seriesInfo(m,guide);
       const seen=new Map(),again=new Map();
       let total=0,lastFirst='';
       for(const [k,r] of Object.entries(tv?.episodes||{})) {
@@ -307,6 +333,7 @@
         if(!days.length) continue;
         episodes++;
         if(isRated(r.rating)) rated++;
+        if(trace && ((trace.id===13&&isRated(r.rating))||trace.id===18||trace.id===19))trace.add(key);
         const [n,e]=k.split('.').map(Number);
         if(!n) continue;
         total++;
@@ -318,30 +345,50 @@
         if(log.replayEpisodes.has(key+':'+k)) count(again,n);
       }
       longest=Math.max(longest,total);
+      if((trace?.id===20||trace?.id===21)&&total>=trace.target)trace.add(key);
       let finished=0,fullyReplayed=0,expected=0;
       for(const [n,size] of sizes) {
         expected+=size;
         if(seen.get(n)!==size) continue;
         seasons++;
         finished++;
+        if(trace?.id===14)trace.add(key);
         if(again.get(n)===size) {
           fullyReplayed++;
-          if(size>=6) revival++;
+          if(size>=6){revival++;if(trace?.id===23)trace.add(key);}
         }
       }
       if(!ended || !sizes.size || finished!==sizes.size) continue;
       complete++;
-      if(/\b(?:mini[ -]?series|limited(?: series)?)\b/.test(type)) limited++;
-      if(fullyReplayed===sizes.size) devoted=Math.max(devoted,sizes.size);
+      if(trace?.id>=15&&trace.id<=17)trace.add(key);
+      if(shortRun){
+        limited++;
+        if(trace?.id===22)trace.add(key);
+      }
+      if(fullyReplayed===sizes.size){
+        devoted=Math.max(devoted,sizes.size);
+        if(trace?.id===24&&sizes.size>=trace.target)trace.add(key);
+      }
       gladiator=Math.max(gladiator,expected);
       const pilot=log.pilots.get(key);
-      if(pilot==='completed'||pilot>lastFirst) resurrection++;
+      if(pilot==='completed'||pilot>lastFirst){
+        resurrection++;
+        if(trace?.id===39)trace.add(key);
+      }
+      if(trace?.id===38&&expected>=trace.target)trace.add(key);
+      if(trace?.id===31)trace.finished.add(key);
       actors(item,m,top);
     }
     return {rated,episodes,longest,complete,seasons,limited,revival,devoted,gladiator,resurrection,top};
   }
 
-  function cinema(items,meta,today) {
+  const decadeMinimum=[3,5,10,15,25,35,50],genreMinimum=[5,10,15,35,50,75,100],returnMonths=[1,6,12,18,24,30,36];
+  const decadeOf=(item,m)=>{
+    const year=item.year||m.year;
+    return year>=1910&&year<2030?Math.floor(year/10)*10:null;
+  };
+  const directorOf=(item,m)=>person(firstList(m.directors,list(m.credits?.crew).filter(p=>p?.job==='Director'),item.directors)[0]);
+  function cinema(items,meta,today,trace) {
     const directors=new Map(),cast=new Map(),decades=new Map(),countries=new Map();
     const genreFilms=new Map();
     const top=new Set(),foreign=new Set(),movies=new Set(),collections=new Map(),byTitleYear=new Map();
@@ -375,12 +422,11 @@
         titles.get(name).push(id);
         byTitleYear.set(signature(item,m),id);
       }
-      const director=firstList(m.directors,list(m.credits?.crew).filter(p=>p?.job==='Director'),item.directors)[0];
-      count(directors,person(director));
+      count(directors,directorOf(item,m));
       actors(item,m,top,cast);
       count(countries,c);
-      const year=item.year||m.year;
-      if(year>=1910 && year<2030) count(decades,Math.floor(year/10)*10);
+      const decade=decadeOf(item,m);
+      if(decade)count(decades,decade);
       // Combine saved and enriched tags once. Mosaic and Genera share the
       // same 18 genres, so aliases and the TV Movie format never add genres.
       for(const genreId of genreIds(item,m))count(genreFilms,genreId);
@@ -406,10 +452,23 @@
       for(const other of firstList(m.remakes,m.remakeIds,item.remakes)) pair(id,filmId(other));
     }
     for(const [orig,copy] of catalog.remakes) pair(byTitleYear.get(titleYear(...orig)),byTitleYear.get(titleYear(...copy)));
-    const janus=[...pairs].filter(p=>p.split(':').every(id=>movies.has(Number(id)))).length;
-    const collector=[...collections.values()].filter(s=>s.size>=3 && [...s].every(id=>movies.has(id))).length;
+    const janus=[...pairs].filter(pair=>{
+      const ids=pair.split(':').map(Number);
+      if(!ids.every(id=>movies.has(id)))return false;
+      if(trace?.id===26)for(const id of ids)trace.add('movie:'+id);
+      return true;
+    }).length;
+    const collector=[...collections.values()].filter(set=>{
+      if(set.size<3||![...set].every(id=>movies.has(id)))return false;
+      if(trace?.id===10)for(const id of set)trace.add('movie:'+id);
+      return true;
+    }).length;
     let sameTitle=0;
-    for(const ids of titles.values()) if(ids.length>sameTitle) sameTitle=Math.max(sameTitle,new Set(ids.map(root)).size);
+    for(const ids of titles.values()) if(ids.length>sameTitle||trace?.id===36&&ids.length>=trace.target){
+      const families=new Set(ids.map(root));
+      sameTitle=Math.max(sameTitle,families.size);
+      if(trace?.id===36&&families.size>=trace.target)for(const id of ids)trace.add('movie:'+id);
+    }
     return {count:movies.size, directors:directors.size, patron:max(directors), thespian:max(cast), countries, decades, genreFilms,
       collector,janus,top,sameTitle,silent,longFilms,obscura,obscureVotes,unknown:foreign.size};
   }
@@ -430,7 +489,7 @@
     ['Nymphomaniac: Vol. I',2013],['Nymphomaniac: Vol. II',2013],
     ['Nymphomaniac: Volume I',2013],['Nymphomaniac: Volume II',2013]
   ].map(([name,year])=>subjectKey(name,year)));
-  function rarities(snapshot={}, {meta={},account=null}={}){
+  function rarities(snapshot={}, {meta={},account=null,trace}={}){
     const signedIn=account?.id && !account.isChild && !account.isKid &&
       ![account.profileType,account.type,account.plan].some(value=>['child','kid','kids','guest'].includes(word(value)));
     const years=new Set(),timed=new Set(),earned=new Set();
@@ -442,19 +501,97 @@
       const key=t.type+':'+t.tmdbId;
       const m=(meta instanceof Map?meta.get(key):meta[key])||{};
       const year=Number(t.year||m.year||String(t.releaseDate||'').slice(0,4));
-      if(signedIn&&(t.type==='movie'||year===2025)&&industryTitles.has(subjectKey(t.title,year)))earned.add(69);
+      if(signedIn&&(t.type==='movie'||year===2025)&&industryTitles.has(subjectKey(t.title,year))){earned.add(69);if(trace?.id===69)trace.add(key);}
       if(t.type!=='movie')continue;
       const genres=genreIds(t,m);
-      if(genres.includes(27)&&genres.includes(10749))earned.add(65);
+      if(genres.includes(27)&&genres.includes(10749)){earned.add(65);if(trace?.id===65)trace.add(key);}
       if(year>0){
         if(years.has(year-100)||years.has(year+100))earned.add(66);
-        years.add(year);
+        years.add(year);if(trace?.id===66)trace.years.set(key,year);
       }
       if((m.runtime||t.runtime)===111)timed.add(t.tmdbId);
     }
+    if(trace?.id===66)for(const [key,year] of trace.years)if(years.has(year-100)||years.has(year+100))trace.add(key);
+    if(trace?.id===67)for(const id of timed)trace.add('movie:'+id);
     if(timed.size>=3)earned.add(67);
     if([65,66,67].every(id=>earned.has(id)))earned.add(68);
     return oddities.filter(a=>earned.has(a.id));
+  }
+
+  // Derive the owner's current matches only on demand. Dates are permanent,
+  // but old releases didn't store per-unlock lists. Keep these keys ephemeral.
+  function qualifyingTitles(snapshot,award,{getMeta=()=>({}),account=null,now=Date.now(),rank=1}={}){
+    const id=Number(award)||award,definition=definitions.find(d=>d.id===id);
+    const index=Math.max(0,Math.min(rank,definition?.targets.length||1)-1),keys=new Set();
+    const trace={id,index,target:definition?.targets[index],add:key=>keys.add(key),years:new Map(),finished:new Set()};
+    const items=new Map(),today=localDay(new Date(now));
+    for(const item of list(snapshot.items)){
+      if(!item||!['movie','tv'].includes(item.type)||!Number.isSafeInteger(item.tmdbId)||item.tmdbId<=0)continue;
+      if(item.type==='movie'&&(item.status!=='watched'||!isRated(item.rating)))continue;
+      items.set(item.type+':'+item.tmdbId,item);
+    }
+    const meta=key=>getMeta(items.get(key))||{};
+    if(id>=65&&id<=69){
+      rarities(snapshot,{meta:new Map([...items.keys()].map(k=>[k,meta(k)])),account,trace});
+    }else if([11,12,27,29,30].includes(id)||id>=13&&id<=24||id===38||id===39||id===31){
+      const log=history(items,snapshot.honores?.events,today,+new Date(now),trace);
+      if(id>=13&&id<=24||id===38||id===39||id===31){
+        const tv=television(items,meta,log,today,trace);
+        if(id===31){
+          const matched=new Set(),byTitle=new Map();
+          for(const [key,t] of items){
+            if(t.type!=='movie'&&!trace.finished.has(key))continue;
+            const top=new Set();actors(t,meta(key),top);byTitle.set(key,top);
+            if(t.type==='movie')for(const actor of top)if(tv.top.has(actor))matched.add(actor);
+          }
+          for(const [key,top] of byTitle)if([...top].some(a=>matched.has(a)))keys.add(key);
+        }
+      }
+    }else if([10,26,36].includes(id)){
+      cinema(items,meta,today,trace);
+    }else if([5,7,8,9].includes(id)){
+      // Build only the selected index. Running every cinema rule here adds
+      // work proportional to the entire library each time a medal is tapped.
+      const groups=new Map(),minimum=id===5?decadeMinimum[index]:id===7?genreMinimum[index]:trace.target;
+      function group(label,key){
+        if(!label)return;
+        if(!groups.has(label))groups.set(label,[]);
+        groups.get(label).push(key);
+      }
+      for(const [key,t] of items){
+        if(t.type!=='movie')continue;
+        const m=meta(key);
+        if(id===5)group(decadeOf(t,m),key);
+        if(id===7)for(const g of genreIds(t,m))if(g!==10770)group(g,key);
+        if(id===8)group(directorOf(t,m),key);
+        if(id===9){
+          const credited=new Map();actors(t,m,new Set(),credited);
+          for(const name of credited.keys())group(name,key);
+        }
+      }
+      for(const group of groups.values())if(group.length>=minimum)for(const key of group)keys.add(key);
+    }else{
+      for(const [key,t] of items){
+        if(t.type!=='movie')continue;
+        if(id>=2&&id<=4){keys.add(key);continue;}
+        const m=meta(key);
+        let match=false;
+        if(typeof id==='string')match=country(t,m)===id;
+        else if(definition?.genreId)match=genreIds(t,m).includes(definition.genreId);
+        else if(id===1)match=!!directorOf(t,m);
+        else if(id===6)match=!!country(t,m);
+        else if(id===25)match=classify(t,m).obscura;
+        else if(id===34)match=classify(t,m).silent;
+        else if(id===35)match=Number.isFinite(m.runtime||t.runtime)&&(m.runtime||t.runtime)>=240;
+        else if(id===37){
+          const votes=m.voteCount??m.vote_count??t.voteCount??t.vote_count;
+          match=Number.isInteger(votes)&&votes>=0&&votes<1000;
+        }
+        else if(id===40)match=classify(t,m).surreal&&!!country(t,m);
+        if(match)keys.add(key);
+      }
+    }
+    return [...keys].map(key=>items.get(key)).filter(Boolean);
   }
 
   function evaluate(snapshot={},options={}) {
@@ -484,7 +621,7 @@
     function score(id,i,target) {
       let value=values[id],progress='',ratio;
       if(id===5||id===7) {
-        const minimum=(id===5?[3,5,10,15,25,35,50]:[5,10,15,35,50,75,100])[i];
+        const minimum=(id===5?decadeMinimum:genreMinimum)[i];
         const groups=id===5?[...f.decades.values()]:genera.map(d=>f.genreFilms.get(d.genreId)||0);
         value=groups.filter(n=>n>=minimum).length;
         progress=num(value)+' / '+target+(id===5?' decades':' genres')+' with '+minimum+'+ films';
@@ -493,7 +630,7 @@
         ratio=Math.min(value/target,log.days/days);
         progress=num(value)+' / '+target+' films · '+num(log.days)+' / '+days+' days';
       } else if(id===12) {
-        const span=[1,6,12,18,24,30,36][i];
+        const span=returnMonths[i];
         let best={watches:0,span:0};
         ratio=0;
         for(const row of log.returns) {
@@ -576,5 +713,5 @@
     });
     return {awards:definitions.map(d=>byId[d.id]),completions,byId,...(options.forSuggestions?{geminiActors:[...tv.top].filter(name=>!f.top.has(name))}:{}),countries:Object.fromEntries(f.countries),discoveryDecades:Object.fromEntries(f.decades),films:f.count,total,goldCinema,goldSeries,arcana,goldGenres};
   }
-  window.LedgerAwards=Object.freeze({evaluate,definitions,catalog,classify,genreIds,rarities});
+  window.LedgerAwards=Object.freeze({evaluate,definitions,catalog,classify,genreIds,rarities,qualifyingTitles,seriesCandidate});
 })();

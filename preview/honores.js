@@ -4,7 +4,7 @@
   const stamp=value=>typeof value==='string'&&/^\d{4}-\d\d-\d\dT/.test(value)&&Number.isFinite(Date.parse(value))?new Date(value).toISOString():'';
   const earlier=(a,b)=>!a?b:!b?a:a<b?a:b;
   const validKey=k=>/^(movie|tv):[1-9]\d{0,12}$/.test(k);
-  const awardKey=k=>/^(?:[1-9]|[1-5]\d|6[0-8]|[A-Z]{2})$/.test(k);
+  const awardKey=k=>/^(?:[1-9]|[1-5]\d|6[0-8]|7[01]|[A-Z]{2})$/.test(k);
   const premiumIds=new Set([33,59,60,61,62,63,64]);
   // Devious is derived from the signed-in library. Store only an explicit
   // showcase/title preference, never an unlock record or a qualifying film.
@@ -23,12 +23,22 @@
     [68,{key:'rarity-68',tone:'#cd82d1',teaser:'Some riddles hide inside others.'}],
     [69,{key:'devious',tone:'#f25b73',teaser:'Every masquerade has a secret.'}]
   ]);
-  const singleMedal=id=>premiumIds.has(+id)||(+id>=65&&+id<=69);
+  // Forum confirms these lifetime awards on the server. Store only the owner's
+  // unlock timestamps in their private library, never shared title IDs or scores.
+  const civic=[
+    {id:70,key:'augustus',dateKey:'augustusAt',name:'Augustus',title:'Augustus',category:'Forum',
+      description:'Be active for 6 months, complete 12 different challenge films, rate 30 different films in common with patrons and complete 3 quarterly Arena seasons.'},
+    {id:71,key:'aquila',dateKey:'goldStandardAt',name:'Gold Standard',title:'Aquila',category:'Forum',
+      description:'Have 25 distinct recommendations accepted by at least 3 patrons.'}
+  ];
+  const civicMedal=id=>+id===70||+id===71;
+  const singleMedal=id=>premiumIds.has(+id)||(+id>=65&&+id<=71);
   const premiumTitles=new Set(['imperator','genera-59','atlas','sibyl','orpheus','mercury','minerva']);
-  const titleIds=['archive',...Array.from(hiddenAwards.values(),a=>a.key),'secrets','orbis',...premiumTitles,...Array.from({length:18},(_,i)=>'genera-'+(41+i))];
+  const titleIds=['archive',...civic.map(a=>a.key),...Array.from(hiddenAwards.values(),a=>a.key),'secrets','orbis',...premiumTitles,...Array.from({length:18},(_,i)=>'genera-'+(41+i))];
   function clean(raw){
     const b={events:[],picks:{},dates:{},featured:[],secondary:[],title:'',titleFinish:0,seen:{},noticeVersion:1,since:'',chosenAt:''};
     if(!raw||typeof raw!=='object')return b;
+    if(typeof raw.forumOwner==='string'&&raw.forumOwner)b.forumOwner=raw.forumOwner;
     b.since=stamp(raw.since);
     b.chosenAt=stamp(raw.chosenAt);
     b.title=titleIds.includes(raw.title)?raw.title:'';
@@ -37,7 +47,7 @@
     if(Array.isArray(raw.secondary))b.secondary=[...new Set(raw.secondary.map(String).filter(id=>(id==='69'||awardKey(id))&&!b.featured.includes(id)))].slice(0,7);
     for(const [k,v] of Object.entries(raw.picks||{}))if(validKey(k)&&stamp(v))b.picks[k]=v;
     for(const [id,row] of Object.entries(raw.dates||{})){
-      if(!awardKey(id)||!Array.isArray(row))continue;
+      if(!awardKey(id)||!Array.isArray(row)||civicMedal(id)&&!b.forumOwner)continue;
       const dates=[];
       const limit=premiumIds.has(+id)?5:singleMedal(id)?1:/^[A-Z]{2}$/.test(id)?7:(globalThis.LedgerAwards?.definitions?.[+id-1]?.targets.length??5);
       for(const v of row.slice(0,limit)){
@@ -101,7 +111,11 @@
       if(a.picks[k])picks[k]=a.picks[k];else if(picks[k]===old.picks[k])delete picks[k];
     }
     const seen=Object.fromEntries([...new Set([...Object.keys(a.seen),...Object.keys(b.seen)])].map(id=>[id,Math.max(a.seen[id]||0,b.seen[id]||0)]));
-    return clean({...merged,picks,events,dates,retiredDates,seen,since:earlier(a.since,b.since)});
+    const forumOwner=b.forumOwner||a.forumOwner;
+    if(b.forumOwner&&a.forumOwner&&b.forumOwner!==a.forumOwner){
+      for(const {id} of civic){dates[id]=b.dates[id];seen[id]=b.seen[id];}
+    }
+    return clean({...merged,picks,events,dates,retiredDates,seen,forumOwner,since:earlier(a.since,b.since)});
   }
 
   // Compact public catalogue facts. No viewing activity or account details in this cache.
@@ -188,12 +202,34 @@
       const origin=titleCountries(t).filter(s=>/^[A-Z]{2}$/.test(s));
       return origin.length?{...m,countries:origin}:m;
     }
-    function persist(){
+    function persist(changedKeys=[]){
       if(!dirty||transition())return;
       dirty=false;
-      commit({render:false,honorOnly:true});
+      commit({render:false,honorOnly:true,changedKeys});
     }
-    function evaluate(){
+    function forumAwards(me){
+      if(!state.account?.id||me?.userId!==state.account.id||transition()||
+          state.cloudStatus==='error'&&state.cloudVersion===null)return false;
+      const b=book();
+      let changed=false;
+      for(const a of civic){
+        const at=stamp(me[a.dateKey]);
+        if(!at)continue;
+        if(b.forumOwner!==me.userId){
+          for(const {id} of civic){delete b.dates[id];delete b.seen[id];}
+          b.forumOwner=me.userId;
+        }
+        if(b.dates[a.id]?.[0]===at)continue;
+        b.dates[a.id]=[at];changed=true;
+      }
+      if(changed){
+        evaluated=null;dirty=true;persist();
+        if(state.page==='profile')renderProfile();
+        else evaluate();
+      }
+      return changed;
+    }
+    function evaluate(changedKeys=[]){
       if(lastGeneration!==state.generation){
         document.getElementById('ho-notice')?.remove();lastGeneration=state.generation;dirty=false;genreScope='All';group='Imperial';report=null;sequence++;
       }
@@ -212,6 +248,7 @@
       report.byId[60]=orbis.atlasProgress(report.countries,earned);
       report.rarities=awards.rarities(state.data,{meta,account:state.account});
       for(const a of report.rarities)report.byId[a.id]=a;
+      for(const a of civic)report.byId[a.id]={...a,tier:state.account?.id&&state.account.id===b.forumOwner&&b.dates[a.id]?.length?1:0};
       if(!transition()){
         const log=(id,n)=>{
           if(!n)return;
@@ -223,7 +260,7 @@
         log(60,report.byId[60].tier);
         for(const a of report.completions)log(a.id,a.tier);
         for(const a of report.rarities)if(!a.private)log(a.id,1);
-        if(dirty)persist();
+        if(dirty)persist(changedKeys);
         queueNotice();
         evaluated={data:state.data,account:state.account,day,facts:factsRevision,dates:b.dates,since:b.since};
       }
@@ -241,7 +278,7 @@
     function choose(change){
       if(transition()){toast('Wait for your library to finish loading.');return;}
       if('title' in change&&change.title!==book().title&&!('titleFinish' in change))change.titleFinish=0;
-      Object.assign(book(),change,{chosenAt:now()});commit({honorOnly:true});
+      Object.assign(book(),change,{chosenAt:now()});commit({honorOnly:true,changedKeys:[]});
     }
     const pretty=date=>new Date(date).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
     const mk=(text,action,cls='',attrs={})=>el('button',{type:'button',class:'ho-action '+cls,onclick:action,...attrs},text);
@@ -275,7 +312,8 @@
       const shape=el('span',{class:'ho-art'+finish(displayRank)+(locked?' ho-locked':'')+(isLean()?' ho-still':''),'aria-hidden':'true'});
       if(premium){shape.classList.add('ho-premium');if(n>1)shape.classList.add('ho-premium-upgrade');}
       if([33,59,60].includes(+id))shape.classList.add('ho-cutout');
-      if(+id>=65&&+id<=69)shape.append(globalThis.LedgerArt(+id));
+      if(civicMedal(id))shape.append(el('span',{class:'fl-civic fl-civic-'+id}));
+      else if(+id>=65&&+id<=69)shape.append(globalThis.LedgerArt(+id));
       else if(+id>=61 && +id<=64){
         const index=+id-61;
         shape.append(el('span',{class:'ho-sculpture',style:{
@@ -324,6 +362,7 @@
         ['atlas','Atlas',!!atlasTier,'Earn country medals in '+target+' countries, including a Gold in each of the six continents.'],
         ['orbis','Orbis Dominus',goldCountries>=100,'Earn 100 Gold country medals in Orbis.'],
         ...report.completions.map(a=>[a.name.toLowerCase(),a.name,!!a.tier,a.description]),
+        ...civic.map(({id})=>report.byId[id]).map(a=>[a.key,a.title,!!a.tier,a.description,a]),
         ...report.awards.filter(a=>a.category==='Genera').map(a=>[
           'genera-'+a.id,a.title,gold(a),a.genre?'Reach Gold in '+a.genre+'.':a.description,a
         ])
@@ -412,7 +451,7 @@
       if(typeof scope!=='string')scope='All';
       const options=titleInfo().sort((a,b)=>alphabetical(sortTitle(a[1]),sortTitle(b[1])));
       const selected=options.some(([id,,open])=>open&&book().title===id);
-      const category=([id,,,,a])=>hiddenAwards.has(a?.id)?'Hidden':a?'Genera':(id==='orbis'||id==='atlas')?'Orbis':
+      const category=([id,,,,a])=>a?.category==='Forum'?'Forum':hiddenAwards.has(a?.id)?'Hidden':a?'Genera':(id==='orbis'||id==='atlas')?'Orbis':
         report.completions.some(m=>m.name.toLowerCase()===id)?'Premium':'Imperial';
       const choices=options.filter(info=>scope==='All'||(scope==='Premium'?premiumTitles.has(info[0]):scope===category(info)));
       const unlocked=choices.filter(info=>info[2]),locked=choices.filter(info=>!info[2]);
@@ -427,6 +466,9 @@
           const award=titleMedal(info);
           icon=medal(award.id,award.tier||1,!open);
           caption=open?award.category:goal;
+        }else if(a?.category==='Forum'){
+          icon=medal(a.id,1,!open);
+          caption=open?'Forum · '+a.name:goal;
         }else if(hiddenAwards.has(a?.id)){
           icon=medal(a.id,a.tier);
           caption=a.category==='Arcana'?'Arcana · '+tierNames[a.tier]:'Rarities';
@@ -453,7 +495,7 @@
         return el('section',{class:'ho-title-group','aria-label':label+' titles'},
           el('h3',{class:'ho-heading'},label+' · '+count),items.map(choice));
       }
-      const groups=['All','Premium','Genera','Imperial','Orbis'];
+      const groups=['All','Premium','Genera','Imperial','Orbis','Forum'];
       if(options.some(info=>category(info)==='Hidden'))groups.push('Hidden');
       const panel=el('div',{class:'ho-dialog ho-titles'},
         tabs(groups,scope,titles,'Title categories','ho-scopes'),
@@ -473,12 +515,89 @@
         rule='You watched and rated '+count+(count===1?' film':' films')+' from '+orbis.name(id)+'.';
       }
       const threshold=a?.genreId?null:a?.goals?.[rank-1];
-      showModal(name(id),el('div',{class:'ho-dialog ho-earned-detail'},
+      const panel=el('div',{class:'ho-dialog ho-earned-detail'},
         el('div',{class:'ho-focus'},medal(id,rank)),
         singleMedal(id)?heading('How you earned it'):heading(tierNames[rank]+(threshold?' · '+threshold:'')),
         el('p',{},rule),unlockedOn(id,rank),
+        showcaseShortcuts(id,button=>returnToPanel(name(id),panel,()=>button)),
         back?row(mk('Back to showcase',back,'ho-accent'),mk('Remove',remove)):
-          row(mk('View medal',()=>details(id),'ho-accent'),mk('Edit showcase',()=>editor()))));
+          row(mk('View medal',()=>details(id)),mk('Edit showcase',()=>editor())));
+      showModal(name(id),panel);
+    }
+    // These links only exist on the owner's sheet. Composite awards let the
+    // owner pick a qualifying requirement instead of showing an entire library.
+    function showcaseShortcuts(id,returnFor){
+      if(+id===28)return small('Based on account age. No titles required.');
+      const action=(title,recommend)=>mk(title,event=>{
+        const back=returnFor(event.currentTarget);
+        showcaseTitles(id,recommend,back);
+      },'ho-accent');
+      const choices=el('div',{class:'ho-evidence'},
+        action('Qualifying titles',false),action(+id===27?'Surprise me':'Recommendations',true));
+      return choices;
+    }
+    async function forumContributors(id,back){
+      const gen=state.generation,owner=state.account?.id;
+      if(!owner||!level(id))return;
+      const previous=mk('‹ Back',back,'ho-accent'),label=name(id);
+      const panel=el('div',{class:'ho-dialog'},previous,api.loading('Finding qualifying titles…'));
+      showModal(label,panel);
+      const valid=()=>panel.isConnected&&document.getElementById('modal').open&&
+        gen===state.generation&&owner===state.account?.id;
+      try{
+        const items=await api.forumFilms(id);
+        if(!valid())return;
+        const lead=el('div',{class:'ho-dialog'},previous,
+          small(items.length?(id===70?'Shared ratings and challenge films.':'Recommendations your patrons accepted.'):'No matching titles in this library.'));
+        if(items.length)openStatTitles(label,items,lead);
+        else showModal(label,lead);
+      }catch{
+        if(valid())panel.replaceChildren(previous,small('Couldn’t load Forum titles.'),
+          mk('Retry',()=>forumContributors(id,back),'ho-accent'));
+      }
+    }
+    function showcaseTitles(raw,recommend,back){
+      const id=+raw||raw,group=report.byId[id];
+      if(civicMedal(id)){
+        if(!recommend)return forumContributors(id,back);
+        closeModal();api.forumRecommendations();return;
+      }
+      const previous=()=>mk('‹ Back',back,'ho-accent');
+      if([32,33,59,61,62,63,64,68].includes(id)){
+        let members;
+        if(id===68)members=report.rarities.filter(m=>m.id>=65&&m.id<=67);
+        else members=report.awards.filter(m=>{
+          if(m.id===28||m.id===32||m.premium)return false;
+          if(id===33)return m.id<=40;
+          if(id===32)return m.id<=24&&(recommend||m.tier>=3);
+          return m.category===group.category;
+        });
+        const label=name(id);
+        const panel=el('div',{class:'ho-dialog'},previous(),heading(recommend?'Recommendations':'Qualifying titles'),
+          el('div',{class:'ho-steps'},members.filter(m=>!hiddenAwards.has(m.id)||m.tier).map(m=>
+            mk([el('span',{},m.genre||m.name),el('span',{},m.category+' ›')],event=>{
+              const button=event.currentTarget;
+              showcaseTitles(m.id,recommend,returnToPanel(label,panel,()=>button));
+            },'ho-pair'))));
+        showModal(label,panel);
+        return;
+      }
+      const isOrigin=orbis.codes.includes(id);
+      if(recommend){
+        if(id===60){
+          // Favor continents with the least progress toward Atlas's next finish.
+          const regions=group.regions.slice().sort((a,b)=>a.rank-b.rank);
+          const choices=regions.flatMap(r=>r.codes).filter(c=>!level(c)&&orbis.thresholds(c)[0]>=2);
+          const code=choices[0]||regions[0].codes.slice().sort((a,b)=>level(a)-level(b))[0];
+          return suggest(6,code,0,back);
+        }
+        return suggest(isOrigin?6:id,isOrigin?id:'',0,back);
+      }
+      const items=awards.qualifyingTitles(state.data,id===60?6:id,{account:state.account,getMeta,rank:level(id)});
+      const lead=el('div',{class:'ho-dialog'},previous(),
+        small(items.length?'Qualifying titles in your current library.':'No current matches. Check your credits or library sync.'));
+      if(items.length)openStatTitles(name(id),items,lead);
+      else showModal(name(id),lead);
     }
     // Use display data only. Never attach the owner's detail handlers or goals.
     function visitorPreview(drafts,back){
@@ -553,7 +672,7 @@
         if(!buckets.has(section))buckets.set(section,[]);
         buckets.get(section).push(id);
       }
-      const sections=['Premium','Imperial','Genera','Cinema','Series','Discovery','Arcana','Rarities','Orbis']
+      const sections=['Premium','Imperial','Genera','Cinema','Series','Discovery','Arcana','Rarities','Orbis','Forum']
         .filter(section=>buckets.has(section));
       let section=sections[0],page=0,tiles=[];
       const count=el('span',{class:'ho-edit-count','aria-live':'polite'});
@@ -838,6 +957,16 @@
         }))));
     }
     function details(id,region=null){
+      if(civicMedal(id)){
+        const a=report.byId[id];
+        if(!a?.tier)return;
+        const panel=el('div',{class:'ho-dialog'},el('div',{class:'ho-focus'},medal(id)),
+          glint(titleInfo().find(([key])=>key===a.key)),el('p',{},a.description),unlockedOn(id,1),
+          showcaseShortcuts(id,button=>returnToPanel(a.name,panel,()=>button)),
+          row(feature(id,1),book().title===a.key?mk('Change title',()=>titles('Forum')):
+            mk('Wear title',()=>{choose({title:a.key});closeModal();},'ho-accent')));
+        showModal(a.name,panel);return;
+      }
       if(+id>=65&&+id<=69){
         const bonus=report.byId[id];
         if(!bonus)return;
@@ -993,15 +1122,16 @@
       // was in flight. Never restore a removed movie or replace its rating.
       function saveBatch(){
         if(!sameLibrary())return;
+        const changedKeys=[];
         for(const t of state.data.items){
           const codes=repairs.get(t.key);
           if(codes&&needsOrigin(t)&&eligible(t)){
-            t.countries=codes;
+            t.countries=codes;changedKeys.push(t.key);
             dirty=true;
           }
         }
         repairs.clear();
-        evaluate();
+        evaluate(changedKeys);
       }
       refreshMedals();
       try{
@@ -1114,12 +1244,13 @@
       const poster=t.posterPath?el('img',{alt:'',loading:'lazy',src:'https://image.tmdb.org/t/p/w185'+t.posterPath}):null;
       return el('div',{class:'ho-pick-row'},poster,el('div',{class:'ho-pick-info'},link,action));
     }
-    function suggest(id,country='',turn=0){
+    function suggest(id,country='',turn=0,back=null){
       if(id===27){closeModal();surprise();return;}
       const tv=(id>=13&&id<=24)||id===38||id===39;
       const media=tv?'tv':'movie';
       const label=country?orbis.name(country):id>=34&&id<=40&&!level(id)?'Arcana':name(id);
-      const root=el('div',{class:'ho-dialog'},api.loading('Finding a new pick…'));
+      const previous=back?mk('‹ Back',back,'ho-accent'):null;
+      const root=el('div',{class:'ho-dialog'},previous,api.loading('Finding a new pick…'));
       showModal(label,root);
       const ticket=++sequence,gen=state.generation;
       const valid=()=>sequence===ticket&&gen===state.generation&&root.isConnected&&document.getElementById('modal').open;
@@ -1151,7 +1282,8 @@
       };
       const pick=async()=>{
         if([11,12].includes(id))return watched;
-        if([23,24,39].includes(id))return pool.filter(t=>t.status==='watched'||t.television?.tracking);
+        if([23,24,39].includes(id))return pool.filter(t=>
+          (t.status==='watched'||t.television?.tracking)&&awards.seriesCandidate(id,getMeta(t),t.television?.guide));
         if(id===10){
           const completed=new Set(watched.map(t=>t.tmdbId));
           const sets=watched.map(t=>getMeta(t).collectionParts||[]).filter(parts=>parts.length>=3);
@@ -1185,6 +1317,22 @@
           return picks.map(r=>r.value).filter(Boolean);
         }
         if(target?.genreId)params.with_genres=String(target.genreId);
+        if(id===65)params.with_genres='27,10749';
+        if(id===66){
+          const years=[...new Set(watched.flatMap(t=>t.year?[t.year+100,t.year-100]:[])
+            .filter(y=>y>=1870&&y<=Number(today.slice(0,4))))].sort((a,b)=>b-a);
+          if(!years.length){empty='No matching release years in this library.';return [];}
+          const y=cycle(years);
+          params['primary_release_date.gte']=y+'-01-01';params['primary_release_date.lte']=y+'-12-31';params.page=1;
+        }
+        if(id===67)params['with_runtime.gte']=params['with_runtime.lte']=111;
+        // Private rarity: keep qualifying names and account flags on the device.
+        // Offer related genres via ordinary non-adult discovery.
+        if(id===69){
+          const related=awards.qualifyingTitles(state.data,id,{account:state.account,getMeta});
+          const genres=[...new Set(related.flatMap(tags))];
+          if(genres.length)params.with_genres=String(cycle(genres));
+        }
         if(country)params.with_origin_country=country;
         else if(id===6){
           const codes=orbis.codes.filter(c=>!report.countries[c]&&orbis.thresholds(c)[0]>=3);
@@ -1219,15 +1367,17 @@
       // Validate against the same fields used for medals. Look up missing details
       // only for shortlisted candidates and stop as soon as six are ready.
       const needsOrigin=id===6||id===40;
+      const verifySeries=tv&&!rewatch&&[15,16,17,20,21,22,38].includes(id);
       const confirm=async t=>{
         let votes=voteCounts.get(t.tmdbId)??getMeta(t).voteCount;
-        const needDetails=needsOrigin&&!origin(t)||id===1&&!director(t)||id===35&&!t.runtime||
+        const needDetails=verifySeries||needsOrigin&&!origin(t)||id===1&&!director(t)||[35,67].includes(id)&&!t.runtime||
           id===37&&votes==null||personName||params.with_genres&&!tags(t).length;
         if(needDetails){
           const details=await api.entry(t);
           if(!details||details.adult)return null;
           const detailed=api.normalizeTitle(details,media);
           if(!detailed||detailed.key!==t.key)return null;
+          if(verifySeries&&!awards.seriesCandidate(id,details))return null;
           t=detailed;
           votes=details.vote_count??votes;
           if(personName){
@@ -1238,10 +1388,12 @@
           }
           if(t.releaseDate>today||t.year>+today.slice(0,4))return null;
         }
-        if(params.with_genres&&!tags(t).includes(Number(params.with_genres)))return null;
+        if(params.with_genres&&!params.with_genres.split(',').every(g=>tags(t).includes(Number(g))))return null;
+        if(id===66&&t.year!==Number(params['primary_release_date.gte'].slice(0,4)))return null;
+        if(id===67&&t.runtime!==111)return null;
         if(id===1&&(!director(t)||directors.has(director(t))))return null;
         if(needsOrigin&&!origin(t)||params.with_origin_country&&origin(t)!==params.with_origin_country)return null;
-        if(id===6&&!country&&report.countries[origin(t)]||id===40&&represented.has(origin(t)))return null;
+        if(!back&&(id===6&&!country&&report.countries[origin(t)]||id===40&&represented.has(origin(t))))return null;
         if(id===35&&!(t.runtime>=240)||id===37&&!(Number.isInteger(votes)&&votes>=0&&votes<1000))return null;
         return t;
       };
@@ -1257,6 +1409,7 @@
           picks=fresh.slice(0,6);
         }else{
           const weight=t=>taste(t)+(prior.get(t.key)?.status==='watchlist'?1:0)+
+            (id===40&&!represented.has(origin(t))?10:0)+
             (partners.size&&[...partners].some(([title,y])=>title.toLowerCase()===t.title.toLowerCase()&&y===t.year)?100:0);
           const sorted=fresh.map(t=>({t,score:weight(t)})).sort((a,b)=>b.score-a.score).map(r=>r.t);
           let failures=0;
@@ -1271,10 +1424,11 @@
           if(!picks.length&&failures)throw Error('Unavailable title details');
           picks.sort((a,b)=>weight(b)-weight(a));
         }
-        root.replaceChildren(small(country?'Films from '+label:report.byId[id].hint||report.byId[id].description),
+        root.replaceChildren(...(previous?[previous]:[]),
+          small(country?'Films from '+label:id===69?'Related picks from your usual genres.':report.byId[id].hint||report.byId[id].description),
           ...(picks.length?picks.slice(0,6).map(t=>pickLink(t,valid)):[small(empty)]),
-          row(mk('Another choice',()=>suggest(id,country,turn+1),'ho-accent'),mk('Inquire',()=>{closeModal();api.inquire(media);})));
-      }).catch(()=>{if(valid())root.replaceChildren(small('Couldn’t load suggestions. Check your connection and try again.'),mk('Retry',()=>suggest(id,country,turn)));});
+          row(mk('Another choice',()=>suggest(id,country,turn+1,back),'ho-accent'),mk('Inquire',()=>{closeModal();api.inquire(media);})));
+      }).catch(()=>{if(valid())root.replaceChildren(...(previous?[previous]:[]),small('Couldn’t load suggestions. Check your connection and try again.'),mk('Retry',()=>suggest(id,country,turn,back)));});
     }
     function render(){
       const tabs=['Cinema','Imperial','Series','Arcana','Discovery','Genera','Orbis'];
@@ -1415,7 +1569,7 @@
         el('div',{class:'ho-film-opportunities'},hits.map(a=>mk([medal(a.id,a.rank),el('span',{},a.label,small(a.left===1?'One film to '+tierNames[a.rank]:a.left+' to '+tierNames[a.rank]))],()=>details(a.id),'ho-film-medal'))));
     }
     const checkingMovie=t=>job?.gen===state.generation&&eligible(t)&&due(t)<=Date.now()&&needsEntry(t,getMeta(t));
-    return {book,profile,render,schedule,collection,titles,identity,emblem,progressPanel,notificationSetting,checkingMovie,clearCache(){if(job)job.cleared=true;pausedAt=state.generation;clearTimeout(wake);wake=null;factsRevision++;index.clear();try{db?.transaction('facts','readwrite').objectStore('facts').clear();}catch{}}};
+    return {book,profile,render,schedule,forumAwards,collection,titles,identity,emblem,progressPanel,notificationSetting,checkingMovie,clearCache(){if(job)job.cleared=true;pausedAt=state.generation;clearTimeout(wake);wake=null;factsRevision++;index.clear();try{db?.transaction('facts','readwrite').objectStore('facts').clear();}catch{}}};
   }
   globalThis.FilmHonores={clean,merge,mount,remember};
 })();

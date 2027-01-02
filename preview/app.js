@@ -51,7 +51,7 @@
         if(error.name!=='QuotaExceededError')throw error;
         // Public results are expendable. Never evict an account, its edits or a guest archive.
         if(key===KEYS.cache)return false;
-        if(!key.startsWith(accountKey('')))throw error;
+        if(!key.startsWith(accountKey(''))&&key!==KEYS.active&&key!==KEYS.prefs)throw error;
         localStorage.removeItem(KEYS.cache);
         try { localStorage.setItem(key,raw); }
         catch(retry){
@@ -384,7 +384,7 @@
     return pages.includes(route)?route:'search';
   }
   function signInDestination(){
-    state.page=$('shell').hidden?entryPage():'search';
+    state.page=forumUI.pending()?'community':$('shell').hidden?entryPage():'search';
     if(location.hash!=='#'+state.page)history.replaceState(null,'','#'+state.page);
   }
   function navigate(page,{focus=true}={}) {
@@ -406,6 +406,7 @@
   }
   function renderPage() {
     document.documentElement.dataset.screen=state.page;
+    forumUI.visit(state.page==='community');
     const mediaSwitch=$('media-switch'), mediaVisible=state.page!=='settings'&&state.page!=='community';
     // Keep the controls mounted so the header can collapse and expand smoothly.
     // Hidden controls are immediately unavailable to both touch and keyboard.
@@ -420,13 +421,65 @@
     if(state.page==='profile')renderProfile();
     if(state.page==='settings')renderSettings();
   }
-  function rememberAccount() {
-    if(!state.account)return false;
+  const accountStores=new Map();
+  function rememberAccount(changedKeys=null) {
+    if(!state.account)return Promise.resolve(false);
     const cache={snapshot:state.data,base:state.base,dirty:state.dirty,cloudVersion:state.cloudVersion,account:{...state.account,email:undefined,isOwner:false}};
+    return saveAccountCache(cache,changedKeys);
+  }
+  function selectLocalAccount(id){
+    const database=accountStores.get(id)?.persisted===true;
+    const active=read(KEYS.active,null);
+    if(active?.id!==id||Boolean(active.database)!==database)write(KEYS.active,{id,database});
+  }
+  async function saveAccountCache(cache,changedKeys,migrating=false){
+    const id=cache.account.id,store=accountStores.get(id);
+    if(!store)return false;
+    if(store.indexed){
+      try{
+        await FilmLocalCache.save(cache,changedKeys);
+        if(accountStores.get(id)!==store)return false;
+        store.persisted=true;
+        // The account's old JSON survives until its replacement transaction
+        // commits. Guest titles and all other accounts stay untouched.
+        if(store.legacy){
+          try{if(localStorage.getItem(accountKey(id))===store.legacy)localStorage.removeItem(accountKey(id));}catch{}
+          store.legacy=null;
+        }
+        if(state.account?.id===id)selectLocalAccount(id);
+        return true;
+      }catch(error){
+        if(accountStores.get(id)!==store)return false;
+        // Never create a stale shadow copy over an existing IndexedDB record.
+        if(store.persisted||error?.code==='LOCAL_CONFLICT'){
+          if(migrating)throw error;
+          if(!storageWarned){
+            storageWarned=true;
+            showAccountNotice(error?.code==='LOCAL_CONFLICT'?error.message:
+              'Could not save your device library. Export your library in Modus before closing.');
+          }
+          return false;
+        }
+        // A legacy device can expose IndexedDB but refuse even the first put.
+        // Retain its working localStorage copy instead of removing it.
+        store.indexed=false;
+        if(migrating)return false;
+      }
+    }
     if(Math.max(cache.snapshot.items.length,cache.base.items.length)>=1200)packAccount(cache);
-    const persisted=write(accountKey(state.account.id),cache);
-    if(persisted)write(KEYS.active,{id:state.account.id});
+    const persisted=write(accountKey(id),cache);
+    if(persisted&&state.account?.id===id)selectLocalAccount(id);
     return persisted;
+  }
+  async function forgetAccount(id){
+    const store=accountStores.get(id);
+    accountStores.delete(id);
+    removeKey(accountKey(id));
+    try{await globalThis.FilmSync?.clear?.(id);}catch{}
+    if(store?.indexed){
+      try{await FilmLocalCache.remove(id);}
+      catch{toast('The account cache could not be removed. Close other Film Ledger tabs and retry.');}
+    }
   }
   // Store a large archive once on the device. The cloud and exports keep
   // their normal v2 shape. Local edits keep both versions of changed rows.
@@ -490,10 +543,10 @@
     }
     for(const k of ['base','snapshot'])cache[k].items=cache[k].items.map(unpack);
   }
-  function commit({render=true,honorOnly=false}={}) {
+  function commit({render=true,honorOnly=false,changedKeys=null}={}) {
     if(!honorOnly){honorUI.schedule();queueReleases();archiveGrid=null;}
     if(state.account) {
-      state.dirty=true;state.revision++;state.cloudStatus=navigator.onLine?(state.cloudVersion===null?'ready':'pending'):'offline';rememberAccount();queueSync();
+      state.dirty=true;state.revision++;state.cloudStatus=navigator.onLine?(state.cloudVersion===null?'ready':'pending'):'offline';rememberAccount(changedKeys);queueSync();
     } else {state.explore=state.data;write(KEYS.explore,state.explore);}
     renderHeader();if(render)renderPage();
   }
@@ -582,6 +635,15 @@
     }
     return remote;
   }
+  function syncClient(id,generation){
+    return FilmSync.client({id,live:()=>state.generation===generation&&state.account?.id===id,
+      token:accountToken,call:authCall,load:loadAccountLibrary,save:cloud.saveLibrary,
+      progress:(done,total)=>{
+        const node=$('library-progress');
+        node.hidden=!total;
+        node.textContent=total?'Syncing '+done.toLocaleString()+' of '+total.toLocaleString()+' titles':'';
+      }});
+  }
   function queueSync() {
     clearTimeout(syncTimer);
     if(state.cloudVersion!==null&&can('cloudSync')&&navigator.onLine&&!transition&&!state.syncing)
@@ -592,25 +654,31 @@
     if(state.cloudVersion===null&&!force)return;
     // The confirmed base is replaced as a whole. Only live, editable data
     // needs a snapshot while awaiting the server.
-    const generation=state.generation, accountId=state.account.id, rev=state.revision, base=state.base, local=clone(state.data), wasDirty=state.dirty;
+    const generation=state.generation, accountId=state.account.id, rev=state.revision, base=state.base, local=state.dirty?clone(state.data):state.base, wasDirty=state.dirty;
+    const client=syncClient(accountId,generation);
     clearTimeout(syncTimer);
     state.syncing=true;state.cloudStatus='syncing';state.cloudError='';renderHeader();if(state.page==='settings')renderSettings();
     try {
       let remote,merged,cloudRevision,saved=false;
       // Optimistic concurrency: re-read and reconcile distinct changes on a collision.
       for(let attempt=0;attempt<3;attempt++) {
-        const loaded=await loadAccountLibrary(accountId);
+        const loaded=await client.read(state.cloudVersion,base);
         if(generation!==state.generation)return;
-        remote=readSyncSnapshot(loaded);
+        remote=loaded.unchanged?base:readSyncSnapshot(loaded);
         cloudRevision=loaded.cloudRevision;
-        merged=wasDirty?reconcile(base,local,remote):remote;
+        if(!loaded.unchanged)void FilmSync.clear(accountId);
+        if(loaded.unchanged&&!wasDirty){
+          state.cloudStatus=state.dirty?'pending':'synced';
+          if($('account-notice').dataset.syncError==='true')dismissAccountNotice();
+          return;
+        }
+        merged=wasDirty?(loaded.unchanged?local:reconcile(base,local,remote)):remote;
         const shouldWrite=cloudRevision===null?allowInitialize||blankInitialLibrary(loaded,remote):wasDirty;
         if(!shouldWrite)break;
         try {
           if(generation!==state.generation)return;
           // Keep the existing cloud v2 envelope. Extract the companion record in cleanSnapshot.
-          const wire=merged.honores?{...merged,ranks:{...merged.ranks,'honores:v1':merged.honores}}:merged;
-          cloudRevision=await cloud.saveLibrary(accountId,wire,cloudRevision);
+          cloudRevision=await client.write(remote,merged,cloudRevision);
           if(syncRevision(cloudRevision)===null)throw new Error('Cloud save confirmation is invalid. Local changes are retained.');
           saved=true;
           break;
@@ -622,14 +690,14 @@
       const changed=rev!==state.revision;
       // Acknowledging an unchanged background save should not rebuild the
       // page under a user's finger. Still apply edits from other devices.
-      const acknowledged=!force&&!changed&&equal(local,merged);
+      const acknowledged=!changed&&(local===merged||(!force&&equal(local,merged)));
       if(!acknowledged)state.data=changed?reconcile(local,state.data,merged):merged;
       state.base=acknowledged?local:clone(saved?merged:remote);
       state.cloudVersion=cloudRevision;
       state.dirty=changed||(!saved&&wasDirty);
       state.cloudStatus=cloudRevision===null?'ready':state.dirty?'pending':'synced';
       if(cloudRevision!==null&&$('account-notice').dataset.syncError==='true')dismissAccountNotice();
-      rememberAccount();
+      rememberAccount(acknowledged?[]:null);
       if(!acknowledged){honorUI.schedule();if(!state.detail&&state.page!=='search')renderPage();}
     } catch(error) {
       if(generation!==state.generation)return;
@@ -640,11 +708,40 @@
       if(generation===state.generation){state.syncing=false;queueReleases();renderHeader();if(state.page==='settings')renderSettings();if(state.dirty&&state.cloudStatus==='pending')queueSync();}
     }
   }
-  function cachedAccount(id) {
-    const cache=read(accountKey(id),null);
-    if(!isObject(cache)||cache.account?.id!==id)return null;
-    if(cache.packed)unpackAccount(cache);
-    return {account:cache.account,data:cleanSnapshot(cache.snapshot),base:cleanSnapshot(cache.base),dirty:cache.dirty===true,cloudVersion:syncRevision(cache.cloudVersion)};
+  function readDeviceSnapshot(raw){
+    const clean=cleanSnapshot(raw);
+    if(!Array.isArray(raw?.items)||!Array.isArray(raw?.folders)||clean.items.length!==raw.items.length||clean.folders.length!==raw.folders.length)
+      throw Object.assign(Error('Some device records could not be read. Your local copy was kept.'),{code:'LOCAL_CORRUPT'});
+    return clean;
+  }
+  async function cachedAccount(id) {
+    const active=read(KEYS.active,null),mustRead=active?.id===id&&active.database;
+    let cache=null,indexed=false,legacy;
+    if(globalThis.FilmLocalCache&&'indexedDB' in globalThis){
+      try{cache=await FilmLocalCache.read(id,readDeviceSnapshot);indexed=true;}
+      catch(error){
+        // A corrupt or temporarily unavailable database cannot safely be
+        // replaced with a blank snapshot or an old localStorage entry.
+        if(mustRead||error.code==='LOCAL_CORRUPT')throw error;
+      }
+    }else if(mustRead)throw Error('Device storage is unavailable. Reopen Film Ledger to retry.');
+    if(!cache){
+      try{legacy=localStorage.getItem(accountKey(id));}catch{}
+      if(legacy!==undefined&&legacy!==null)cache=JSON.parse(legacy);
+    }
+    const store={indexed,persisted:Boolean(cache&&!legacy),legacy};
+    accountStores.set(id,store);
+    if(!cache)return null;
+    if(!isObject(cache)||cache.account?.id!==id)throw Error('Could not confirm the saved account. Local changes were kept.');
+    if(legacy){
+      if(cache.packed)unpackAccount(cache);
+      cache.snapshot=readDeviceSnapshot(cache.snapshot);
+      cache.base=readDeviceSnapshot(cache.base);
+    }
+    const {snapshot:data,base}=cache;
+    const dirty=cache.dirty===true,cloudVersion=syncRevision(cache.cloudVersion);
+    if(indexed&&legacy)await saveAccountCache({account:{...cache.account,email:undefined,isOwner:false},snapshot:data,base,dirty,cloudVersion},null,true);
+    return {account:cache.account,data,base,dirty,cloudVersion};
   }
   function mergeExplore(remote,local) {
     const out=clone(remote), map=new Map(out.items.map(i=>[i.key,i])), folderMap=new Map();
@@ -668,14 +765,20 @@
   }
   // Save the merged account snapshot before clearing the independent Explore copy.
   // If a device storage write fails, keep both the original data and the user's ability to retry.
-  function persistExploreMerge() {
-    if(!state.account||state.cloudVersion===null)return false;
+  async function persistExploreMerge() {
+    if(!state.account||state.cloudVersion===null||state.syncing||transition)return false;
+    const generation=state.generation;
     const previous={data:state.data,dirty:state.dirty,revision:state.revision,cloudStatus:state.cloudStatus};
     state.data=mergeExplore(state.data,state.explore);
     state.dirty=true;state.revision++;
     state.cloudStatus=navigator.onLine?'pending':'offline';
-    if(!rememberAccount()) {
+    transition=true;
+    const persisted=await rememberAccount();
+    if(generation!==state.generation)return false;
+    transition=false;
+    if(!persisted) {
       Object.assign(state,previous);
+      if(state.dirty)queueSync();
       toast('Merge not saved. Your local and account libraries are unchanged.');
       return false;
     }
@@ -692,7 +795,7 @@
     showModal('Your on-device library',el('p',{},'You have '+state.explore.items.length+' local title(s). Choose how they should be handled. Cloud data stays separate until you choose.'),
       el('button',{class:'button primary',type:'button',onclick:()=>{
         if(state.account?.id!==id)return;
-        persistExploreMerge();
+        void perform(persistExploreMerge);
       }},'Merge into account'),
       el('button',{class:'button secondary',type:'button',onclick:()=>{
         if(state.account?.id!==id)return;
@@ -714,23 +817,33 @@
     const current=()=>state.generation===generation&&state.account?.id===user.id;
     // Bootstrap already decoded this exact account. Keep the current snapshot
     // (including any edits made while authentication was in flight).
-    const cache=resume&&state.account?.id===user.id?
-      {data:state.data,base:state.base,dirty:state.dirty,cloudVersion:state.cloudVersion}:cachedAccount(user.id);
+    let cache;
+    try{
+      cache=state.account?.id===user.id?
+        {data:state.data,base:state.base,dirty:state.dirty,cloudVersion:state.cloudVersion}:await cachedAccount(user.id);
+    }catch(error){
+      if(generation===state.generation)transition=false;
+      throw error;
+    }
+    if(generation!==state.generation)return;
     clearAccountViews();resetOwner();state.account=cloud.entitlements.fromUser(user,verified);
     state.data=cache?.data||emptySnapshot();state.base=cache?.base||emptySnapshot();state.dirty=cache?.dirty||false;state.cloudVersion=cache?.cloudVersion??null;
     state.cloudStatus='syncing';state.cloudError='';state.chat=[];state.askError='';state.askBusy=false;state.discoveryStarted=false;
-    if(cache)write(KEYS.active,{id:user.id});else rememberAccount();
+    selectLocalAccount(user.id);
     closeModal();renderShell();void checkOwner();
     let initialize=false;
     try {
       if(!navigator.onLine)throw new Error('No network connection.');
-      const loaded=await loadAccountLibrary(user.id);
+      const loaded=await syncClient(user.id,generation).read(state.cloudVersion,state.base);
       if(!current())return;
-      const remote=readSyncSnapshot(loaded);
-      state.data=state.dirty?reconcile(state.base,state.data,remote):remote;
-      state.base=clone(remote);state.cloudVersion=loaded.cloudRevision;
+      const remote=loaded.unchanged?state.base:readSyncSnapshot(loaded);
+      if(!loaded.unchanged){
+        state.data=state.dirty?reconcile(state.base,state.data,remote):remote;
+        state.base=clone(remote);state.cloudVersion=loaded.cloudRevision;
+        void FilmSync.clear(user.id);
+        rememberAccount();
+      }
       state.cloudStatus=state.cloudVersion===null?'ready':state.dirty?'pending':'synced';
-      rememberAccount();
       initialize=blankInitialLibrary(loaded,remote);
       if(state.cloudVersion===null&&!initialize)showAccountNotice('Recovered '+remote.items.length+' titles and '+remote.folders.length+' folders. Open Modus and press Sync now to initialize cloud storage.');
     } catch(error) {
@@ -750,10 +863,11 @@
     }
   }
   function exitAccount() {
+    if(read(KEYS.active,null)?.id===state.account?.id)removeKey(KEYS.active);
     transition=false;clearAccountViews();dismissAccountNotice();resetAvatar();
     dismissMove?.();tycheAdds.clear();recSeed='';state.folder='all';tycheModeChanged(true);
     clearTimeout(syncTimer);stopReleaseJob();state.generation++;iqReset();resetOwner();state.account=null;state.base=emptySnapshot();state.cloudVersion=null;state.dirty=false;state.syncing=false;state.cloudStatus='local';state.cloudError='';
-    state.data=state.explore;state.chat=[];state.askBusy=false;state.askError='';state.discoveryStarted=false;removeKey(KEYS.active);
+    state.data=state.explore;state.chat=[];state.askBusy=false;state.askError='';state.discoveryStarted=false;
     state.page='search';state.tab='watchlist';state.folder='all';state.decade='all';state.ratingFilter='all';
     if(location.hash!=='#search')history.replaceState(null,'','#search');
     closeModal();renderShell();honorUI.schedule();
@@ -768,7 +882,7 @@
     }}
     if(state.syncing){toast('Wait for the current sync to finish.');return;}
     const id=state.account.id;transition=true;
-    try {const result=await cloud.signOut();removeKey(accountKey(id));exitAccount();toast('Signed out.');if(result?.offlineLocal)location.reload();}
+    try {const result=await cloud.signOut();exitAccount();await forgetAccount(id);toast('Signed out.');if(result?.offlineLocal)location.reload();}
     catch(error){toast('Sign out failed: '+safeError(error));}finally{transition=false;}
   }
   function authModal(mode='signin',prefill='') {
@@ -845,6 +959,7 @@
       const data=await response.json().catch(()=>null);
       if(!response.ok){
         const error=new Error('Request failed.');
+        error.apiCode=data?.code;error.detail=data?.message;
         error.reason=response.status===429?'too_many':data?.error_code||data?.error||'unavailable';
         throw error;
       }
@@ -956,7 +1071,7 @@
         const done=await authCall('/functions/v1/basher-delete-account','POST',{confirmation:phrase},token);
         if(done?.deleted!==true)throw Error();
         deleted=true;
-        removeKey(accountKey(id));
+        await forgetAccount(id);
         for(const part of ['following','history'])removeKey(KEYS.prefs+':'+id+':'+part);
         // Avoid signing out an unrelated account if a second tab just switched users.
         const authKey=KEYS.prefs.replace(/v2-preferences$/,'auth-v2');
@@ -1046,10 +1161,17 @@
   }
   async function bootstrap() {
     state.page=entryPage();appearance();renderShell();
-    const active=read(KEYS.active,null), cached=active?.id?cachedAccount(active.id):null;
+    const active=read(KEYS.active,null);
+    let cached;
+    if(active?.id){
+      transition=true;
+      try{cached=await cachedAccount(active.id);}
+      catch{showAccountNotice('Could not open your saved library. Close other Film Ledger tabs and reopen the app. Your local copy was kept.');return;}
+      finally{transition=false;}
+    }
     if(active?.id&&cached) {
       const account=cached.account;
-      state.account={...account,isOwner:false};state.data=cached.data;state.base=cached.base;state.dirty=cached.dirty;state.cloudVersion=cached.cloudVersion;state.cloudStatus='offline';renderShell();
+      state.account={...account,isOwner:false};state.data=cached.data;state.base=cached.base;state.dirty=cached.dirty;state.cloudVersion=cached.cloudVersion;state.cloudStatus='offline';selectLocalAccount(active.id);renderShell();
     }
     if(cloud.configured()) {
       try {
@@ -1062,12 +1184,12 @@
           let user=session.user,verified=false;
           if(navigator.onLine)try{user=await cloud.verifiedUser();verified=true;}catch{/* session remains available but no owner */}
           await enterAccount(user,{verified,resume:!!cached});
-        }else if(state.account&&!state.dirty){removeKey(accountKey(state.account.id));exitAccount();}
+        }else if(state.account&&!state.dirty){const id=state.account.id;exitAccount();await forgetAccount(id);}
         else if(state.account){state.cloudStatus='error';state.cloudError='Account session expired. Export unsynced data or sign in again.';renderHeader();}
         authSubscription=await cloud.onAuthChange((event,session)=>{
           if(authPending||transition)return;
           if(event==='SIGNED_OUT'&&state.account){
-            if(!state.dirty){removeKey(accountKey(state.account.id));exitAccount();}
+            if(!state.dirty){const id=state.account.id;exitAccount();void forgetAccount(id);}
             else{resetOwner();refreshOwnerViews();state.cloudStatus='error';state.cloudError='Session ended. Sign in again or export your unsynced library.';rememberAccount();renderHeader();if(state.page==='settings')renderSettings();}
           }
           if(event==='TOKEN_REFRESHED'&&state.account?.id===session?.user?.id&&navigator.onLine)void perform(async()=>{const user=await cloud.verifiedUser();if(state.account?.id===user.id){state.account={...cloud.entitlements.fromUser(user,true),isOwner:can('ask')};rememberAccount();renderHeader();void checkOwner();}});
@@ -1432,7 +1554,7 @@
     }
     tycheAdds.set(key,{time:item.addedAt,generation:state.generation,owner:state.account?.id||''});
     if(state.recommended.items.some(t=>t.key===key))state.recommended.keep?.add(key);
-    state.data.items.push(item);commit();if(folderId)toast('Added to Watchlist');else offerUndoAdd(key);
+    state.data.items.push(item);commit({changedKeys:[key]});if(folderId)toast('Added to Watchlist');else offerUndoAdd(key);
     if(state.detail?.key===key)renderDetail();
     void hydrateSaved(key);
   }
@@ -1454,7 +1576,7 @@
     if(item.type==='movie'&&item.status!=='watched'&&changes.status==='watched'){
       recordHonorWatch(item);
     }
-    Object.assign(item,changes,{updatedAt:now()});commit({render});return true;
+    Object.assign(item,changes,{updatedAt:now()});commit({render,changedKeys:[key]});return true;
   }
   function removeItem(key) {
     if(transition)return;
@@ -1719,6 +1841,8 @@
 
   let archiveGrid=null,archiveWindow=null;
   function clearAccountViews(){
+    $('library-progress').hidden=true;
+    forumUI.reset();
     $('ho-notice')?.remove();
     archiveWindow?.stop();archiveWindow=null;archiveGrid=null;
     $('library-content')?.replaceChildren();
@@ -1847,7 +1971,7 @@
         el('button',{class:'button secondary compact',type:'button',onclick:()=>folderEditor(folder)},'Rename'),
         el('button',{class:'button danger compact',type:'button',disabled:count>0,title:count?'Move titles out before deleting':'Delete empty folder',onclick:()=>{
           if(state.data.items.some(i=>i.folderIds.includes(folder.id)))return;
-          confirmAction('Delete empty folder?',folder.name+' will be removed. No titles will be deleted.','Delete folder',()=>{if(state.data.items.some(i=>i.folderIds.includes(folder.id)))return;state.data.folders=state.data.folders.filter(f=>f.id!==folder.id);commit();showFolders();toast('Folder deleted.');});
+          confirmAction('Delete empty folder?',folder.name+' will be removed. No titles will be deleted.','Delete folder',()=>{if(state.data.items.some(i=>i.folderIds.includes(folder.id)))return;state.data.folders=state.data.folders.filter(f=>f.id!==folder.id);commit({changedKeys:[]});showFolders();toast('Folder deleted.');});
         }},'Delete'))));
     }
     const limit=cloud.entitlements.folderLimit(state.account);
@@ -1870,7 +1994,7 @@
       if(state.data.folders.some(f=>f.id!==folder?.id&&f.name.toLowerCase()===name.toLowerCase())){error.textContent='A folder with that name already exists.';return;}
       if(folder)state.data.folders.find(f=>f.id===folder.id).name=name;
       else {if(state.data.folders.length>=cloud.entitlements.folderLimit(state.account)){error.textContent='Folder limit reached.';return;}state.data.folders.push({id:uid(),name});}
-      commit();showFolders();toast('Folder saved.');
+      commit({changedKeys:[]});showFolders();toast('Folder saved.');
     });
     openQuickModal(folder?'Rename folder':'Create folder',form);input.focus();
   }
@@ -2444,7 +2568,7 @@
       const warning=honorRewatchWarning(key);
       if(warning){note.textContent=warning;return;}
       recordHonorWatch(live,undefined,true);
-      commit();renderDetail();
+      commit({changedKeys:[]});renderDetail();
     }},'Log rewatch');
     return el('div',{class:'ty-detail-folder honor-film-watches'},
       el('div',{},el('strong',{},tally),note),button,history);
@@ -2514,7 +2638,8 @@
   const releaseOptions=[['all','All release types'],...Object.entries(releaseLabels)];
   const releaseMarket=detailRegion();
   const releaseCacheKey=KEYS.cache+'-releases-v1';
-  const releases=new Map(),releaseRequests=new Map();
+  const releases=new Map(),releaseRequests=new Map(),pendingReleases=new Map();
+  let releaseCacheReady=false;
   let releaseJob=null, releaseMessage='';
   let releaseWake,releaseWakeAt=0,releasePaused=false,releaseAway=document.hidden;
   let releaseBackoff=0,releaseFailures=0,releaseChanges=0;
@@ -2546,29 +2671,60 @@
     if(origin?.length)return origin;
     return t.countries.filter(code=>!/^(?:theatrical(?: \(limited\))?|limited(?: theatrical)?|streaming|television|tv|digital|physical|home video|direct[- ]to[- ](?:video|streaming)|festival|vod|dvd|unknown|cinema)$/i.test(code.trim()));
   }
-  function readReleases(){
-    const saved=read(releaseCacheKey,null);
-    if(saved?.region!==releaseMarket||!Array.isArray(saved.entries))return;
-    for(const r of saved.entries.slice(-5000)){
+  function restoreReleases(entries){
+    for(const r of entries){
       if(!Number.isSafeInteger(r?.id)||r.id<1||!Object.hasOwn(releaseLabels,r.kind)||r.kind==='unchecked'||!Number.isFinite(r.checked))continue;
       const date=titleDate(r.date);
-      if(!date&&r.kind!=='unknown')continue;
+      if((!date&&r.kind!=='unknown')||releases.get(r.id)?.checked>=r.checked)continue;
       releases.set(r.id,{id:r.id,kind:r.kind,date,checked:r.checked,countries:releaseCountries(r.countries),expanded:titleDate(r.expanded)});
     }
   }
-  readReleases();
-  function saveReleases(){
-    // No notes, ratings, account identifiers, or library records go into this cache.
-    const entries=Array.from(releases.values()).slice(-5000);
-    try{localStorage.setItem(releaseCacheKey,JSON.stringify({region:releaseMarket,entries}));releaseChanges=0;}
-    catch{releaseMessage='Storage is full. New results are available for this session.';}
+  async function readReleases(){
+    const epoch=metadataCacheEpoch;
+    let legacy,saved;
+    try{legacy=localStorage.getItem(releaseCacheKey);saved=JSON.parse(legacy);}catch{}
+    if(saved?.region===releaseMarket&&Array.isArray(saved.entries))restoreReleases(saved.entries);
+    const imported=[...releases.values()];
+    try{
+      const entries=await FilmLocalCache.readReleases(releaseMarket);
+      if(epoch!==metadataCacheEpoch)return;
+      restoreReleases(entries);
+      if(imported.length){
+        await FilmLocalCache.writeReleases(releaseMarket,imported);
+        if(epoch===metadataCacheEpoch&&localStorage.getItem(releaseCacheKey)===legacy)removeKey(releaseCacheKey);
+      }
+    }catch{} // Legacy storage remains available if the device refuses IndexedDB.
+  }
+  const releaseHydration=readReleases().then(()=>{
+    releaseCacheReady=true;
+    if(shareReady){refreshReleaseViews();queueReleases();}
+  });
+  async function saveReleases(){
+    if(!pendingReleases.size)return;
+    const epoch=metadataCacheEpoch,batch=[...pendingReleases.values()];
+    pendingReleases.clear();releaseChanges=0;
+    // Only newly checked entries are persisted. Individual sessions no longer
+    // evict older films after a large library passes 5,000 release checks.
+    try{await FilmLocalCache.writeReleases(releaseMarket,batch);}
+    catch{
+      if(epoch!==metadataCacheEpoch)return;
+      try{
+        const entries=Array.from(releases.values()).slice(-5000);
+        localStorage.setItem(releaseCacheKey,JSON.stringify({region:releaseMarket,entries}));
+      }catch{releaseMessage='Storage is full. New results are available for this session.';}
+    }
+  }
+  function clearReleases(){
+    metadataCacheEpoch++;pendingReleases.clear();releaseChanges=0;stopReleaseJob();
+    releases.clear();removeKey(releaseCacheKey);
+    globalThis.FilmLocalCache?.clearReleases().catch(()=>{releaseMessage='Could not clear the saved release results.';});
   }
   function recordRelease(t,raw,save=true,fromCredits=false){
     if(t.type!=='movie'||!isTitleDetail(raw,t)||!Array.isArray(raw.release_dates?.results))return false;
     if(!fromCredits)FilmHonores.remember(t.key,raw);
     const entry={id:t.tmdbId,...classifyRelease(raw.release_dates.results,releaseMarket),countries:releaseCountries(raw.origin_country),checked:Date.now()};
     releases.delete(t.tmdbId);releases.set(t.tmdbId,entry);
-    retryReleases.delete(t.tmdbId);releaseChanges++;
+    retryReleases.delete(t.tmdbId);pendingReleases.set(t.tmdbId,entry);releaseChanges++;
     if(save)saveReleases();
     return true;
   }
@@ -2704,7 +2860,7 @@
   window.addEventListener('online',()=>{refreshReleaseStatus();queueReleases();});
 
   function releasesEnabled(){
-    return shareReady&&!releaseAway&&!document.hidden&&!releasePaused&&navigator.onLine&&
+    return releaseCacheReady&&shareReady&&!releaseAway&&!document.hidden&&!releasePaused&&navigator.onLine&&
       !$('shell').hidden&&cloud.configured()&&!(state.account&&['error','offline'].includes(state.cloudStatus));
   }
   function queueReleases(delay=2400){
@@ -3799,7 +3955,7 @@
   function renderProfile() {
     void ensureAvatar();
     const honors=honorUI.profile();
-    set('profile-account',el('div',{class:'panel profile-card'},el('div',{class:'profile-left'},avatarButton(),
+    set('profile-account',el('div',{class:'panel profile-card'},el('div',{class:'profile-left'},forumUI.avatar(avatarButton()),
       el('div',{},el('h2',{class:'ho-name'},honorUI.identity()),honors.title||el('p',{class:'fine'},state.account?'Account · '+(can('ask')?'Owner':state.account.plan==='full'?'Full access':state.account.plan):'Local collection · No account'),state.account?.bio?el('p',{class:'muted profile-bio'},state.account.bio):null)),
       state.account?btn('Account','go-account',{compact:true}):btn('Sign in','auth',{compact:true,attrs:{'data-mode':'signin'}})),honors.case);
     set('profile-tabs',[['rankings','Rankings'],['statistics','Statistics'],['honores','Honores']].map(([id,name])=>pressed(name,'profile-tab',id,state.profileTab===id,'tab')));
@@ -3828,7 +3984,7 @@
     if(pos<0||target<0||target>=ids.length)return;
     [ids[pos],ids[target]]=[ids[target],ids[pos]];
     const positions=rankMotionPositions();
-    state.data.ranks[scope]=ids;commit({honorOnly:true});animateRankMove(positions);toast('Ranking updated.');
+    state.data.ranks[scope]=ids;commit({honorOnly:true,changedKeys:[]});animateRankMove(positions);toast('Ranking updated.');
   }
   // Basher 1.5: edit a complete ranking in a reversible draft, not one arrow at a time.
   // Stats describe the entire current media library. A stale Archive search
@@ -3899,7 +4055,7 @@
         !equal(original,current.items.map(item=>item.key))||draft.some(key=>!current.pool.some(item=>item.key===key))){
         message.textContent='Your library changed while editing. Close this editor and reopen it.';return;
       }
-      state.data.ranks[scope]=draft.slice();closeModal();commit({honorOnly:true});toast('Ranking saved.');
+      state.data.ranks[scope]=draft.slice();closeModal();commit({honorOnly:true,changedKeys:[]});toast('Ranking saved.');
     });
     openQuickModal('Edit '+label,el('div',{class:'basher-ranking-editor'},
       el('p',{class:'fine'},'Arrange your favorites or replace any spot with another rated title. Ratings and watched history are unchanged.'),
@@ -4067,11 +4223,11 @@
   }
 
   function average(items) {const rated=items.filter(x=>x.rating!==null);return rated.length?rated.reduce((sum,i)=>sum+i.rating,0)/rated.length:null;}
-  function openStatTitles(heading,items){
+  function openStatTitles(heading,items,lead=null){
     const rows=[...items].sort((a,b)=>a.title.localeCompare(b.title)||a.year-b.year);
     showTitleList(heading+' · '+rows.length,rows,t=>t.title,t=>
       el('button',{type:'button',class:'basher-stat-link',onclick:()=>void perform(()=>openDetails(t.key))},
-        el('span',{},t.title,t.year?' ('+t.year+')':''),el('small',{},t.rating!=null?score(t):t.status==='watching'?(t.watching==='next'?'Up Next':'Now'):statuses[t.status])));
+        el('span',{},t.title,t.year?' ('+t.year+')':''),el('small',{},t.rating!=null?score(t):t.status==='watching'?(t.watching==='next'?'Up Next':'Now'):statuses[t.status])),lead);
   }
   function metric(value,label,go) {
     return el(go?'button':'div',{type:go?'button':null,class:go?'metric basher-watched-metric':'metric',
@@ -4639,7 +4795,11 @@
         if(id){
           const prior={data:state.data,dirty:state.dirty};
           state.data=data;state.dirty=true;
-          if(!rememberAccount()){Object.assign(state,prior);return fail(full);}
+          transition=true;
+          const persisted=await rememberAccount();
+          if(generation!==state.generation||id!==state.account?.id)return;
+          transition=false;
+          if(!persisted){Object.assign(state,prior);return fail(full);}
           state.revision++;state.cloudStatus='pending';queueSync();
         }else{
           if(!write(KEYS.explore,data))return fail(full);
@@ -4721,7 +4881,7 @@
     'profile-media':b=>switchMedia(b.dataset.value),
     'rank-type':b=>{state.rankType=b.dataset.value;renderProfile();},
     'rank-decade':b=>{state.rankDecade=Number(b.dataset.value);renderProfile();},
-    'reset-ranking':()=>{if(folderScope()!=='all')return;delete state.data.ranks[rankingCandidates().scope];commit({honorOnly:true});toast('Rating order restored.');},
+    'reset-ranking':()=>{if(folderScope()!=='all')return;delete state.data.ranks[rankingCandidates().scope];commit({honorOnly:true,changedKeys:[]});toast('Rating order restored.');},
     theme:b=>{state.prefs.theme=b.dataset.value;savePrefs();renderSettings();},
     accent:b=>{state.prefs.accent=b.dataset.value;savePrefs();syncAccentChoices();},
     size:b=>{state.prefs.size=b.dataset.value;savePrefs();renderSettings();},
@@ -4749,7 +4909,7 @@
     sync:()=>void perform(async()=>{await sync({force:true,allowInitialize:true});toast(state.cloudStatus==='synced'?'Library synced. Original legacy data unchanged.':state.cloudStatus==='pending'?'Local changes are queued for synchronization.':state.cloudError||'Sync is unavailable right now.');renderPage();}),
     merge:offerMerge,'sign-out':()=>void perform(signOut),
     export:()=>exportData(state.data,state.account?'account':'local'),'export-local':()=>exportData(state.explore,'local'),
-    'clear-cache':()=>{honorUI.clearCache();iqReset();tvGuides.clear();tvSeasonCache.clear();tvChecks.clear();directoryCache.clear();directoryPending.clear();ledgerCredits.clear();metadataCacheEpoch++;stopReleaseJob();releases.clear();removeKey(releaseCacheKey);metadataRequests.clear();heroLookups.clear();discoveryCache={};sortExtras.clear();sortWork.clear();removeKey(KEYS.cache);state.runtimeCache.clear();state.searchRequest++;state.discoveryRequest++;clearTycheRequests();state.search={status:'idle',items:[]};state.recommended={status:'idle',items:[]};state.seasonal={status:'idle',items:[]};state.discoveryStarted=false;state.searchNeedsRefresh=!!queryConfig('search');toast('Discovery cache cleared.');},
+    'clear-cache':()=>{honorUI.clearCache();iqReset();tvGuides.clear();tvSeasonCache.clear();tvChecks.clear();directoryCache.clear();directoryPending.clear();ledgerCredits.clear();clearReleases();metadataRequests.clear();heroLookups.clear();discoveryCache={};sortExtras.clear();sortWork.clear();removeKey(KEYS.cache);state.runtimeCache.clear();state.searchRequest++;state.discoveryRequest++;clearTycheRequests();state.search={status:'idle',items:[]};state.recommended={status:'idle',items:[]};state.seasonal={status:'idle',items:[]};state.discoveryStarted=false;state.searchNeedsRefresh=!!queryConfig('search');toast('Discovery cache cleared.');},
     'delete-library':deleteLibrary
   };
   document.addEventListener('click',event=>{
@@ -4777,6 +4937,7 @@
   });
   $('search-form').addEventListener('submit',event=>{event.preventDefault();state.query=$('query').value;void runSearch();});
   window.addEventListener('hashchange',()=>{
+    if(forumUI.capture()){if(!$('shell').hidden)navigate('community');return;}
     if(location.hash.startsWith('#share=')){
       receivedShare=readQuickShare();
       if(!$('shell').hidden)history.replaceState(history.state,'','#'+state.page);
@@ -4967,6 +5128,7 @@
   // Never reload the document, clear storage, or initialize a cloud library.
   async function refreshCurrentPage(){
     if(transition||!navigator.onLine){toast('Offline — saved information is unchanged.');return;}
+    if(state.page==='community')return forumUI.refresh();
     if(state.page==='search'&&iqProfileActive())return iqRefresh();
     const page=state.page,generation=state.generation;
     if(page==='search'){
@@ -6710,7 +6872,29 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     navigate('search');window.scrollTo(0,0);
     if(refresh)void getRecommended(1,true);
   }
+  const forumUI=FilmForum.mount({
+    state,el,showModal,closeModal,toast,confirmAction,navigate,authModal,loading,findItem,authCall,accountToken,
+    ready:()=>shareReady&&!transition&&!$('shell').hidden,
+    awards:me=>honorUI.forumAwards(me),
+    film:async(id,add)=>{
+      const key=titleKey('movie',id),generation=state.generation;
+      if(!findItem(key)&&!state.runtimeCache.has(key)){
+        const raw=await basherApi('entry',{media:'movie',id});
+        if(generation!==state.generation)return;
+        const title=normalizeTitle(raw,'movie');
+        if(!title||title.key!==key||!isTitleDetail(raw,title))throw Error('Film details unavailable.');
+        state.runtimeCache.set(key,title);
+      }
+      if(add){
+        if(transition||state.cloudVersion===null)throw Error('Finish syncing your library first.');
+        if(!findItem(key))addResult(key);
+        if(!findItem(key))throw Error('Could not add this film.');
+      }else await openDetails(key);
+    }
+  });
+  forumUI.capture();
   const honorUI=FilmHonores.mount({
+    forumFilms:forumUI.films,forumRecommendations:forumUI.recommendations,
     state,el,showModal,closeModal,commit,toast,renderProfile,isLean,openStatTitles,openDetails,titleCountries,ownerIcon:()=>tycheIcon('owner'),
     cloud,cachedTMDB,normalizeResults,normalizeTitle,transition:()=>transition,findItem,addResult,statuses,loading,now,
     canCheckCredits:()=>shareReady&&!$('shell').hidden&&!authPending&&!directoryPending.size&&Date.now()>=cooldown,
@@ -6736,5 +6920,5 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   installTapDismiss();
   try{installPullRefresh()}catch(err){console.warn('Pull refresh unavailable',err)}
   $('modal').addEventListener('close',deliverQuickShare);
-  void perform(bootstrap).then(()=>{shareReady=true;deliverQuickShare();honorUI.schedule();queueReleases();});
+  void perform(bootstrap).then(()=>{shareReady=true;forumUI.visit(state.page==='community');deliverQuickShare();honorUI.schedule();queueReleases();});
 })();

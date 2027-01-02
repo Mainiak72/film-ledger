@@ -525,3 +525,21 @@ html body .ho-visitor .ho-visitor-secondary button.ho-visitor-medal{grid-templat
 .ho-milestones>.ho-heading{margin:.15rem 0}
 .ho-milestones>.ho-small{margin:.2rem 0 .5rem}
 .ho-milestones>.ho-milestone-grid{--ho-cols:3;margin:.35rem auto 0}
+
+/* Keep the owner's two title shortcuts distinct from showcase management. */
+.ho-evidence{
+  display:flex;flex-wrap:wrap;justify-content:center;align-items:center;
+  width:100%;gap:0 .65rem;padding:.28rem 0;
+  background:var(--ledger-line) top center/100% 1px no-repeat,
+             var(--ledger-line) bottom center/100% 1px no-repeat;
+}
+html body .ho-dialog .ho-evidence button.ho-action{
+  min-height:44px;max-width:100%;padding:.35rem .2rem;text-wrap:balance
+}
+.ho-title.ho-augustus{--ho-tone:#d989cf;--ho-light:#ffe5b4;--ho-period:7.5s}
+.ho-title.ho-aquila{--ho-tone:#edc765;--ho-light:#fff8dc}
+@supports (-webkit-background-clip:text) or (background-clip:text) {
+  @media (prefers-reduced-motion:no-preference){
+    .ho-title.ho-augustus:not(.ho-still)>span{background-image:linear-gradient(110deg,#ce82c8 29%,#ed8396 43%,#fff4cb 50%,#ed8396 57%,#ce82c8 71%)}
+  }
+}
