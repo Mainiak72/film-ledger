@@ -3,17 +3,17 @@
 const scope = new URL(self.registration.scope);
 const PREFIX = 'film-ledger-preview-static-';
 const SCOPE_PREFIX = PREFIX + encodeURIComponent(scope.pathname) + ':';
-const CACHE = SCOPE_PREFIX + 'premium-13';
+const CACHE = SCOPE_PREFIX + 'honores-launch-2';
 const CORE = [
-  './index.html', './styles.css?v=premium-13', './tyche-wordmark.css?v=210-final',
+  './index.html', './styles.css?v=honores-launch-2', './tyche-wordmark.css?v=210-final',
   './cloud.js?v=210-final', './lines.css?v=basher-final-1',
-  './honores.css?v=premium-10',
-  './orbis.css?v=premium-2',
-  './honores-engine.js?v=premium-6',
-  './honores-art.js?v=premium-6',
-  './orbis.js?v=premium-6',
-  './honores.js?v=premium-10',
-  './app.js?v=premium-13', './manifest.webmanifest',
+  './honores.css?v=honores-launch-2',
+  './orbis.css?v=honores-launch-2',
+  './honores-engine.js?v=honores-launch-2',
+  './honores-art.js?v=honores-launch-2',
+  './orbis.js?v=honores-launch-2',
+  './honores.js?v=honores-launch-2',
+  './app.js?v=honores-launch-2', './manifest.webmanifest',
   './imperial-cinema.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
   './honors/agrippa.webp',
   './honors/atlas.webp',
@@ -86,4 +86,21 @@ self.addEventListener('fetch', event => {
   }
   if (coreURLs.has(url.href))
     event.respondWith(caches.match(req, {cacheName:CACHE}).then(cached => cached || fetch(req)));
+});
+
+self.addEventListener('message',event=>{
+  if(event.data?.type!=='honores-unread'||!Number.isInteger(event.data.count)||event.data.count<1)return;
+  event.waitUntil(self.registration.showNotification('Film Ledger · Honores',{
+    body:event.data.count===1?'A new honor awaits.':'New honors await in your achievement history.',
+    icon:'./icons/icon-192.png',tag:'film-ledger-honores'
+  }).catch(()=>{}));
+});
+self.addEventListener('notificationclick',event=>{
+  if(event.notification.tag!=='film-ledger-honores')return;
+  event.notification.close();
+  event.waitUntil((async()=>{
+    const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    const client=clients.find(c=>c.url.startsWith(scope.href));
+    if(client)await client.focus();else await self.clients.openWindow(scope.href);
+  })());
 });

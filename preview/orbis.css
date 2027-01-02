@@ -117,3 +117,6 @@
  .orbis .orbis-row .orbis-country small,.orbis .orbis-row .orbis-rank{grid-row:2;grid-column:2;font-size:.79rem}
  .orbis .orbis-row .orbis-rank{justify-self:end}
 }
+.orbis-t6{color:#b6c1d0;--ho-gleam:#edf3ff}.orbis-t7{color:#faf2e0;--ho-gleam:#ffde8c}
+.orbis-steps-6,.orbis-steps-7{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:.7rem}
+.orbis-t6 svg>circle{fill:#101116;stroke:#8490a4}.orbis-t7 svg>circle{fill:#29271f;stroke:#f0e5cc}

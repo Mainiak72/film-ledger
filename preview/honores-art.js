@@ -8,7 +8,7 @@
   function stoneFinish(svg,marble){
     const ns=svg.namespaceURI;
     const defs=document.createElementNS(ns,'defs');
-    const glyph=svg.querySelector('.ho-genre-glyph');
+    const glyph=svg.querySelector('.ho-genre-glyph,.ho-medal-glyph');
     const rim=svg.firstElementChild;
     svg.prepend(defs);
     svg.classList.add(marble?'ho-marble':'ho-onyx');
@@ -76,7 +76,7 @@
 
   function medalFrame(level,glyph,isGenre,stone) {
     const n = Math.min(3,level);
-    const ink = isGenre ? ' class="ho-genre-glyph" stroke="currentColor"' : '';
+    const ink = isGenre ? ' class="ho-genre-glyph" stroke="currentColor"' : ' class="ho-medal-glyph"';
     const numeral = level>5?
       'M'+(level===7?'37':'40')+' 72l4.2 10 4.2-10m-9.6 0h2.5m5.9 0h2.4M'+(level===7?'51':'54')+' 72v10m-1.5 0h3m-3-10h3'+(level===7?'M57 72v10m-1.5 0h3m-3-10h3':''):
       level===5?'M43 72l5 10 5-10M41.5 72h3M51.5 72h3':
@@ -95,7 +95,7 @@
       <circle cx="48" cy="48" r="44.5" stroke-width="2"/>
       ${level>3||isGenre?'<use class="ho-rim" href="#ho-rim-shine"/>':''}
       <g${level===6?' color="#bfc7d1"':level>3?' color="#e0c181"':''}>
-        ${glyph ? '<g'+ink+'>'+glyph+'</g>' : hourglass}
+        ${'<g'+ink+'>'+(glyph||hourglass)+'</g>'}
         ${stone?'<path fill="'+stone+'" stroke="none" d="M48 71L52.5 77L48 83L43.5 77Z"/>':'<path d="'+numeral+'" stroke-width="1.85"/>'}
       </g>
       <g class="ho-sprigs">${sprig}${sprig ? '<g transform="translate(96 0) scale(-1 1)">' + sprig + '</g>' : ''}</g>
@@ -437,7 +437,7 @@
   globalThis.LedgerArt = (id,level=1) => {
     const medal = Number(id);
     const bonus=rarities[medal];
-    const rank = bonus?3:Math.min(medal>=41&&medal<=58?7:5, Math.max(1, Math.trunc(level) || 1));
+    const rank = bonus?3:Math.min(globalThis.LedgerAwards.definitions.find(d=>d.id===medal)?.targets.length??5,7,Math.max(1, Math.trunc(level) || 1));
     if (medal===59) {
       const image = document.createElement('img');
       image.alt = '';
@@ -457,8 +457,8 @@
         svg.classList.add('ho-genre-art');
         svg.style.setProperty('--ho-metal',colors[rank-1]);
         svg.style.setProperty('--ho-emblem',rank===6?'#bcc6d0':rank===7?'#debd78':iconInks[name] || color);
-        if(rank>5)stoneFinish(svg,rank===7);
       } else svg.style.color = bonus?'var(--ho-gold)':colors[rank-1];
+      if(rank>5)stoneFinish(svg,rank===7);
       templates.set(key,svg);
     }
     const result = templates.get(key).cloneNode(true);

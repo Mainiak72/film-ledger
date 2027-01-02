@@ -212,6 +212,23 @@
     }
     return node;
   }
+  // Disclosure choices are UI-only, never part of a synced snapshot.
+  let launchDisclosureGeneration=-1;
+  const launchOpen=new Set();
+  function launchDisclosure(key,label,contents,{open=false,local=null}={}){
+    if(launchDisclosureGeneration!==state.generation){
+      launchDisclosureGeneration=state.generation;launchOpen.clear();
+    }
+    const choices=local||launchOpen,scope=state.media+':'+key;
+    const panel=el('details',{class:'launch-disclosure'},
+      el('summary',{},label),el('div',{class:'launch-disclosure-body'},contents));
+    panel.open=choices.has(scope)||open;
+    panel.addEventListener('toggle',()=>{
+      if(!panel.isConnected)return;
+      if(panel.open)choices.add(scope);else choices.delete(scope);
+    });
+    return panel;
+  }
   // Preserve the visual state of selected buttons across render-driven DOM replacement.
   // New event handlers remain intact; only the underline's starting size and color carry over.
   const motionTimes=new WeakMap();
@@ -1094,9 +1111,10 @@
   // Touch scrolling should not have to start a separate animation for every
   // image and card that enters the viewport. Keep the navigation and reel motion.
   const touchScreen=window.matchMedia('(any-pointer: coarse)');
-  function poster(title) {
+  function poster(title,opportunity=false) {
     const box=el('div',{class:'poster'});
-    const fallback=()=>box.replaceChildren(el('div',{class:'poster-fallback'},tycheIcon('clapper'),el('span',{},title.title),el('small',{},'Poster unavailable')));
+    const indicator=opportunity?honorUI.emblem(title):null;
+    const fallback=()=>{box.replaceChildren(el('div',{class:'poster-fallback'},tycheIcon('clapper'),el('span',{},title.title),el('small',{},'Poster unavailable')));if(indicator)box.append(indicator);};
     if(!title.posterPath)fallback();
     else{
       const size=can('highQualityPosters')?'w500':'w342';
@@ -1107,7 +1125,7 @@
         fallback();
       },{once:true});
       img.src='https://image.tmdb.org/t/p/'+size+title.posterPath;
-      box.append(img);
+      box.append(img);if(indicator)box.append(indicator);
     }
     return box;
   }
@@ -1336,7 +1354,7 @@
     const surprise=context==='surprise';
     const details=()=>void perform(()=>openDetails(key,false,surprise));
     if(mode==='dots')return bulletCard(title,saved,library,surprise,details,folders);
-    const art=el('button',{type:'button',class:'poster-button','aria-label':'View details for '+title.title,onclick:details},poster(title));
+    const art=el('button',{type:'button',class:'poster-button','aria-label':'View details for '+title.title,onclick:details},poster(title,!library));
     const label=el('button',{type:'button',class:'title-button','data-focus-key':'title:'+key,onclick:details},title.title);
     let action;
     const attrs={type:'button','data-focus-key':'add:'+key};
@@ -1625,7 +1643,12 @@
       iqPicker('library-rating',['Rating',ratingOptions],state.ratingFilter,value=>{state.ratingFilter=value;renderLibrary();},'row')));
     if(state.media==='tv'&&mediaItems.length)controls.push(tvArchiveTools());
     controls.push(libraryFilterChips());
-    set('library-controls',search,el('div',{class:'ty-library-top'},tabs),controls);
+    // Do not present filters over an empty category. Keep controls when an
+    // existing category has zero matches, so users can undo a filter.
+    const populated=counts[state.tab]>0;
+    $('library-view').hidden=!populated;
+    set('library-controls',populated?search:null,el('div',{class:'ty-library-top'},tabs),
+      populated?controls:state.media==='tv'&&mediaItems.length?tvArchiveTools():null);
     renderLibraryResults();
   }
 
@@ -1696,6 +1719,7 @@
 
   let archiveGrid=null,archiveWindow=null;
   function clearAccountViews(){
+    $('ho-notice')?.remove();
     archiveWindow?.stop();archiveWindow=null;archiveGrid=null;
     $('library-content')?.replaceChildren();
     // A hidden Persona or a dismissed sheet can still contain secret criteria.
@@ -2006,8 +2030,9 @@
     const facts=[...ledgerFacts(t),detailFact('Country',titleCountries(t).map(countryName).join(', ')),
       detailFact('Original language',t.language?languageName(t.language):'')].filter(Boolean);
     const overview=detailSection('Synopsis',el('p',{class:'ty-cinema-overview'},t.overview||'A synopsis is not available yet.'));
-    const notes=item?personalNotes(item,detail):null;
-    return el('div',{class:'ty-cinema-panel'},releaseDetail(t,detail),overview,facts.length?detailSection('Credits & information',el('dl',{class:'ty-cinema-facts'},facts)):null,notes);
+    const local=detail.disclosures??=new Set();
+    const notes=item?launchDisclosure('notes','Personal notes',personalNotes(item,detail),{local}):null;
+    return el('div',{class:'ty-cinema-panel'},overview,honorUI.progressPanel(t),releaseDetail(t,detail),facts.length?detailSection('Credits & information',el('dl',{class:'ty-cinema-facts'},facts)):null,notes);
   }
   function languageName(code){
     try{return new Intl.DisplayNames([navigator.language||'en-US'],{type:'language'}).of(code)||code;}catch{return code;}
@@ -2022,7 +2047,7 @@
       const note=input.value.slice(0,4000);
       if(updateItem(item.key,{note},{render:false})){detail.noteDraft=note;toast('Note saved.');}
     });
-    return detailSection('Personal notes',form);
+    return form;
   }
   // TMDB/JustWatch lists offers per region but does not supply per-service
   // playback URLs. Reserve the regional link for the explicit source shortcut.
@@ -2432,8 +2457,9 @@
       el('button',{type:'button',class:'button primary','data-focus-key':'detail-folders',onclick:()=>assignFolders(key)},folderNames.length?'Edit folders':'Add to folder')):null;
     const shortcuts=item?titleActions(item,{details:false,removable:false}):
       el('button',{type:'button',class:'button primary',onclick:()=>addResult(key,'',detail.surprise)},'Add to watchlist');
-    const contents=[detailHero(t,item),shortcuts,t.type==='tv'?tvDetailLink(t,item):honorFilmWatches(item,detail),folderRow,
-      el('div',{class:'ty-cinema-about'},busy?loading('Loading title details…'):error?notice('Additional details unavailable: '+error,'',btn('Retry details','retry-detail',{compact:true})):!t.overview?btn('Refresh details','retry-detail',{compact:true}):null,detailAbout(t,item,detail))];
+    const contents=[detailHero(t,item),shortcuts,t.type==='tv'?tvDetailLink(t,item):honorFilmWatches(item,detail),
+      el('div',{class:'ty-cinema-about'},busy?loading('Loading title details…'):error?notice('Additional details unavailable: '+error,'',btn('Retry details','retry-detail',{compact:true})):!t.overview?btn('Refresh details','retry-detail',{compact:true}):null,detailAbout(t,item,detail)),
+      folderRow?launchDisclosure('folders',folderNames.length?'Folders · '+folderNames.length:'Folders',folderRow,{local:detail.disclosures??=new Set()}):null];
     if(item) {
       const controls=[];
       // Film ratings log a watch. TV seasons can still be tracked separately.
@@ -2606,6 +2632,8 @@
       const items=releaseMovies(),next=releasePanel(items);
       const totals=next.querySelector('.basher-release-overview');
       if(totals)totals.open=panel.querySelector('.basher-release-overview')?.open??totals.open;
+      const disclosure=next.querySelector('.launch-disclosure');
+      if(disclosure)disclosure.open=panel.querySelector('.launch-disclosure')?.open??disclosure.open;
       const focused=panel.contains(document.activeElement)&&document.activeElement.dataset.focusKey==='release-check';
       panel.replaceWith(next);
       if(focused)next.querySelector('[data-focus-key="release-check"]')?.focus({preventScroll:true});
@@ -2769,11 +2797,12 @@
             cell(avg==null?'—':formatRating(avg),rated,()=>showArchiveGroup('watched',{release:kind,rating:'rated'}),'Average rating'));
         })))):null;
     return el('section',{class:'panel section-block basher-release-stats'},
-      el('div',{class:'section-heading'},el('h2',{},'Release type'),el('span',{class:'fine'},count+' watched')),
+      launchDisclosure('release-types','Release types',[
+      el('p',{class:'fine'},count+' watched'),
       count?rows.filter(row=>row.watched.length).map(({kind,label,watched})=>
         statBar(label,watched.length/peak,watched.length,()=>showArchiveGroup('watched',{release:kind}),'View watched movies · '+label+' · '+watched.length)):
         el('p',{class:'muted'},items.length?'Mark movies as watched to see the breakdown.':'Save a movie to see its release type here.'),
-      overview,releaseProgress(items));
+      overview]),releaseProgress(items));
   }
 
   function metadataMedia(raw){
@@ -3313,6 +3342,8 @@
   }
   function returnFilterFocus(scope){requestAnimationFrame(()=>document.getElementById('basher-'+scope+'-filter')?.focus({preventScroll:true}));}
   function showSearchFilters(){
+    const q=state.search.iq;
+    if(q?.ready&&!q.entities&&!iqCurrent)return iqAdvanced(q,$('basher-search-filter'));
     const media=state.media,available=genres.filter(g=>g[media==='movie'?1:2]);
     const draft=new Set(state.genres);
     const decade=iqPicker('search-decade',['Decade',searchDecadeOptions()],state.searchDecade);
@@ -3376,11 +3407,14 @@
   }
 
   function renderSearchTabs() {
+    const showAsk=can('ask')||Boolean(state.account&&accessState==='failed');
+    if(!showAsk&&state.searchTab==='ask')state.searchTab='recommended';
     const tabs=[
       ['recommended','Recommended'],
       ['seasonal','Seasonal'],
-      ['ask','Ask']
+      ...(showAsk?[['ask','Ask']]:[])
     ];
+    $('ask-panel').hidden=!showAsk||state.searchTab!=='ask';
 
     set('discovery-tabs',tabs.map(([value,label]) =>
       pressed(
@@ -3608,7 +3642,7 @@
   }
   function refreshOwnerViews(){
     if(state.page==='profile')renderProfile();
-    if(state.page==='search')renderAsk();
+    if(state.page==='search'){renderSearchTabs();renderAsk();}
   }
   async function askRequest(body,id){
     if(!navigator.onLine)throw Error('Connect to the internet to use Ask.');
@@ -3765,12 +3799,8 @@
   function renderProfile() {
     void ensureAvatar();
     const honors=honorUI.profile();
-    const username=state.account?.username||'Explore';
-    // Keep the sweep in phase when a background credit check redraws Persona.
-    const name=honors.triple&&!isLean()?el('span',{class:'ho-prism',style:{'--ho-phase':-(performance.now()%8000)+'ms'}},
-      username,el('span',{'aria-hidden':'true','data-reflection':username})):username;
     set('profile-account',el('div',{class:'panel profile-card'},el('div',{class:'profile-left'},avatarButton(),
-      el('div',{},el('h2',{class:'ho-name'},name,can('ask')?tycheIcon('owner'):null),honors.title||el('p',{class:'fine'},state.account?'Account · '+(can('ask')?'Owner':state.account.plan==='full'?'Full access':state.account.plan):'Local collection · No account'),state.account?.bio?el('p',{class:'muted profile-bio'},state.account.bio):null)),
+      el('div',{},el('h2',{class:'ho-name'},honorUI.identity()),honors.title||el('p',{class:'fine'},state.account?'Account · '+(can('ask')?'Owner':state.account.plan==='full'?'Full access':state.account.plan):'Local collection · No account'),state.account?.bio?el('p',{class:'muted profile-bio'},state.account.bio):null)),
       state.account?btn('Account','go-account',{compact:true}):btn('Sign in','auth',{compact:true,attrs:{'data-mode':'signin'}})),honors.case);
     set('profile-tabs',[['rankings','Rankings'],['statistics','Statistics'],['honores','Honores']].map(([id,name])=>pressed(name,'profile-tab',id,state.profileTab===id,'tab')));
     set('profile-content',
@@ -4001,6 +4031,11 @@
       titleActions(item),rankControls(item,i,items,filtered));
   }
   function renderRankings() {
+    const titles=state.data.items.filter(i=>i.type===state.media);
+    if(!titles.some(i=>i.rating!=null))return empty('Your rankings begin with a rating',
+      'Rate a '+(state.media==='movie'?'movie':'series')+' to start your rankings.',
+      titles.some(i=>i.status==='watched')?el('button',{type:'button',class:'button primary',onclick:showWatchedLibrary},'View watched'):
+      el('button',{type:'button',class:'button primary','data-nav':'search'},'Discover titles'));
     const {items,available,scope}=rankingCandidates(),filtered=folderScope()!=='all',mode=viewMode(rankingViewScope());
     const toolbar=el('div',{class:'ty-rank-toolbar basher-ranking-tabs secondary-control'},
       segment([['top','Top 10'],['worst','Worst 10'],['decade','By decade']],'rank-type',state.rankType));
@@ -4094,12 +4129,14 @@
     }):el('p',{class:'muted'},'Rate titles with a release year to see decade averages.')):null;
     return el('div',{},el('div',{class:'section-heading'},el('h2',{},state.media==='movie'?'Movie statistics':'TV statistics')),metrics,
       el('div',{class:'panel'},
-        stat('Watching now',now,()=>showArchiveGroup('watching',{stage:'now'})),
-        stat('Up next',next,()=>showArchiveGroup('watching',{stage:'next'})),
-        stat('Needs a rating',watched.length-rated.length,()=>showArchiveGroup('watched',{rating:'unrated'})),
-        stat('Rated titles',rated.length,viewRated),
-        state.media==='tv'?null:stat('Known watched runtime',Math.round(timed.reduce((total,i)=>total+i.runtime,0)/60)+' h',timed.length?()=>openStatTitles('Known watched runtime',timed):null)),
-      state.media==='movie'?releasePanel(items):tvStatistics(items),isLean()?null:favoritePanel,advanced&&!isLean()?expandedStats(watched):null,isLean()?null:decadePanel);
+        now?stat('Watching now',now,()=>showArchiveGroup('watching',{stage:'now'})):null,
+        next?stat('Up next',next,()=>showArchiveGroup('watching',{stage:'next'})):null,
+        watched.length>rated.length?stat('Needs a rating',watched.length-rated.length,()=>showArchiveGroup('watched',{rating:'unrated'})):null,
+        rated.length?stat('Rated titles',rated.length,viewRated):null,
+        state.media==='movie'&&timed.length?stat('Known watched runtime',Math.round(timed.reduce((total,i)=>total+i.runtime,0)/60)+' h',()=>openStatTitles('Known watched runtime',timed)):null),
+      items.length?(state.media==='movie'?releasePanel(items):items.some(i=>i.television?.tracking||Object.keys(i.television?.episodes||{}).length||Object.keys(i.television?.seasons||{}).length)?tvStatistics(items):null):null,
+      items.length&&!isLean()?launchDisclosure('stats-more','Detailed statistics',[
+        favoritePanel,advanced?expandedStats(watched):null,decades.length?decadePanel:null]):null);
   }
   let modusSection='account',profileWritePending=false;
   let avatarCache={id:null,generation:-1,status:'idle',url:'',pending:null,error:''},avatarWriting=false;
@@ -4157,7 +4194,7 @@
     const slot=avatarSlot();
     const url=state.account?slot.url:guestPortrait()?.url;
     return el('div',{class:'avatar ty-profile-avatar '+extra,'aria-hidden':'true'},
-      url?el('img',{src:url,alt:'',decoding:'async'}):(state.account?.username||'E').slice(0,1).toUpperCase());
+      url?el('img',{src:url,alt:'',decoding:'async'}):(state.account?.username||(state.account?'E':'G')).slice(0,1).toUpperCase());
   }
   function decodeAvatar(file){
     if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>15*1024*1024)
@@ -4301,7 +4338,7 @@
     const token=state.detailToken;
     const current=()=>sameAccount()&&state.detailToken===token&&$('modal').open;
     const restricted=message=>{if(current())set('modal-body',
-      el('div',{class:'ty-profile-editor-avatar'},avatarVisual(),el('h3',{},state.account.username)),
+      el('div',{class:'ty-profile-editor-avatar'},avatarVisual(),el('h3',{class:'ho-name'},honorUI.identity())),
       notice(message,'error'),el('div',{class:'dialog-actions'},btn('Close','close-modal',{variant:'quiet'}),signout));};
     if(!navigator.onLine){restricted('Connect to the internet to edit your profile.');return;}
     let details;
@@ -4417,20 +4454,21 @@
     const appearancePanel=settingsGroup('Appearance',
       setting('Interface',p.mode==='compact'?'Lean keeps titles and tracking in view.':'Automatic adapts to your screen. Lean shows the essentials. Full keeps filters visible.',segment([['automatic','Automatic'],['compact','Lean'],['full','Full']],'interface',p.mode)),
       setting('Theme','',segment([['dark','Dark'],['light','Light']],'theme',p.theme)),
+      setting('Text size','',segment([['small','Small'],['medium','Medium'],['large','Large']],'size',p.size)),
+      isLean()?null:launchDisclosure('appearance-more','Customize appearance',[
       setting('Accent color','',accentChoices(p)),
       setting('Font','',iqPicker('font',['Font',[['system','System'],['cinzel','Cinzel / Palatino'],['trajan','Trajan / Copperplate'],['editorial','Editorial serif'],['rounded','Rounded'],['tyche','Tyche']]],p.font,
         value=>{p.font=value;savePrefs();renderSettings();},'row')),
       setting('Persona icon','',profileChoices()),
-      setting('Text size','',segment([['small','Small'],['medium','Medium'],['large','Large']],'size',p.size)),
-      setting('Reset appearance','',btn('Restore defaults','restore-appearance',{compact:true})));
+      setting('Reset appearance','',btn('Restore defaults','restore-appearance',{compact:true}))]));
     const counts=state.data.items.length+' titles · '+state.data.folders.length+' folders';
-    const syncStatus=state.cloudError||(state.syncing?'Syncing…':!navigator.onLine?'Offline · changes saved locally':state.cloudVersion===null?'First sync required':state.dirty?'Changes pending':'Synced · Cloud revision '+state.cloudVersion)+ ' — '+counts;
+    const syncStatus=state.cloudError||(state.syncing?'Syncing…':!navigator.onLine?'Offline · changes saved locally':state.cloudVersion===null?'First sync required':state.dirty?'Changes pending':'Synced')+ ' — '+counts;
     const accountPanel=settingsGroup('Account & profile',
       state.account?el('div',{class:'ty-modus-identity'},
         el('div',{class:'ty-modus-person'},avatarButton(),el('div',{class:'ty-modus-identity-text'},
-          el('h3',{},state.account.username),state.account.bio?el('p',{class:'profile-bio muted'},state.account.bio):null)),
+          el('h3',{class:'ho-name'},honorUI.identity()),state.account.bio?el('p',{class:'profile-bio muted'},state.account.bio):null)),
         btn('Edit','edit-profile',{compact:true,attrs:{disabled:transition,'aria-label':'Edit profile'}})):
-        setting('Explore','Local library',el('div',{class:'basher-auth-settings'},btn('Sign in','auth',{compact:true,attrs:{'data-mode':'signin'}}),btn('Create account','auth',{compact:true,attrs:{'data-mode':'signup'}}))),
+        setting('Guest','Local library',el('div',{class:'basher-auth-settings'},btn('Sign in','auth',{compact:true,attrs:{'data-mode':'signin'}}),btn('Create account','auth',{compact:true,attrs:{'data-mode':'signup'}}))),
       !state.account?el('div',{class:'ty-modus-identity'},el('div',{class:'ty-modus-person'},avatarButton(),
         el('div',{class:'ty-modus-identity-text'},el('h3',{},'Guest portrait'),el('p',{class:'fine'},guestPortrait()?.name||'Saved on this device'))),
         dirButton('Change picture',()=>editAvatar())):null,
@@ -4441,19 +4479,18 @@
     const dataPanel=settingsGroup('Data & privacy',
       setting('Library backup','Includes ratings, folders and rankings.',backupControls()),
       state.account&&state.explore.items.length?setting('Explore backup','',btn('Export local JSON','export-local',{compact:true})):null,
+      setting('Achievement notifications','Notify you when missed honors are earned.',dirButton('Enable',()=>honorUI.notificationSetting())),
       setting('Recent activity','Searches and viewed titles stay on this device.',dirButton('Review',historyPanel)),
       setting('Following','Check releases on this device.',dirButton('Manage',followingPanel)),
-      setting('Discovery cache','',btn('Clear cache','clear-cache',{compact:true})),
-      setting('Reset preferences','Does not delete your library.',btn('Reset','restore-defaults',{compact:true})),
+      launchDisclosure('data-more','Advanced',[
+        setting('Discovery cache','',btn('Clear cache','clear-cache',{compact:true})),
+        setting('Reset preferences','Does not delete your library.',btn('Reset','restore-defaults',{compact:true}))]),
       !state.account?setting('Delete local library','Permanently removes titles, ratings, folders and rankings from this device.',btn('Delete library','delete-library',{variant:'danger',compact:true,attrs:{disabled:state.syncing||transition}})):null);
     const connectionPanel=settingsGroup('About',
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
       setting('Metadata','Film Ledger uses the TMDB API but is not endorsed or certified by TMDB. Watch-provider data is supplied via TMDB / JustWatch.'),
       setting('Academy Awards','Individual credits indexed through the 98th ceremony. Coverage varies by film.',el('a',{href:'https://github.com/mattgrosso/film-awards-api',target:'_blank',rel:'noopener noreferrer',class:'dl-gold'},'Film Awards API ↗')),
       setting('Version','Basher Final'));
-    if(isLean()){
-      for(const row of appearancePanel.querySelectorAll('.setting'))if(!row.querySelector('[data-action="size"],[data-action="interface"]'))row.remove();
-    }
     const sections=[['account','Profile',accountPanel],['appearance','Appearance',appearancePanel],['data','Data & privacy',dataPanel],['about','About',connectionPanel]];
     const nav=el('div',{class:'filters ty-modus-nav',role:'group','aria-label':'Settings sections'},
       sections.map(([key,label])=>pressed(label,'modus-section',key,modusSection===key,'chip',{'aria-controls':'modus-'+key,'data-focus-key':'modus:'+key})));
@@ -5201,11 +5238,11 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const list=journal('history');
     openQuickModal('Recent activity',el('div',{class:'dl-stack'},list.length?list.map(r=>{
       const type=r.kind==='query'?'Search':r.kind==='title'?(r.media==='movie'?'Movie':'TV show'):r.kind==='company'?'Studio':r.kind==='collection'?'Collection':'Person';
-      const remove=dirButton('×',()=>{write(journalKey('history'),journal('history').filter(v=>v.key!==r.key));historyPanel();});
+      const remove=dirButton('×',()=>{write(journalKey('history'),journal('history').filter(v=>v.key!==r.key));renderJournalBar();historyPanel();});
       remove.setAttribute('aria-label','Forget '+r.name);
       return el('div',{class:'dl-row'},dirButton([r.name,el('small',{},type)],()=>journalOpen(r)),remove);
     }):el('p',{class:'muted'},'Your searches and recently opened titles will appear here on this device.'),
-    list.length?dirButton('Clear recent activity',()=>{write(journalKey('history'),[]);historyPanel();},'dl-gold'):null));
+    list.length?dirButton('Clear recent activity',()=>{write(journalKey('history'),[]);renderJournalBar();historyPanel();},'dl-gold'):null));
   }
   function followButton(entity,media=state.media){
     const r=entityRef(entity,media);if(!r)return null;
@@ -5223,8 +5260,13 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   }
   function renderJournalBar(){
     const host=$('dl-journal');if(!host)return;
-    const updates=journal('following').filter(x=>x.alert).length;
-    host.replaceChildren(dirButton('Recent',historyPanel),dirButton(updates?'Following · '+updates:'Following',followingPanel,updates?'dl-gold':''));
+    const recent=journal('history'),following=journal('following');
+    const updates=following.filter(x=>x.alert).length;
+    host.hidden=!recent.length&&!following.length;
+    host.replaceChildren(...[
+      recent.length?dirButton('Recent',historyPanel):null,
+      following.length?dirButton(updates?'Following · '+updates:'Following',followingPanel,updates?'dl-gold':''):null
+    ].filter(Boolean));
   }
   function followingPanel(){
     const list=journal('following');
@@ -5730,7 +5772,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       const saveRecord=(op='save')=>{
         const value=rating.value.trim(),score=parseRating(value);
         if(value&&score==null){err.textContent='Use a whole percentage from 0 to 100.';rating.focus();return;}
-        if((op==='add'||(seen&&op==='save'))&&(!titleDate(date.value)||date.value>today)){err.textContent='Enter a valid watch date through today.';return;}
+        if((op==='add'||(seen&&op==='save'))&&(!titleDate(date.value)||date.value>today)){extra.open=true;err.textContent='Enter a valid watch date through today.';date.focus();return;}
         const day=seen&&!dateTouched?tvToday():date.value;
         if(ep&&op==='add'){
           if(!form.isConnected||!equal(live()?.television?.episodes?.[k]?.days,row.days)){
@@ -5762,8 +5804,9 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
         const {tally,history}=rewatchDisclosure(row.days.slice(1));
         form.append(tally,el('p',{class:'fine'},'Watched '+row.days.length+'× · First watch '+tvAir(row.days[0])),history);
       }else if(seen)form.append(el('p',{class:'fine'},'Watched 1× · '+tvAir(row.days[0])));
-      form.append(el('div',{class:'tv-fields'},field(season?'Season rating %':'Episode rating %',rating),
-        ep&&!coming?field(seen?'Last watch date':'Watch date',date):null),field('Notes',note),err);
+      const extra=launchDisclosure('tv-edit:'+key+':'+id+':'+k,ep&&!coming?'Date & notes':'Notes',[
+        ep&&!coming?field(seen?'Last watch date':'Watch date',date):null,field('Notes',note)]);
+      form.append(field(season?'Season rating %':'Episode rating %',rating),extra,err);
       if(ep&&!coming){
         const add=tvButton(seen?'Log rewatch':'Mark watched',()=>saveRecord('add'),'tv-accent');
         form.append(el('div',{class:'tv-line'},add,seen?tvButton('Undo last watch',()=>saveRecord('undo')):null));
@@ -5931,6 +5974,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       const rows=tvRecords(state.data.items.filter(i=>i.type==='tv'),group===1?'seasons':'episodes')
         .filter(r=>r.record.rating!=null).sort((a,b)=>(reverse?1:-1)*(a.record.rating-b.record.rating)||a.item.title.localeCompare(b.item.title)||a.s-b.s||a.e-b.e).slice(0,10);
       results.replaceChildren(...rows.map((r,i)=>stat((i+1)+'. '+r.item.title+' · '+r.label,formatRating(r.record.rating),()=>tvOpen(r.item,r))));
+      controls.hidden=!rows.length;
       if(!rows.length)results.append(empty('No ratings yet','Open Seasons & episodes on a show and rate a '+(group===1?'season':'single episode')+'.'));
     };
     paint(state.tvRankGroup||0);
@@ -6396,17 +6440,33 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       if(key==='year')decade.setChoice('all');
       else year.setChoice('');
     };
+    const multi=!q.entity;
+    const draft=new Set([...(q.searchGenres||[]),...(multi&&q.f.genre?[q.f.genre]:[])]);
+    const genreLabel=el('span',{});
+    const updateGenres=()=>{genreLabel.textContent='Genres'+(draft.size?' · '+draft.size+' selected':'');};
+    const chips=multi?genres.filter(g=>g[q.media==='movie'?1:2]).map(([name])=>el('button',{
+      type:'button',class:'basher-sheet-chip','aria-pressed':String(draft.has(name)),onclick:e=>{
+        draft.has(name)?draft.delete(name):draft.add(name);
+        e.currentTarget.setAttribute('aria-pressed',String(draft.has(name)));updateGenres();
+      }},name)):[];
+    const genreDisclosure=multi?launchDisclosure('iq-genres',genreLabel,el('div',{class:'basher-sheet-genres',role:'group','aria-label':'Genres'},chips),{local:new Set()}):null;
+    if(multi){form.classList.add('launch-combined-filter');updateGenres();}
     for(const [key,opts] of Object.entries(iqOptions(q))){
+      if(multi&&key==='genre')continue;
       const onChange=key==='year'||key==='decade'?()=>syncDates(key):null;
       inputs[key]=iqPicker(key,opts,q.f[key],onChange,'field');fields.append(inputs[key]);
+      if(key==='sort'&&genreDisclosure)fields.append(genreDisclosure);
     }
     form.style.setProperty("--iq-count",Object.keys(inputs).length);
-    const clear=iqButton('Clear',()=>{const f=iqDefaults(q);for(const k of Object.keys(inputs))inputs[k].setChoice(f[k]);},{class:'button quiet'});
+    const clear=iqButton('Clear',()=>{const f=iqDefaults(q);for(const k of Object.keys(inputs))inputs[k].setChoice(f[k]);
+      draft.clear();chips.forEach(b=>b.setAttribute('aria-pressed','false'));updateGenres();},{class:'button quiet'});
     form.append(fields,el('div',{class:'basher-sheet-actions'},clear,el('button',{type:'submit',class:'button primary'},'Apply filters')));
     form.addEventListener('submit',e=>{
       e.preventDefault();const f=iqDefaults(q);
       for(const k of Object.keys(inputs))f[k]=inputs[k].value;
-      closeModal();trigger.focus({preventScroll:true});if(iqActive(q))void iqApply(q,f);
+      closeModal();trigger?.focus({preventScroll:true});if(!iqActive(q))return;
+      if(multi){q.searchGenres=[...draft];state.genres=new Set(draft);state.searchDecade=f.decade;renderSearchFilters();}
+      void iqApply(q,f);
     });
     openFilterSheet('Filters & sorting',form);
   }
@@ -6414,12 +6474,15 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const opts=iqOptions(q),defaults=iqDefaults(q);
     const active=Object.keys(defaults).filter(k=>q.f[k]!==defaults[k]);
     const controls=el('div',{class:'iq-controls'});
-    for(const k of ['sort','decade','rating','genre','status']){
-      controls.append(iqPicker(k,opts[k],q.f[k],value=>void iqApply(q,{...q.f,[k]:value,...(k==='decade'?{year:''}:{})})));
+    for(const k of ['sort']){
+      controls.append(iqPicker(k,opts[k],q.f[k],value=>void iqApply(q,{...q.f,[k]:value})));
     }
     const trigger=iqButton([tycheIcon('filters'),el('span',{},'Filters'),active.length?el('small',{},active.length):null],()=>iqAdvanced(q,trigger),{class:'iq-filter','aria-label':'Filters and sorting','data-focus-key':'iq-advanced'});
-    controls.append(trigger);
-    return el('div',{class:'iq-picker-bar'},controls);
+    // Person/studio/collection pages have no search field, so they retain
+    // their own contextual filter button. Title results use the search bar.
+    if(q.entity)controls.append(trigger);
+    else if(active.length)controls.append(el('span',{class:'fine launch-filter-status'},active.length+' active filter'+(active.length===1?'':'s')));
+    return el('div',{class:'iq-picker-bar launch-iq-picker-bar'},controls);
   }
 
   function iqArt(entity){
@@ -6519,7 +6582,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const body=el('span',{class:'iq-copy'},el('strong',{},t.title),el('span',{class:'iq-credit'},[t.year,roleText,runtime].filter(Boolean).join(' · ')),
       award?el('span',{class:'iq-award'+(win?' iq-wins':'')},iqTrophy(win),win?'Oscar winner':'Oscar nominee'):null,
       scoreLine?el('small',{class:'iq-extra'},scoreLine):null);
-    const open=iqButton([mode==='dots'?null:poster(t),body],()=>openDetails(t.key),{class:'iq-item','data-focus-key':'film:'+t.key});
+    const open=iqButton([mode==='dots'?null:poster(t,true),body],()=>openDetails(t.key),{class:'iq-item','data-focus-key':'film:'+t.key});
     const more=quickButton(t),focusKey='iq-add:'+t.key;
     // After a save, restore keyboard focus to the same title's archive menu.
     if(saved)more.dataset.focusKey=focusKey;
@@ -6648,7 +6711,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     if(refresh)void getRecommended(1,true);
   }
   const honorUI=FilmHonores.mount({
-    state,el,showModal,closeModal,commit,toast,renderProfile,isLean,openStatTitles,openDetails,titleCountries,
+    state,el,showModal,closeModal,commit,toast,renderProfile,isLean,openStatTitles,openDetails,titleCountries,ownerIcon:()=>tycheIcon('owner'),
     cloud,cachedTMDB,normalizeResults,normalizeTitle,transition:()=>transition,findItem,addResult,statuses,loading,now,
     canCheckCredits:()=>shareReady&&!$('shell').hidden&&!authPending&&!directoryPending.size&&Date.now()>=cooldown,
     releaseFromCredits,

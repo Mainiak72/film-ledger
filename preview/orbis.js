@@ -3,10 +3,10 @@
   'use strict';
   // Fixed targets by cinema size. Reveal the last two milestones only when earned.
   const bands = [
-    [[10,50,100,250,500], 'US IN'],
-    [[5,20,50,100,200], 'GB FR IT DE JP CN KR ES'],
-    [[3,10,25,50,100], 'CA AU RU HK TW TR MX SE DK BR IR AR ID PH EG PL NL TH NG'],
-    [[2,5,15,25,50], 'AT BE CH NO FI CZ PT IE GR NZ ZA UA IL HU RO PK BD VN MY CL CO'],
+    [[10,50,100,250,500,750,1000], 'US IN'],
+    [[5,20,50,100,200,300,400], 'GB FR IT DE JP CN KR ES'],
+    [[3,10,25,50,100,150,200], 'CA AU RU HK TW TR MX SE DK BR IR AR ID PH EG PL NL TH NG'],
+    [[2,5,15,25,50,75,100], 'AT BE CH NO FI CZ PT IE GR NZ ZA UA IL HU RO PK BD VN MY CL CO'],
     [[1,3,7,12,20], 'IS RS HR BA SK SI BG LT LV EE GE AM AZ KZ UZ MN NP LK MM SG KH JO SA AE QA LB SY IQ PS AF MA TN DZ KE SN GH ET PE UY CU VE DO PR CR']
   ];
   const goals = new Map();
@@ -20,7 +20,7 @@
   const available=(code,count,rank)=>!noListings.has(code)||count>0||rank>0;
   const thresholds = (code,rank=0) => singleFilm(code)?[1]:allTargets(code).slice(0,Math.max(3,rank));
   const level = (code,count) => singleFilm(code)?(count>=1?3:0):allTargets(code).filter(n => count >= n).length;
-  const tier = ['Locked','Bronze','Silver','Gold','Crimson','Tyrian'];
+  const tier = ['Locked','Bronze','Silver','Gold','Crimson','Tyrian','Black Onyx','Marble'];
   const adjective = {
     US:'American',GB:'British',FR:'French',DE:'German',IT:'Italian',JP:'Japanese',CN:'Chinese',KR:'South Korean',KP:'North Korean',ES:'Spanish',IN:'Indian',
     CA:'Canadian',AU:'Australian',RU:'Russian',TW:'Taiwanese',TR:'Turkish',MX:'Mexican',SE:'Swedish',DK:'Danish',BR:'Brazilian',IR:'Iranian',
@@ -316,18 +316,24 @@
     let countries = 0, goldCountries = 0;
     for (const code of codes) {
       const rank = Math.max(level(code,counts[code]||0), earned[code]||0);
-      // Atlas stops at Gold, even as an individual country earns a glimmer.
-      ranks.set(code,Math.min(3,rank));
+      // Keep each origin within its available tiers when calculating Atlas upgrades.
+      ranks.set(code,Math.min(singleFilm(code)?3:allTargets(code).length,rank));
       if (rank>0) countries++;
       if (rank>=3) goldCountries++;
     }
     const regions = continents.map(({name,codes})=>({
       name,codes:codes.filter(code=>available(code,counts[code],ranks.get(code))),rank:Math.max(...codes.map(code=>ranks.get(code)))
     }));
-    const gold = regions.filter(r=>r.rank===3).length;
+    const gold = regions.filter(r=>r.rank>=3).length;
     const complete = gold===regions.length && countries>=atlasGoal;
+    const upgrades=[['Gold',30],['Crimson',24],['Tyrian',18],['Black Onyx',12],['Marble',8]];
+    let rank=complete?1:0;
+    for(let i=1;rank===i&&i<upgrades.length;i++){
+      const finish=i+3;
+      if([...ranks.values()].filter(n=>n>=finish).length>=upgrades[i][1]&&regions.every(r=>r.rank>=finish))rank++;
+    }
     return {id:60,name:'Atlas',category:'Orbis',regions,countries,goldCountries,gold,
-      target:atlasGoal,tier:complete?1:0};
+      target:atlasGoal,tier:rank,premium:true,upgrades:upgrades.slice(0,Math.max(1,rank)).map(([label,n],i)=>({label,goal:i?n+' countries at '+label+' · one on each inhabited continent':'30 country medals · Gold on each inhabited continent'}))};
   }
   const shapes = new Map(), alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
   function rings(code) {
@@ -384,7 +390,7 @@
   }
   const sprig = '<path stroke-width="1.6" d="M34 79Q20 73 16 58Q13 48 16 38"/><path stroke="none" fill="currentColor" d="M30 77Q29 70 23 68Q23 74 30 77M28 76Q23 73 17 75Q22 80 28 76M21 69Q23 64 20 58Q16 64 21 69M20 68Q18 62 11 61Q13 67 20 68M16 58Q22 54 21 48Q15 51 16 58M15 56Q15 50 9 46Q8 53 15 56M15 46Q21 43 22 36Q15 38 15 46M16 40Q18 35 14 29Q10 35 16 40"/>';
   function icon(code,rank=1) {
-    rank = clamp(Math.trunc(rank)||0,0,5);
+    rank = clamp(Math.trunc(rank)||0,0,7);
     const key = code+'-'+rank;
     if (!badges.has(key)) {
       const coin = el('span','orbis-coin orbis-t'+rank);
@@ -396,7 +402,7 @@
       coin.innerHTML = '<svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"><circle cx="48" cy="48" r="44.5" stroke-width="2"/>'+
         (rank>3 ? '<use class="ho-rim" href="#ho-rim-shine"/><g color="#e0c181" stroke="currentColor">' : '')+
         (badge ? '<path d="'+badge+'" fill="currentColor" stroke-width=".38"/>' : '<text x="48" y="49" fill="currentColor" stroke="none" text-anchor="middle" font-size="21"></text>')+
-        '<path stroke-width="1.85" d="'+mark+'"/>'+(rank>3 ? '</g>' : '')+sprig+'<g transform="translate(96 0) scale(-1 1)">'+sprig+'</g></svg>';
+        (rank>5?'<text x="48" y="83" fill="currentColor" stroke="none" text-anchor="middle" font-size="14">'+(rank===6?'VI':'VII')+'</text>':'<path stroke-width="1.85" d="'+mark+'"/>')+(rank>3 ? '</g>' : '')+sprig+'<g transform="translate(96 0) scale(-1 1)">'+sprig+'</g></svg>';
       if (!badge) coin.querySelector('text').textContent = code;
       badges.set(key,coin);
     }
@@ -570,7 +576,7 @@
     const tallies = tier.map(()=>0);
     const rows = codes.filter(code=>available(code,counts[code],dates[code]?.length)).map(code=>{
       const count = Math.max(0,Math.floor(Number(counts[code])||0));
-      const saved = Array.isArray(dates[code]) ? dates[code].slice(0,5) : [];
+      const saved = Array.isArray(dates[code]) ? dates[code].slice(0,7) : [];
       const rank = Math.max(level(code,count), saved.reduce((n,date,i)=>dateValue(date)?i+1:n,0));
       tallies[rank]++;
       return {code,count,rank,when:dateValue(dates[code]?.[rank-1])};

@@ -326,10 +326,10 @@ html body .ho-dialog .ho-extra-tiers button.ho-tab[aria-pressed]{font-size:clamp
 .ho-atlas-art:after{content:'';position:absolute;inset:0;background:var(--accent);mix-blend-mode:color;pointer-events:none;
   clip-path:polygon(28% 22%,37% 12%,50% 9%,64% 12%,72% 22%,73% 27%,69% 32%,68% 39%,63% 48%,57% 49%,58% 40%,55% 35%,51% 34%,46% 34%,42% 38%,41% 48%,37% 47%,32% 39%,31% 32%,27% 27%)}
 
-.ho-title.ho-atlas{--ho-tone:#7bc3b1;--ho-light:#a0c5ec;--ho-period:8s}
+.ho-title.ho-atlas:not([class*="ho-rank-"]){--ho-tone:#7bc3b1;--ho-light:#a0c5ec;--ho-period:8s}
 @media(prefers-reduced-motion:no-preference) and (forced-colors:none){
  @supports (background-clip:text) or (-webkit-background-clip:text){
-  .ho-title.ho-atlas:not(.ho-still)>span{background-image:linear-gradient(106deg,#74ba9d 15%,#8dc9b1 40%,#d2f7ed 50%,#87afcc 60%,#7e9fd2 85%);background-size:185% 100%}
+  .ho-title.ho-atlas:not(.ho-still):not([class*="ho-rank-"])>span{background-image:linear-gradient(106deg,#74ba9d 15%,#8dc9b1 40%,#d2f7ed 50%,#87afcc 60%,#7e9fd2 85%);background-size:185% 100%}
  }
 }
 html body .ho-root button.ho-apex[data-award-id="60"]{margin-bottom:0}
@@ -462,3 +462,66 @@ html body .ho-visitor button.ho-visitor-title{padding:0 1.3rem;min-height:44px;m
 .ho-inspect p{font-style:italic;max-width:27ch;font-size:1.12rem}
 .ho-inspect .ho-focus{width:min(58vw,13.5rem);margin-block:.55rem}
 .ho-inspect p::before{content:'';display:block;width:5rem;height:1px;background:var(--ledger-line);margin:0 auto .9rem}
+
+/* Launch draft · quieter prestige, two-row showcase and a single unlock notice. */
+.ho-show>.ho-show-primary{gap:.65rem;margin:.4rem auto .15rem}
+html body .ho-show .ho-show-primary button.ho-badge{flex:0 1 5.05rem;max-width:27%}
+.ho-show>.ho-show-primary:has(>:nth-child(4)){gap:.4rem}
+html body .ho-show .ho-show-primary:has(>:nth-child(4)) button.ho-badge{flex:0 1 4.6rem;max-width:18%}
+.ho-show>.ho-show-secondary{gap:.35rem;margin:.42rem auto .65rem;max-width:25rem}
+html body .ho-show .ho-show-secondary button.ho-badge{flex:0 1 2.85rem;max-width:16%}
+html body .ho-show .ho-show-secondary:has(>:nth-child(6)) button.ho-badge{max-width:13%;flex-basis:2.5rem}
+.ho-row-select{display:flex;justify-content:center;gap:1.3rem;margin:.25rem 0}
+html body .ho-editor .ho-selected.ho-selected-small .ho-badge{max-width:13%;flex-basis:2.7rem}
+.ho-title-colors{width:100%;padding:.6rem 0;margin:.25rem 0;border-top:1px solid var(--ho-rule)}
+.ho-title-colors .ho-row{gap:.2rem .6rem}
+html body .ho-title-colors button.ho-color-choice{padding:.46rem .3rem;}
+.ho-title-colors [aria-pressed=true]{box-shadow:0 1px var(--ho-gold)}
+.ho-secret.ho-tier-6{--ho-number:'VI';filter:url("#medal-cutout") grayscale(1) brightness(.83)}
+.ho-secret.ho-tier-7{--ho-number:'VII';filter:url("#medal-cutout") grayscale(1) brightness(1.45)}
+.ho-premium-upgrade::after{content:'';position:absolute;inset:1.6%;border:2px solid var(--ho-aura);border-radius:50%;pointer-events:none;box-shadow:inset 0 0 .35rem color-mix(in srgb,var(--ho-aura) 34%,transparent);background:conic-gradient(from 35deg,transparent 0 16%,color-mix(in srgb,var(--ho-gleam) 70%,transparent) 18%,transparent 20% 100%);mask:radial-gradient(closest-side,transparent 94%,#000 95%);animation:ho-prestige-turn 11s linear infinite}
+@keyframes ho-prestige-turn{to{transform:rotate(360deg)}}
+.ho-premium-finish-3{color:var(--ho-gold)}.ho-premium-finish-4{color:var(--ho-crimson)}.ho-premium-finish-5{color:var(--ho-tyrian)}.ho-premium-finish-6{color:var(--ho-onyx)}.ho-premium-finish-7{color:var(--ho-marble)}
+.ho-identity{display:inline-flex;align-items:center;justify-content:center;gap:.25em;max-width:100%;overflow-wrap:anywhere}
+.ho-identity>svg{width:.8em;height:.8em;color:var(--ho-gold);flex:none}
+.ho-identity-mark{font-size:.75em;color:var(--ho-gold);line-height:1}
+.ho-paid{color:#bfcbd8}
+.poster{position:relative}
+.ho-poster-emblems{position:absolute;top:5px;right:5px;display:flex;align-items:center;gap:3px;pointer-events:none;padding:3px;background:#111e;border-radius:100px;color:#e0bc77;line-height:1}
+.ho-poster-emblems .ho-art{width:23px;height:23px;display:block;flex:none}
+.ho-poster-emblems small{font-size:10px;color:#e0bc77;padding-right:2px}
+.ho-film-progress{margin:.7rem 0;padding:.7rem 0;border-top:1px solid var(--ho-rule);border-bottom:1px solid var(--ho-rule)}
+.ho-film-progress .ho-heading{text-align:center;font-size:1rem}
+.ho-film-opportunities{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.2rem .4rem}
+.ho-film-medal{display:flex;align-items:center;gap:.38rem;text-align:left;min-width:0;font-size:.78rem;line-height:1.2;padding:.35rem 0}
+.ho-film-medal .ho-art{width:34px;height:34px;flex:none}
+.ho-film-medal .ho-small{font-size:.72rem;text-align:left;margin:.18rem 0 0}
+.ho-notice{position:fixed;z-index:150;left:50%;bottom:calc(5.3rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(89vw,24rem);padding:.65rem 1.12rem .8rem;box-sizing:border-box;color:var(--text);background:var(--bg);border:1px solid color-mix(in srgb,var(--ho-gold) 42%,var(--ho-rule));border-radius:14px;box-shadow:0 12px 36px #0008;text-align:center;animation:ho-notice-enter .3s ease-out}
+.ho-notice-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;color:var(--ho-gold);font-size:.82rem;letter-spacing:.06em}
+.ho-notice-top>span{grid-column:2}
+html body .ho-notice button.ho-note-close{justify-self:end;padding:.1rem .35rem;color:var(--muted);font-size:1.35rem;line-height:1}
+.ho-notice-art{display:flex;justify-content:center;gap:.55rem;margin:.38rem 0}
+.ho-notice-art .ho-art{width:3.9rem;height:3.9rem}
+.ho-notice-art:has(>:only-child) .ho-art{width:4.8rem;height:4.8rem}
+.ho-notice .ho-heading{margin:.25rem 0;font-size:1.18rem;color:var(--ho-gold)}
+.ho-notice .ho-small{margin:.18rem 0 .38rem;font-size:.84rem}
+html body .ho-notice button.ho-accent{color:var(--ho-gold);font-size:.9rem;padding:.5rem .8rem}
+@keyframes ho-notice-enter{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+@media(prefers-reduced-motion:reduce){.ho-notice,.ho-premium-upgrade:after{animation:none}}
+.ho-still.ho-premium-upgrade:after,.ho-notice.ho-still{animation:none}
+.ho-title-colors .ho-small{font-size:.7rem;line-height:1.1;margin:.28rem 0 0;color:var(--muted)}
+.ho-visitor .ho-row.ho-visitor-secondary{gap:.25rem;flex-wrap:nowrap}
+.ho-visitor-secondary .ho-visitor-medal .ho-art{width:100%}
+.ho-visitor .ho-visitor-main:has(>:nth-child(4)){flex-wrap:nowrap;gap:.3rem}
+html body .ho-visitor .ho-visitor-main:has(>:nth-child(4)) button.ho-visitor-medal{grid-template-columns:minmax(0,1fr);flex:0 1 4.6rem;min-width:0;max-width:21%;font-size:.72rem;overflow-wrap:anywhere}
+.ho-visitor-main:has(>:nth-child(4)) .ho-visitor-medal .ho-art{width:100%}
+@media(max-width:600px){
+  .ho-visitor-main:has(>:nth-child(2)) .ho-visitor-medal>span:not(.ho-art){display:none}
+}
+html body .ho-visitor .ho-visitor-secondary button.ho-visitor-medal{grid-template-columns:minmax(0,1fr);flex:0 1 2.35rem;max-width:13%;min-width:0;padding:0}
+
+/* One lifetime count, three sequential Cinema medals. */
+.ho-milestones{text-align:center;margin:1rem auto 0;max-width:30rem;width:100%;padding-bottom:.6rem;border-bottom:1px solid var(--ho-rule)}
+.ho-milestones>.ho-heading{margin:.15rem 0}
+.ho-milestones>.ho-small{margin:.2rem 0 .5rem}
+.ho-milestones>.ho-milestone-grid{--ho-cols:3;margin:.35rem auto 0}

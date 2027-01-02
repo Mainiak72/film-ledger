@@ -27,21 +27,35 @@
   const premiumTitles=new Set(['imperator','genera-59','atlas','sibyl','orpheus','mercury','minerva']);
   const titleIds=['archive',...Array.from(hiddenAwards.values(),a=>a.key),'secrets','orbis',...premiumTitles,...Array.from({length:18},(_,i)=>'genera-'+(41+i))];
   function clean(raw){
-    const b={events:[],picks:{},dates:{},featured:[],title:'',since:'',chosenAt:''};
+    const b={events:[],picks:{},dates:{},featured:[],secondary:[],title:'',titleFinish:0,seen:{},noticeVersion:1,since:'',chosenAt:''};
     if(!raw||typeof raw!=='object')return b;
     b.since=stamp(raw.since);
     b.chosenAt=stamp(raw.chosenAt);
     b.title=titleIds.includes(raw.title)?raw.title:'';
+    b.titleFinish=[1,2,3,4,5,6,7].includes(raw.titleFinish)?raw.titleFinish:0;
     if(Array.isArray(raw.featured))b.featured=[...new Set(raw.featured.map(String).filter(id=>id==='69'||awardKey(id)))].slice(0,5);
+    if(Array.isArray(raw.secondary))b.secondary=[...new Set(raw.secondary.map(String).filter(id=>(id==='69'||awardKey(id))&&!b.featured.includes(id)))].slice(0,7);
     for(const [k,v] of Object.entries(raw.picks||{}))if(validKey(k)&&stamp(v))b.picks[k]=v;
     for(const [id,row] of Object.entries(raw.dates||{})){
       if(!awardKey(id)||!Array.isArray(row))continue;
       const dates=[];
-      const limit=singleMedal(id)?1:(globalThis.LedgerAwards?.definitions?.[+id-1]?.targets.length??5);
+      const limit=premiumIds.has(+id)?5:singleMedal(id)?1:/^[A-Z]{2}$/.test(id)?7:(globalThis.LedgerAwards?.definitions?.[+id-1]?.targets.length??5);
       for(const v of row.slice(0,limit)){
         const at=stamp(v);if(!at)break;dates.push(at);
       }
       if(dates.length)b.dates[id]=dates;
+    }
+    // Retain pre-launch IV/V timestamps without counting them as active tiers.
+    for(const id of [2,3]){
+      if(b.dates[id]?.length!==3)continue;
+      for(let i=0;i<2;i++){
+        const at=earlier(stamp(raw.dates?.[id]?.[i+3]),stamp(raw.retiredDates?.[id]?.[i]));
+        if(!at)break;
+        ((b.retiredDates??={})[id]??=[]).push(at);
+      }
+    }
+    for(const [id,rank] of Object.entries(raw.noticeVersion?raw.seen||{}:Object.fromEntries(Object.entries(b.dates).map(([k,v])=>[k,v.length])))){
+      if(awardKey(id)&&Number.isInteger(rank)&&rank>0)b.seen[id]=Math.min(rank,b.dates[id]?.length||0);
     }
     if(Array.isArray(raw.events)){
       const seen=new Set(),last=new Map();
@@ -76,12 +90,18 @@
       const x=a.dates[id]||[],y=b.dates[id]||[];
       dates[id]=Array.from({length:Math.max(x.length,y.length)},(_,i)=>earlier(x[i],y[i]));
     }
+    const retiredDates={};
+    for(const id of [2,3]){
+      const x=a.retiredDates?.[id]||[],y=b.retiredDates?.[id]||[];
+      if(x.length||y.length)retiredDates[id]=Array.from({length:Math.max(x.length,y.length)},(_,i)=>earlier(x[i],y[i]));
+    }
     const picks={...b.picks};
     for(const k of new Set([...Object.keys(a.picks),...Object.keys(old.picks)])){
       if(a.picks[k]===old.picks[k])continue;
       if(a.picks[k])picks[k]=a.picks[k];else if(picks[k]===old.picks[k])delete picks[k];
     }
-    return clean({...merged,picks,events,dates,since:earlier(a.since,b.since)});
+    const seen=Object.fromEntries([...new Set([...Object.keys(a.seen),...Object.keys(b.seen)])].map(id=>[id,Math.max(a.seen[id]||0,b.seen[id]||0)]));
+    return clean({...merged,picks,events,dates,retiredDates,seen,since:earlier(a.since,b.since)});
   }
 
   // Compact public catalogue facts. No viewing activity or account details in this cache.
@@ -150,6 +170,7 @@
     let evaluated;
     const book=()=>state.data.honores||(state.data.honores=clean());
     const slots=()=>state.account?.plan==='premium'?5:3;
+    const minorSlots=()=>state.account?.plan==='premium'?7:5;
     function hydrateJoin(){
       const generation=state.generation;
       if(transition()||!state.account||joining===generation||!navigator.onLine||typeof cloud.session!=='function')return;
@@ -174,7 +195,7 @@
     }
     function evaluate(){
       if(lastGeneration!==state.generation){
-        lastGeneration=state.generation;dirty=false;genreScope='All';group='Imperial';report=null;sequence++;
+        document.getElementById('ho-notice')?.remove();lastGeneration=state.generation;dirty=false;genreScope='All';group='Imperial';report=null;sequence++;
       }
       const b=book(),date=now(),day=new Date().toDateString();
       if(report&&evaluated?.data===state.data&&evaluated.account===state.account&&evaluated.day===day&&evaluated.facts===factsRevision&&
@@ -203,6 +224,7 @@
         for(const a of report.completions)log(a.id,a.tier);
         for(const a of report.rarities)if(!a.private)log(a.id,1);
         if(dirty)persist();
+        queueNotice();
         evaluated={data:state.data,account:state.account,day,facts:factsRevision,dates:b.dates,since:b.since};
       }
       return report;
@@ -218,6 +240,7 @@
     }
     function choose(change){
       if(transition()){toast('Wait for your library to finish loading.');return;}
+      if('title' in change&&change.title!==book().title&&!('titleFinish' in change))change.titleFinish=0;
       Object.assign(book(),change,{chosenAt:now()});commit({honorOnly:true});
     }
     const pretty=date=>new Date(date).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
@@ -248,8 +271,9 @@
       return 'url("#'+key+'")';
     }
     const medal=(id,n=level(id),locked=false)=>{
-      const shape=el('span',{class:'ho-art'+finish(n)+(locked?' ho-locked':'')+(isLean()?' ho-still':''),'aria-hidden':'true'});
-      if(premiumIds.has(+id))shape.classList.add('ho-premium');
+      const premium=premiumIds.has(+id),displayRank=premium&&n?n+2:n;
+      const shape=el('span',{class:'ho-art'+finish(displayRank)+(locked?' ho-locked':'')+(isLean()?' ho-still':''),'aria-hidden':'true'});
+      if(premium){shape.classList.add('ho-premium');if(n>1)shape.classList.add('ho-premium-upgrade');}
       if([33,59,60].includes(+id))shape.classList.add('ho-cutout');
       if(+id>=65&&+id<=69)shape.append(globalThis.LedgerArt(+id));
       else if(+id>=61 && +id<=64){
@@ -289,12 +313,12 @@
       return [key,a.id===37?'The Exiled':a.name,true,'',a];
     }
     function titleInfo(){
-      const gold=a=>a.tier>=(a.goldTier??a.targets.length);
+      const gold=a=>a.tier>=(a.premium?1:a.goldTier??a.targets.length);
       const arcana=report.awards.filter(a=>a.category==='Arcana');
       const {goldCountries,tier:atlasTier,target}=report.byId[60];
       return [
         ['imperator','Imperator',!!report.byId[33].tier,'Earn all '+report.byId[33].target+' required achievements.'],
-        ['archive','The Living Archive',gold(report.byId[4])&&report.films>=5000,'Reach Consul Gold and rate 5,000 different films.'],
+        ['archive','The Living Archive',gold(report.byId[4]),'Reach Consul Gold by rating '+awards.definitions.find(d=>d.id===4).targets[2].toLocaleString('en-US')+' different films.'],
         ...[...arcana,...report.rarities].map(hiddenTitle).filter(Boolean),
         ['secrets','Keeper of Secrets',arcana.every(gold),'Reach Gold on all seven Arcana medals.'],
         ['atlas','Atlas',!!atlasTier,'Earn country medals in '+target+' countries, including a Gold in each of the six continents.'],
@@ -309,8 +333,11 @@
     const sortTitle=label=>label.replace(/^(?:The|An|A) /i,'');
     function glint([id,label,,,a],still=false,previewTier){
       // A preview is local to the dialog. An equipped title always follows the earned medal.
-      const rank=(a?.genreId||a?.category==='Arcana')?(previewTier??Math.max(a.goldTier,a.tier)):0;
-      const tone=hiddenAwards.get(a?.id)?.tone||(!rank&&a?.color);
+      const info=[id,label,true,'',a],award=titleMedal(info);
+      const max=award?.premium?award.tier+2:(a?.genreId||a?.category==='Arcana')?Math.max(a.goldTier,a.tier):0;
+      const picked=book().title===id?book().titleFinish:0;
+      const rank=previewTier??(picked&&picked<=max?picked:award?.premium&&max===3?0:max);
+      const tone=!rank?(hiddenAwards.get(a?.id)?.tone||a?.color):undefined;
       return el('span',{class:'ho-title ho-'+id+(rank?' ho-rank-'+rank+finish(rank):'')+(isLean()||still?' ho-still':''),
         style:tone?{'--ho-tone':tone}:undefined},el('span',{},label));
     }
@@ -343,6 +370,7 @@
       return a.targets[rank-1]+' '+films;
     }
     function medalRule(a){
+      if(a?.premium&&a.tier>1)return a.upgrades[a.tier-1].goal+'.';
       if(a?.id===60)return 'You earned medals in '+a.target+' countries, including Gold on each inhabited continent.';
       if(a?.id===59)return 'You earned Gold in all '+a.target+' genres.';
       if(a?.id>=61&&a.id<=64)return 'You earned Gold on all '+a.target+' '+a.category+' medals.';
@@ -363,12 +391,16 @@
       // Arcana and Genera unlock at Gold. Higher tiers change the glimmer.
       const arcana=a?.category==='Arcana';
       const glow=(a?.genreId||arcana)&&a.tier>rank;
+      const maxFinish=a?.premium?a.tier+2:(a?.genreId||arcana)?a.tier:0;
+      const minFinish=a?.premium?3:1;
+      const colorChoice=maxFinish>=3&&(maxFinish>minFinish)?el('div',{class:'ho-title-colors'},heading('Title finish'),row(...Array.from({length:maxFinish-minFinish+1},(_,i)=>{const n=i+minFinish;return mk([glint(info,true,n),small(tierNames[n])],()=>{choose({title:id,titleFinish:n});titleDetails(info,back);},'ho-color-choice',{'aria-label':tierNames[n],'aria-pressed':String(active&&(book().titleFinish||maxFinish)===n)});})),
+        active?mk('Use highest earned finish',()=>{choose({titleFinish:0});titleDetails(info,back);}):null):null;
       const rule=a?.genreId?'You earned Gold by watching and rating '+genreGoal(a,rank)+'.':
         arcana?'Gold · '+a.goals[rank-1]+'. '+a.description:
         a?medalRule(a):goal;
       showModal('Distinguished title',el('div',{class:'ho-dialog ho-earned-detail'},
         a?el('div',{class:'ho-focus'},medal(a.id,a.tier)):null,glint(info),
-        heading('How you earned it'),el('p',{},rule),
+        heading('How you earned it'),el('p',{},rule),colorChoice,
         a?unlockedOn(a.id,rank):null,
         glow?note(heading(tierNames[a.tier]+' glimmer'),small(arcana?a.goals[a.tier-1]:genreGoal(a,a.tier)),
           unlockedOn(a.id,a.tier)):null,
@@ -393,7 +425,7 @@
         let icon,caption;
         if(premiumTitles.has(id)){
           const award=titleMedal(info);
-          icon=medal(award.id,1,!open);
+          icon=medal(award.id,award.tier||1,!open);
           caption=open?award.category:goal;
         }else if(hiddenAwards.has(a?.id)){
           icon=medal(a.id,a.tier);
@@ -449,9 +481,10 @@
           row(mk('View medal',()=>details(id),'ho-accent'),mk('Edit showcase',()=>editor()))));
     }
     // Use display data only. Never attach the owner's detail handlers or goals.
-    function visitorPreview(selected,back){
+    function visitorPreview(drafts,back){
       const worn=titleInfo().find(([key,,open])=>open&&key===book().title);
-      const display=selected.filter(level).slice(0,slots()).map(id=>({id:+id||id,label:name(id),rank:level(id)}));
+      const describe=ids=>ids.filter(level).map(id=>({id:+id||id,label:name(id),rank:level(id)}));
+      const main=describe(drafts.featured),extra=describe(drafts.secondary);
       function inspect({id,label,rank},button){
         const secret=hiddenAwards.get(id);
         const again=returnToPanel('Visitor preview',panel,()=>button);
@@ -465,33 +498,48 @@
       const hidden=hiddenAwards.has(source?.id);
       const wornMedal=hidden?{id:source.id,label:worn[1],rank:source.tier}:null;
       const card=el('section',{class:'ho-visitor'},
-        heading(state.account?.username||'Explore'),
+        el('h3',{class:'ho-heading ho-name'},identity(state.account?.username||'Explore')),
         hidden?mk(title,e=>inspect(wornMedal,e.currentTarget),'ho-visitor-title',{'aria-label':'Inspect '+worn[1]}):title,
-        display.length?el('div',{class:'ho-row'},display.map(item=>
-          mk([medal(item.id,item.rank),el('span',{},item.label)],e=>inspect(item,e.currentTarget),
-            'ho-visitor-medal',{'aria-label':'Inspect '+item.label}))):null);
+        main.length?el('div',{class:'ho-row ho-visitor-main'},main.map(item=>mk([medal(item.id,item.rank),el('span',{},item.label)],e=>inspect(item,e.currentTarget),'ho-visitor-medal',{'aria-label':'Inspect '+item.label}))):null,
+        extra.length?el('div',{class:'ho-row ho-visitor-secondary'},extra.map(item=>mk(medal(item.id,item.rank),e=>inspect(item,e.currentTarget),'ho-visitor-medal',{'aria-label':'Inspect '+item.label}))):null);
       const panel=el('div',{class:'ho-dialog'},card,
-        small(hidden||display.some(item=>hiddenAwards.has(item.id))?'Tap a hidden award for a clue. Your unlock details stay private.':
+        small(hidden||[...main,...extra].some(item=>hiddenAwards.has(item.id))?'Tap a hidden award for a clue. Your unlock details stay private.':
           'Only your chosen title and medals appear with your name.'),
         mk('Back to showcase',back,'ho-accent'));
       showModal('Visitor preview',panel);
     }
     function showcase(){
-      const list=book().featured.filter(level).slice(0,slots());
-      if(isLean()||!list.length)return null;
+      const list=book().featured.filter(level).slice(0,slots()),secondary=book().secondary.filter(level).slice(0,minorSlots());
+      if(isLean()||!list.length&&!secondary.length)return null;
+      const renderRow=(ids,cls)=>ids.length?el('div',{class:'ho-row '+cls},ids.map(id=>mk(medal(id),()=>showcaseDetails(id),'ho-badge',{'aria-label':name(id)+(singleMedal(id)?'':' · '+tierNames[level(id)])}))):null;
       return el('section',{class:'ho-show'},el('div',{class:'ho-show-head'},heading('Medal showcase'),mk('Edit',()=>editor())),
-        row(list.map(id=>mk(medal(id),()=>showcaseDetails(id),'ho-badge',{'aria-label':name(id)+(singleMedal(id)?'':' · '+tierNames[level(id)])}))));
+        renderRow(list,'ho-show-primary'),renderRow(secondary,'ho-show-secondary'));
+    }
+    function identity(username=state.account?.username||'Guest'){
+      evaluate();
+      const triple=[33,59,60].every(id=>report.byId[id]?.tier);
+      const name=triple&&!isLean()?el('span',{class:'ho-prism',style:{'--ho-phase':-(performance.now()%8000)+'ms'}},username,el('span',{'aria-hidden':'true','data-reflection':username})):username;
+      const a=state.account,marks=[];
+      if(a?.verified&&a.isOwner)marks.push(api.ownerIcon?.());
+      if(a?.verified&&a.plan==='premium')marks.push(el('span',{class:'ho-identity-mark ho-paid',title:'Premium','aria-label':'Premium'},'◇'));
+      if(a?.verified&&a.isFounder===true)marks.push(el('span',{class:'ho-identity-mark',title:'Founder','aria-label':'Founder'},'✦'));
+      return el('span',{class:'ho-identity'},name,...marks);
     }
     function profile(){
       evaluate();
       const options=titleInfo();
       const triple=['imperator','genera-59','atlas'].every(key=>options.some(([id,,open])=>id===key&&open));
       const info=options.find(([id,,open])=>open&&book().title===id);
-      const n=info?.[4]?.tier;
+      const source=titleMedal(info||[]);
+      const highest=source?.premium?source.tier+2:source?.tier;
+      const n=book().titleFinish&&book().titleFinish<=highest?book().titleFinish:highest;
       return {triple,title:info?mk(glint(info),()=>titleDetails(info),'ho-title-button',{'aria-label':'How you earned '+info[1]+(n>3?' · '+tierNames[n]+' glimmer':'')}):null,case:showcase()};
     }
     function editor(){
-      const selected=book().featured.filter(level).slice(0,slots());
+      const drafts={featured:book().featured.filter(level).slice(0,slots()),secondary:book().secondary.filter(level).slice(0,minorSlots())};
+      let activeRow='featured',selected=drafts[activeRow];
+      const limit=()=>activeRow==='featured'?slots():minorSlots();
+      const other=()=>drafts[activeRow==='featured'?'secondary':'featured'];
       const buckets=new Map();
       // Keep IDs only until a category is opened. In particular, an earned
       // country should not instantiate a map SVG on every visit to the picker.
@@ -523,8 +571,8 @@
       function toggle(id){
         const pos=selected.indexOf(id);
         if(pos>=0)selected.splice(pos,1);
-        else if(selected.length>=slots()){count.textContent='Remove a medal first.';return;}
-        else selected.push(id);
+        else if(selected.length>=limit()){count.textContent='Remove a medal first.';return;}
+        else {const elsewhere=other().indexOf(id);if(elsewhere>=0)other().splice(elsewhere,1);selected.push(id);}
         update();
       }
       // Reorder only the draft. The same Save action commits taps and swaps.
@@ -597,7 +645,8 @@
       for(const type of ['pointerup','pointercancel','lostpointercapture'])preview.addEventListener(type,finish);
       function update(focusIndex=preview.contains(document.activeElement)?selectedIndex():-1){
         drag=null;
-        count.textContent=selected.length+' of '+slots()+' selected';
+        count.textContent=selected.length+' of '+limit()+' selected';
+        preview.classList.toggle('ho-selected-small',activeRow==='secondary');
         preview.replaceChildren(...selected.map((id,i)=>mk(medal(id),()=>{
           const back=returnToPanel('Medal showcase',panel,()=>preview.children[i]||preview.lastElementChild||clear);
           showcaseDetails(id,back,()=>{toggle(id);back();});
@@ -606,7 +655,7 @@
         if(focusIndex>=0)(preview.children[Math.min(focusIndex,selected.length-1)]||clear).focus({preventScroll:true});
         for(const {id,button,label} of tiles){
           const pos=selected.indexOf(id);
-          label.textContent=(pos>=0?(pos+1)+' · ':'')+caption(id);
+          label.textContent=(pos>=0?(pos+1)+' · ':other().includes(id)?'Other row · ':'')+caption(id);
           button.setAttribute('aria-pressed',String(pos>=0));
         }
       }
@@ -639,9 +688,13 @@
         update();
       }
       const controls=el('div',{class:'ho-editor-controls'},
-        el('div',{class:'ho-editor-actions'},clear,count,mk('Save',()=>{choose({featured:[...selected]});closeModal();},'ho-accent')),
-        preview);
-      const inspect=mk('Preview',()=>visitorPreview(selected,
+        el('div',{class:'ho-editor-actions'},clear,count,mk('Save',()=>{choose({featured:[...drafts.featured,...book().featured.slice(slots()).filter(id=>!drafts.featured.includes(id)&&!drafts.secondary.includes(id))].slice(0,5),secondary:[...drafts.secondary,...book().secondary.slice(minorSlots()).filter(id=>!drafts.featured.includes(id)&&!drafts.secondary.includes(id))].slice(0,7)});closeModal();},'ho-accent')),
+        tabs(['Featured','Collection'], 'Featured',label=>{
+          activeRow=label==='Featured'?'featured':'secondary';selected=drafts[activeRow];
+          for(const b of controls.querySelectorAll('.ho-row-select button'))b.setAttribute('aria-pressed',String(b.textContent===label));
+          update();
+        },'Showcase row','ho-row-select'),preview);
+      const inspect=mk('Preview',()=>visitorPreview(drafts,
         returnToPanel('Medal showcase',panel,()=>inspect)),'ho-accent');
       const panel=el('div',{class:'ho-dialog ho-editor'},controls,
         row(small('Drag to swap. Tap for details.'),inspect),filters,field,pager,grid);
@@ -651,10 +704,10 @@
     function feature(id,tier){
       const key=String(id);
       if(!tier||!level(key))return null;
-      const current=book().featured.filter(level).slice(0,slots()),shown=current.includes(key);
+      const current=book().featured.filter(level),secondary=book().secondary.filter(level),shown=current.includes(key)||secondary.includes(key);
       return mk(shown?'Remove from showcase':'Show on profile',()=>{
-        if(!shown&&current.length>=slots()){editor();return;}
-        choose({featured:shown?current.filter(n=>n!==key):current.concat(key)});closeModal();
+        if(!shown&&current.length>=slots()&&secondary.length>=minorSlots()){editor();return;}
+        choose(shown?{featured:current.filter(n=>n!==key),secondary:secondary.filter(n=>n!==key)}:current.length<slots()?{featured:current.concat(key)}:{secondary:secondary.concat(key)});closeModal();
       },'ho-accent');
     }
     function history(){
@@ -662,15 +715,19 @@
         .filter(r=>!orbis.singleFilm(id)||r.n>=3||r.date!==dates[2])).filter(r=>level(r.id)&&(report.byId[r.id]||orbis.codes.includes(r.id)));
       rows.sort((a,b)=>b.date.localeCompare(a.date)||(+b.id===33)-(+a.id===33)||b.n-a.n);
       showModal('Achievement history',el('div',{class:'ho-dialog'},rows.length?rows.map(({id,date,n})=>
-        mk([medal(id,n),el('span',{},name(id),small(singleMedal(id)?'Unlocked':tierNames[n])),el('time',{},pretty(date))],()=>details(id),'ho-history')):small('Your medal unlocks and dates will appear here.')));
+        mk([medal(id,n),el('span',{},name(id),small(premiumIds.has(+id)?tierNames[n+2]:singleMedal(id)?'Unlocked':tierNames[n])),el('time',{},pretty(date))],()=>details(id),'ho-history')):small('Your medal unlocks and dates will appear here.')));
     }
 
     function awardLabel(category){
       return el('p',{class:'ho-premium-label'},'Premium award · '+category);
     }
+    function premiumRows(a){
+      return a?.premium&&a.tier?el('div',{class:'ho-steps'},a.upgrades.map((r,i)=>el('div',{class:'ho-pair ho-earned'},
+        el('span',{class:'ho-premium-finish-'+(i+3)},r.label),el('span',{},r.goal,unlockedOn(a.id,i+1))))):null;
+    }
     function renderCompletion(root,a){
       const {tier,id}=a;
-      root.append(mk([medal(id,1,!tier),el('div',{},heading(a.name),
+      root.append(mk([medal(id,tier||1,!tier),el('div',{},heading(a.name),
         small(tier?'Unlocked '+pretty(book().dates[id][0]):a.progress),tier?null:bar(a))],
         ()=>details(id),'ho-apex'+(tier&&!isLean()?'':' ho-compact'),{'data-award-id':id}));
     }
@@ -679,7 +736,7 @@
       const members=report.awards.filter(m=>m.category===a.category);
       const unlocked=!!a.tier;
       showModal(a.name,el('div',{class:'ho-dialog'},awardLabel(a.category),
-        el('div',{class:'ho-focus'},medal(a.id,1)),glint(info),
+        el('div',{class:'ho-focus'},medal(a.id,a.tier||1)),glint(info),premiumRows(a),
         unlocked?small('Unlocked '+pretty(book().dates[a.id][0])):[el('p',{},a.description),small(a.progress),bar(a)],
         unlocked?row(feature(a.id,a.tier),book().title===key?mk('Distinguished titles',()=>titles('Premium')):
           mk('Wear title',()=>{choose({title:key});closeModal();},'ho-accent')):null,
@@ -693,7 +750,7 @@
     function renderGenera(root){
       const apex=report.byId[59];
       const members=report.awards.filter(a=>a.genreId).sort((a,b)=>alphabetical(a.genre,b.genre));
-      root.append(mk([medal(apex.id,1,!apex.tier),el('div',{},heading(apex.name),
+      root.append(mk([medal(apex.id,apex.tier||1,!apex.tier),el('div',{},heading(apex.name),
         small(apex.tier?'Gold in all '+apex.target+' genres':report.goldGenres+' of '+apex.target+' genres at Gold'),
         !apex.tier?bar(apex):null)],()=>details(apex.id),'ho-apex'+(apex.tier&&!isLean()?'':' ho-compact'),{'data-award-id':apex.id}),
         tabs(['All','Earned','In progress'],genreScope,k=>{genreScope=k;renderProfile();},'Filter genres','ho-scopes'));
@@ -727,12 +784,12 @@
           tierNames[rank]+' glimmer unlocked';
         message.replaceChildren(small(caption),glint(info,false,rank));
       }
-      preview(a.tier||1);
+      preview(capstone?(a.tier?a.tier+2:3):a.tier||1);
       const change=tierPicker(a,graphic,preview);
       showModal(a.name,el('div',{class:'ho-dialog ho-genre-detail'},capstone?awardLabel(a.category):null,graphic,change,message,
         !open?[small(a.value+' of '+gold+(capstone?' genres at Gold':' to Gold')),
           bar({percent:a.value/gold*100})]:null,
-        capstone?(open?small('Unlocked '+pretty(book().dates[a.id][0])):null):tierRows(a.id,a.goals),
+        capstone?premiumRows(a):tierRows(a.id,a.goals),
         row(feature(a.id,a.tier),open?book().title===id?mk('Distinguished titles',()=>titles('Genera')):
           mk('Wear title',()=>{choose({title:id});closeModal();},'ho-accent'):null),
         !capstone?row(films.length?mk('View films ('+films.length+')',()=>openStatTitles(a.genre,films)):null,
@@ -749,7 +806,7 @@
     const countryProgress=(n,target)=>n>target?n+' countries':n+' of '+target+' countries';
     function renderAtlas(root){
       const {tier,gold,countries,target,regions}=report.byId[60];
-      root.append(mk([medal(60,1,!tier),el('div',{},heading('Atlas'),
+      root.append(mk([medal(60,tier||1,!tier),el('div',{},heading('Atlas'),
         small(gold+' of '+regions.length+' continents at Gold · '+countryProgress(countries,target)))],
         ()=>details(60),'ho-apex'+(tier&&!isLean()?'':' ho-compact'),{'data-award-id':'60'}),
         mk('View world map ↗',viewMap,'ho-accent ho-map-link'));
@@ -759,8 +816,8 @@
       const info=titleInfo().find(([id])=>id==='atlas');
       const wear=book().title==='atlas';
       showModal('Atlas',el('div',{class:'ho-dialog'},awardLabel('Orbis'),
-        el('div',{class:'ho-focus'},medal(60,1,!tier)),
-        tier?[glint(info),small('Unlocked '+pretty(book().dates[60][0]))]:null,
+        el('div',{class:'ho-focus'},medal(60,tier||1,!tier)),
+        tier?[glint(info),premiumRows(report.byId[60])]:null,
         el('p',{},'Earn a medal in '+target+' countries and at least one Gold country medal on each inhabited continent.'),
         small(countryProgress(countries,target)+' · '+gold+' of '+regions.length+' continents at Gold'),
         el('div',{class:'ho-steps'},regions.map(r=>
@@ -807,7 +864,7 @@
       const unknown=a.category==='Arcana'&&!a.tier;
       const picture=medal(id,a.tier||1,unknown);
       const tiered=!unknown&&a.goals.length>1;
-      const unlocked=a.tier===a.goals.length;
+      const unlocked=a.tier>=a.goals.length;
       const graphic=el('div',{class:'ho-focus'+(+id===33?' ho-final':'')},picture);
       const canFind=!([28,32,33].includes(+id));
       let next=null;
@@ -822,8 +879,8 @@
           unknown?heading('Hint'):null,el('p',{},unknown?a.hint:a.description),
           unknown&&a.value>0?[small(a.progress+' to Bronze'),bar(a)]:null,
           !unlocked&&!unknown?[small(a.progress+(tiered?' to '+tierNames[a.tier+1]:'')),bar(a)]:null,
-          tiered?tierRows(id,a.goals):a.tier?small('Unlocked '+pretty(book().dates[id][0])):null,
-          +id===33?requirements():null,
+          tiered?tierRows(id,a.goals):a.tier&&!a.premium?small('Unlocked '+pretty(book().dates[id][0])):null,
+          +id===33?[premiumRows(a),requirements()]:null,
           row(feature(id,a.tier),next),
           +id===33?mk('Distinguished titles',titles):hiddenTitleAction(a)));
     }
@@ -1078,7 +1135,7 @@
       const cycle=arr=>arr[turn%arr.length];
       const today=now().slice(0,10),rewatch=[11,12,23,24,39].includes(id);
       const prior=new Map(pool.map(t=>[t.key,t])),taste=affinity(watched);
-      const target=report.byId[id],tier=Math.min(target?.tier||0,4);
+      const target=report.byId[id],tier=Math.min(target?.tier||0,(awards.definitions.find(a=>a.id===id)?.targets.length||1)-1);
       const tags=t=>awards.genreIds(t,getMeta(t));
       const origin=t=>getMeta(t).countries?.[0];
       const director=t=>getMeta(t).directors?.[0]?.name||t.directors?.[0];
@@ -1134,12 +1191,12 @@
           if(codes.length){params.with_origin_country=cycle(codes);params.page=1;}
         }
         if(id===5){
-          const d=chooseGap(Array.from({length:12},(_,i)=>1910+i*10),watched.map(t=>Math.floor(t.year/10)*10),[3,5,10,15,25][tier]);
+          const d=chooseGap(Array.from({length:12},(_,i)=>1910+i*10),watched.map(t=>Math.floor(t.year/10)*10),[3,5,10,15,25,35,50][tier]);
           params['primary_release_date.gte']=d+'-01-01';params['primary_release_date.lte']=(d+9)+'-12-31';params.page=1+Math.floor(turn/12);
         }
         if(id===7){
           const genres=awards.definitions.filter(d=>d.genreId).map(d=>d.genreId);
-          params.with_genres=String(chooseGap(genres,watched.flatMap(tags),[10,15,25,35,50][tier]));
+          params.with_genres=String(chooseGap(genres,watched.flatMap(tags),[5,10,15,35,50,75,100][tier]));
           params.page=1;
         }
         if(id===8||id===9||id===31){
@@ -1221,10 +1278,12 @@
     }
     function render(){
       const tabs=['Cinema','Imperial','Series','Arcana','Discovery','Genera','Orbis'];
+      const earned=Object.keys(book().dates).some(id=>level(id))||Boolean(level(69));
+      const titleEarned=earned&&titleInfo().some(([, ,open])=>open);
       const root=el('div',{class:'ho-root'+(isLean()?' ho-lean':'')},
         el('div',{class:'ho-tabs',role:'group','aria-label':'Honores categories'},tabs.map(k=>
           mk(k,()=>{group=k;renderProfile();},'ho-tab',{'aria-pressed':String(k===group),'data-focus-key':'ho-group-'+k}))),
-        row(mk('History',history),mk('Showcase',editor),mk('Titles',titles)));
+        earned?row(mk('History',history),mk('Showcase',editor),titleEarned?mk('Titles',titles):null):null);
       const pending=creditInfo();
       if(group==='Genera')renderGenera(root);
       else if(group==='Orbis'){
@@ -1237,17 +1296,23 @@
         const imperial=group==='Imperial';
         if(imperial){
           const apex=report.byId[33];
-          root.append(mk([medal(33,1,!apex.tier),heading('Imperator'),
-            small(apex.tier?'Unlocked '+pretty(book().dates[33][0]):report.total+' of '+apex.target+' required achievements'),
+          root.append(mk([medal(33,apex.tier||1,!apex.tier),heading('Imperator'),
+            small(apex.tier?'Unlocked '+pretty(book().dates[33][0]):report.total?report.total+' of '+apex.target+' required achievements':'Complete the core medals to earn Imperator.'),
             apex.tier?null:bar(apex)],()=>details(33),'ho-apex',{'data-award-id':33}));
         }else renderCompletion(root,report.completions.find(a=>a.category===group));
-        root.append(el('div',{class:'ho-grid'},members.map(a=>{
+        const memberTile=a=>{
           const secret=group==='Arcana'&&!a.tier;
           const max=a.tier===a.goals.length;
           return mk([medal(a.id,a.tier||1,!a.tier),el('span',{},secret?hiddenAwards.get(a.id).clue:a.name),
             small(secret?'Hint ›':max?tierNames[a.tier]:(group==='Arcana'?tierNames[a.tier]+' · ':'')+a.progress),!secret&&!max?bar(a):null],
             ()=>details(a.id),'ho-tile'+finish(a.tier)+(a.tier?' ho-earned':''),{'data-award-id':a.id,'aria-label':secret?hiddenAwards.get(a.id).clue+' · Secret medal hint':a.name+' · '+tierNames[a.tier]+(max?'':' · '+a.progress)});
-        })));
+        };
+        if(group==='Cinema'){
+          const milestones=members.filter(a=>[2,3,4].includes(a.id));
+          root.append(el('section',{class:'ho-milestones'},heading('Lifetime milestones'),small(report.films.toLocaleString('en-US')+' films rated'),
+            el('div',{class:'ho-grid ho-milestone-grid'},milestones.map(memberTile))));
+          root.append(el('div',{class:'ho-grid'},members.filter(a=>![2,3,4].includes(a.id)).map(memberTile)));
+        }else root.append(el('div',{class:'ho-grid'},members.map(memberTile)));
       }
       if(group==='Arcana'&&report.rarities.length){
         root.append(heading('Rarities'),small('Bonus discoveries · Separate from Imperator'),
@@ -1270,8 +1335,87 @@
     }
     // Let an active credits pass supply release dates before the release worker
     // requests the same movie separately. Failed credits do not block releases.
+    // One small, non-blocking notice, coalesced across the entire current account.
+    let noticeTimer,notifiedSignature='';
+    const noticeRows=()=>Object.entries(book().dates).filter(([id,dates])=>dates.length>(book().seen[id]||0)&&level(id))
+      .map(([id,dates])=>({id,rank:dates.length})).sort((a,b)=>Number(premiumIds.has(+b.id))-Number(premiumIds.has(+a.id))||b.rank-a.rank);
+    function queueNotice(){
+      clearTimeout(noticeTimer);
+      noticeTimer=setTimeout(drawNotice,900);
+    }
+    function acknowledge(rows,generation){
+      if(generation!==state.generation||transition())return false;
+      for(const {id,rank} of rows)book().seen[id]=Math.max(book().seen[id]||0,rank);
+      document.getElementById('ho-notice')?.remove();
+      dirty=true;persist();return true;
+    }
+    function drawNotice(){
+      if(lastGeneration!==state.generation||transition()||document.hidden||!report||document.querySelector('dialog[open]')||document.getElementById('shell')?.hidden)return;
+      const generation=state.generation;
+      const entries=noticeRows();
+      if(!entries.length){document.getElementById('ho-notice')?.remove();return;}
+      const signature=entries.map(x=>x.id+':'+x.rank).join(',');
+      const existing=document.getElementById('ho-notice');
+      if(existing?.dataset.signature===signature)return;
+      existing?.remove();
+      const single=entries.length===1,first=entries[0];
+      const title=single?name(first.id):entries.length+' new honors';
+      const awarded=single?(premiumIds.has(+first.id)?tierNames[first.rank+2]:singleMedal(first.id)?'Award unlocked':tierNames[first.rank]+' unlocked'):'';
+      const card=el('aside',{id:'ho-notice',class:'ho-notice'+(isLean()?' ho-still':''),role:'status','aria-live':'polite','data-signature':signature},
+        el('div',{class:'ho-notice-top'},el('span',{},'Honores'),mk('×',()=>acknowledge(entries,generation),'ho-note-close',{'aria-label':'Dismiss achievement notice'})),
+        el('div',{class:'ho-notice-art'},entries.slice(0,3).map(({id,rank})=>medal(id,rank))),
+        heading(title),awarded?small(awarded):null,
+        row(mk('View '+(single?'medal':'history'),()=>{if(!acknowledge(entries,generation))return;if(single)details(first.id);else history();},'ho-accent')));
+      document.body.append(card);
+    }
+    document.addEventListener('visibilitychange',()=>{
+      if(!document.hidden){if(report)queueNotice();return;}
+      if(!report||transition()||lastGeneration!==state.generation||!state.account||typeof Notification==='undefined'||Notification.permission!=='granted')return;
+      const rows=noticeRows(),signature=state.account.id+':'+rows.map(x=>x.id+':'+x.rank).join(',');
+      if(!rows.length||notifiedSignature===signature)return;
+      try{if(localStorage.getItem('fl-honores-exit')===signature)return;}catch{}
+      const controller=navigator.serviceWorker?.controller;if(!controller)return;
+      controller.postMessage({type:'honores-unread',count:rows.length});notifiedSignature=signature;
+      try{localStorage.setItem('fl-honores-exit',signature);}catch{}
+    });
+    document.getElementById('modal')?.addEventListener('close',()=>{if(report)queueNotice();});
+    async function notificationSetting(){
+      if(typeof Notification==='undefined'||!navigator.serviceWorker){toast('Notifications require an installed, supported app.');return;}
+      if(Notification.permission==='granted'){toast('Achievement notifications are enabled.');return;}
+      if(Notification.permission==='denied'){toast('Allow notifications for Film Ledger in your device settings.');return;}
+      try{const access=await Notification.requestPermission();toast(access==='granted'?'Achievement notifications enabled.':'Notifications are off.');}catch{toast('Notifications are unavailable on this device.');}
+    }
+    // Only public non-secret Bronze–Gold opportunities. Use the cached report,
+    // not a fresh library scan for each search card.
+    function opportunities(t){
+      if(isLean()||!t||t.type!=='movie'||transition())return [];
+      if(!report||lastGeneration!==state.generation)evaluate();
+      const saved=findItem(t.key);if(saved?.status==='watched'&&saved.rating!=null)return [];
+      const m=getMeta(t),ids=awards.genreIds(t,m);
+      const rows=report.awards.filter(a=>a.genreId&&a.tier<3&&ids.includes(a.genreId))
+        .map(a=>({id:a.id,label:a.genre+' · '+a.name,rank:a.tier+1,left:Math.max(1,a.targets[a.tier]-a.value)}));
+      const year=Number(t.year),decade=Math.floor(year/10)*10,historian=report.byId[5];
+      const eraGoal=[3,5,10][historian?.tier];
+      if(eraGoal&&decade>=1910&&decade<=2020){const n=report.discoveryDecades?.[decade]||0;if(n<eraGoal)rows.push({id:5,label:'Historian · '+decade+'s',rank:historian.tier+1,left:eraGoal-n});}
+      const code=(m.countries||titleCountries(t))[0];
+      if(orbis.codes.includes(code)){
+        const count=report.countries[code]||0;
+        const rank=Math.max(level(code),orbis.level(code,count));
+        if(rank<3)rows.push({id:code,label:orbis.name(code),rank:orbis.singleFilm(code)?3:rank+1,left:Math.max(1,orbis.thresholds(code)[orbis.singleFilm(code)?0:rank]-count)});
+      }
+      return rows.sort((a,b)=>a.left-b.left||alphabetical(a.label,b.label));
+    }
+    function emblem(t){
+      const hits=opportunities(t);if(!hits.length)return null;
+      return el('span',{class:'ho-poster-emblems','aria-label':'Helps '+hits.map(a=>a.label).join(', ')},hits.slice(0,2).map(a=>medal(a.id,a.rank)),hits.length>2?el('small',{},'+'+(hits.length-2)):null);
+    }
+    function progressPanel(t){
+      const hits=opportunities(t);if(!hits.length)return null;
+      return el('section',{class:'ho-film-progress'},heading('Honores progress'),
+        el('div',{class:'ho-film-opportunities'},hits.map(a=>mk([medal(a.id,a.rank),el('span',{},a.label,small(a.left===1?'One film to '+tierNames[a.rank]:a.left+' to '+tierNames[a.rank]))],()=>details(a.id),'ho-film-medal'))));
+    }
     const checkingMovie=t=>job?.gen===state.generation&&eligible(t)&&due(t)<=Date.now()&&needsEntry(t,getMeta(t));
-    return {book,profile,render,schedule,collection,titles,checkingMovie,clearCache(){if(job)job.cleared=true;pausedAt=state.generation;clearTimeout(wake);wake=null;factsRevision++;index.clear();try{db?.transaction('facts','readwrite').objectStore('facts').clear();}catch{}}};
+    return {book,profile,render,schedule,collection,titles,identity,emblem,progressPanel,notificationSetting,checkingMovie,clearCache(){if(job)job.cleared=true;pausedAt=state.generation;clearTimeout(wake);wake=null;factsRevision++;index.clear();try{db?.transaction('facts','readwrite').objectStore('facts').clear();}catch{}}};
   }
   globalThis.FilmHonores={clean,merge,mount,remember};
 })();

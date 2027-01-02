@@ -7,46 +7,46 @@
   const goldTier=3;
   const required=(32+7)*goldTier;
   const rules = [
-    ['Prima Lux','Explore different directors. Count one primary director per film.',[10,25,50,100,250],'directors'],
-    ['Centurion','Each film counts once, after you rate it and it enters Watched.',[100,250,500,600,700],'films'],
-    ['Legionary','Keep building your film archive. Every title counts once.',[750,1000,1500,1750,1900],'films'],
-    ['Consul','Reach the highest film totals in your archive.',[2000,2500,3000,4000,5000],'films'],
-    ['Historian','Watch films from the 1910s through the 2020s.',[6,10,12,12,12],['3 films in each of 6 decades','5 films in each of 10 decades','10 films in each of all 12 decades','15 films in each of all 12 decades','25 films in each of all 12 decades']],
-    ['Ambassador','Explore films from different countries. Each film counts toward its primary country of origin.',[10,25,50,75,100],'countries'],
-    ['Mosaic','Watch different films across genres.',[6,8,10,12,15],['10 films in each of 6 genres','15 films in each of 8 genres','25 films in each of 10 genres','35 films in each of 12 genres','50 films in each of 15 genres']],
-    ['Patron','Watch different films by the same director.',[5,10,15,25,40],'films'],
-    ['Thespian','Watch different films featuring the same actor. Archive footage does not count.',[10,20,30,50,75],'films'],
-    ['Collector','Finish film collections with at least three released titles each.',[3,6,10,15,25],'collections'],
-    ['Encore','Rewatch different films across at least this many days.',[10,25,50,75,100],['10 films across 5 days','25 films across 15 days','50 films across 30 days','75 films across 45 days','100 films across 60 days']],
-    ['Eternal','Return to the same film on separate days. The first watch counts.',[3,6,10,15,20],['3 watches over at least 1 month','6 watches over at least 6 months','10 watches over at least 1 year','15 watches over at least 18 months','20 watches over at least 2 years']],
-    ['Prologue','Watch and rate individual episodes.',[25,100,250,500,1000],'rated episodes'],
-    ['Scroll','Watch every episode of different completed seasons.',[10,25,50,100,200],'seasons'],
+    ['Prima Lux','Explore different directors. Count one primary director per film.',[10,25,50,100,250,350,500],'directors'],
+    ['Centurion','Begin your film journey. Each unique watched and rated film counts toward all three lifetime milestones.',[100,125,150],'films'],
+    ['Legionary','Continue beyond Centurion, using the same lifetime count of unique watched and rated films.',[250,300,350],'films'],
+    ['Consul','Keep going after Legionary. Each film counts once when you’ve watched and rated it.',[500,1000,1500,3000,4500,6000,7500],'films'],
+    ['Historian','Watch films from the 1910s through the 2020s.',[6,10,12,12,12,12,12],['3 films in each of 6 decades','5 films in each of 10 decades','10 films in each of all 12 decades','15 films in each of all 12 decades', '25 films in each of all 12 decades','35 films in each of all 12 decades','50 films in each of all 12 decades']],
+    ['Ambassador','Explore films from different countries. Each film counts toward its primary country of origin.',[5,15,30,60,85,110,125],'countries'],
+    ['Mosaic','Watch different films across genres.',[6,8,10,12,15,16,18],['5 films in each of 6 genres','10 films in each of 8 genres','15 films in each of 10 genres','35 films in each of 12 genres','50 films in each of 15 genres','75 films in each of 16 genres','100 films in all 18 genres']],
+    ['Patron','Watch different films by the same director.',[3,7,15,25,40,45,50],'films'],
+    ['Thespian','Watch different films featuring the same actor. Archive footage does not count.',[5,15,30,50,75,90,100],'films'],
+    ['Collector','Finish film collections with at least three released titles each.',[2,4,8,15,25,35,50],'collections'],
+    ['Encore','Rewatch different films across at least this many days.',[5,15,30,60,100,150,200],['5 films across 5 days','15 films across 15 days','30 films across 30 days','60 films across 45 days','100 films across 60 days','150 films across 90 days','200 films across 120 days']],
+    ['Eternal','Return to the same film on separate days. The first watch counts.',[3,6,10,15,20,25,30],['3 watches over at least 1 month','6 watches over at least 6 months','10 watches over at least 1 year','15 watches over at least 18 months','20 watches over at least 2 years','25 watches over at least 30 months','30 watches over at least 3 years']],
+    ['Prologue','Watch and rate individual episodes.',[25,100,250,500,1000,1500,2500],'rated episodes'],
+    ['Scroll','Watch every episode of different completed seasons.',[3,10,25,60,120,250,400],'seasons'],
     ['Epilogue','Watch every episode of a series that has ended. Each completed series counts once.',[3,6,10,12,14],'series'],
-    ['Cohort','Finish more series. Your Epilogue titles count toward this total.',[15,25,40,45,60],'series'],
-    ['Senate','Build an archive of completed series. Every finished series counts once.',[50,75,100,150,250],'series'],
-    ['Scribe','Watch different episodes across all your series.',[250,750,1500,2000,3000],'episodes'],
-    ['Archivist','Reach the highest episode totals across all your series.',[2500,5000,7500,10000,15000],'episodes'],
-    ['Marathon','Watch different episodes of one series, at your own pace.',[50,100,150,175,190],'episodes'],
-    ['Conqueror','Go the distance with one long-running series. Each episode counts once.',[200,250,300,400,500],'episodes'],
-    ['Chronicler','Finish different limited series.',[5,10,20,35,50],'limited series'],
-    ['Revival','Rewatch different seasons in full. Each must have at least six episodes.',[2,5,10,15,25],'seasons'],
-    ['Devoted','Rewatch every episode of a concluded series of this length or longer.',[2,3,5,7,10],['At least 2 seasons','At least 3 seasons','At least 5 seasons','At least 7 seasons','At least 10 seasons']],
-    ['Obscura','Try new films marked Obscura for their surreal stories, absurd humor or experimental style.',[3,10,25,35,50],'different films'],
-    ['Janus','Watch both an original film and its remake, in either order. Each pairing counts once.',[1,3,6,10,15],'pairs','pair'],
-    ['Fortuna','Watch and rate a new film you found through Surprise me. Drawing or saving a pick alone earns no credit.',[3,10,25,50,100],'different picks'],
-    ['Annus','Celebrate your account anniversary. Time starts on the day you joined Film Ledger.',[3,6,12,24,36],['3 months','6 months','1 year','2 years','3 years']],
-    ['Fidelis','Log a new watch on different days. A film or episode counts. The days can be spread out.',[30,90,180,365,730],'active days'],
-    ['Concordia','Log both a film and a TV episode on the same day. Each day counts once.',[5,15,30,60,100],'double features'],
-    ['Gemini','Watch a film and finish a series with the same actor in the top five billed cast members of both. Count each actor once.',[3,6,12,20,30],'shared actors'],
-    ['Triumphus','Earn Gold medals in both Cinema and Series.',[3,6,12,12,12],['3 Gold medals in each','6 Gold medals in each','All 12 Gold medals in each','All 12 Crimson medals in each','All 12 Tyrian medals in each']],
+    ['Cohort','Finish more series. Your Epilogue titles count toward this total.',[5,10,20,35,60],'series'],
+    ['Senate','Build an archive of completed series. Every finished series counts once.',[10,25,50,100,150,200,250],'series'],
+    ['Scribe','Watch different episodes across all your series.',[100,250,500,1000,2000],'episodes'],
+    ['Archivist','Reach the highest episode totals across all your series.',[500,1000,2500,5000,10000,15000,25000],'episodes'],
+    ['Marathon','Watch different episodes of one series, at your own pace.',[25,50,100,150,190],'episodes'],
+    ['Conqueror','Go the distance with one long-running series. Each episode counts once.',[50,100,200,300,400,600,800],'episodes'],
+    ['Chronicler','Finish different limited series.',[2,5,10,20,35,60,100],'limited series'],
+    ['Revival','Rewatch different seasons in full. Each must have at least six episodes.',[2,5,10,15,25,35,50],'seasons'],
+    ['Devoted','Rewatch every episode of a concluded series of this length or longer.',[1,2,3,6,10],['At least 1 season','At least 2 seasons','At least 3 seasons','At least 6 seasons','At least 10 seasons']],
+    ['Obscura','Try new films marked Obscura for their surreal stories, absurd humor or experimental style.',[3,10,25,35,50,75,100],'different films'],
+    ['Janus','Watch both an original film and its remake, in either order. Each pairing counts once.',[1,3,6,10,15,18,20],'pairs','pair'],
+    ['Fortuna','Watch and rate a new film you found through Surprise me. Drawing or saving a pick alone earns no credit.',[3,10,25,50,100,150,200],'different picks'],
+    ['Annus','Celebrate your account anniversary. Time starts on the day you joined Film Ledger.',[3,6,12,24,36,48,60],['3 months','6 months','1 year','2 years','3 years','4 years','5 years']],
+    ['Fidelis','Log a new watch on different days. A film or episode counts. The days can be spread out.',[30,90,180,365,730,1095,1460],'active days'],
+    ['Concordia','Log both a film and a TV episode on the same day. Each day counts once.',[5,15,30,60,100,150,200],'double features'],
+    ['Gemini','Watch a film and finish a series with the same actor in the top five billed cast members of both. Count each actor once.',[3,6,12,20,30,45,60],'shared actors'],
+    ['Triumphus','Earn Gold medals in both Cinema and Series.',[3,6,12,12,12,12,12],['3 Gold medals in each','6 Gold medals in each','All 12 Gold medals in each','All 12 medals in each at Crimson or their maximum','All 12 medals in each at Tyrian or their maximum','All 12 medals in each at Black Onyx or their maximum','All 12 medals in each at Marble or their maximum']],
     ['Imperator','Earn Gold in all 32 regular medals and all seven Arcana. Orbis and Genera medals are separate.',[required],'achievements'],
     ['Vox Silentii','Watch and rate different silent films.',[5,10,20,30,50],'silent films',null,'Try a silent movie.'],
     ['Aeternitas','Watch and rate different films that run at least four hours each.',[1,3,5,8,12],'films','film','Look for a movie that lasts at least 4 hours.'],
-    ['Doppelgänger','Watch and rate unrelated films that all share the same title.',[3,4,5,7,10],'unrelated films',null,'Find unrelated movies with the same title.'],
-    ['The Exile','Watch and rate different films with fewer than 1,000 TMDB votes each.',[10,25,50,75,100],'films',null,'Try a film with fewer than 1,000 TMDB votes.'],
-    ['Gladiator','Finish a series of this length or longer. Your longest completed series counts.',[500,750,1000,1250,1500],'episodes',null,'Pick a series with at least 500 episodes.'],
-    ['Resurrection','Finish a series, then rewatch episode one. Each series counts once.',[1,3,5,8,12],'series',null,'After the finale, go back to episode one.'],
-    ['The Unknown','Watch and rate surreal or experimental films from different countries.',[5,8,12,15,20],'countries',null,'Explore surreal or experimental films abroad.']
+    ['Doppelgänger','Watch and rate unrelated films that all share the same title.',[3,4,5,6,7],'unrelated films',null,'Find unrelated movies with the same title.'],
+    ['The Exile','Watch and rate different films with fewer than 1,000 TMDB votes each.',[5,15,30,60,100,150,250],'films',null,'Try a film with fewer than 1,000 TMDB votes.'],
+    ['Gladiator','Finish a series of this length or longer. Your longest completed series counts.',[100,150,250,500,750],'episodes',null,'Pick a concluded series with at least 100 episodes.'],
+    ['Resurrection','Finish a series, then rewatch episode one. Each series counts once.',[1,3,5,8,12,15,20],'series',null,'After the finale, go back to episode one.'],
+    ['The Unknown','Watch and rate surreal or experimental films from different countries.',[3,5,8,15,20],'countries',null,'Explore surreal or experimental films abroad.']
   ];
   const core=rules.map(([name,description,targets,label,singular,hint=''],i)=>({
     id:i+1,name,description,targets,hint,
@@ -342,7 +342,7 @@
   }
 
   function cinema(items,meta,today) {
-    const directors=new Map(),cast=new Map(),decades=new Map(),countries=new Map(),genres=new Map();
+    const directors=new Map(),cast=new Map(),decades=new Map(),countries=new Map();
     const genreFilms=new Map();
     const top=new Set(),foreign=new Set(),movies=new Set(),collections=new Map(),byTitleYear=new Map();
     const titles=new Map(),pairs=new Set(),related=new Map();
@@ -381,10 +381,8 @@
       count(countries,c);
       const year=item.year||m.year;
       if(year>=1910 && year<2030) count(decades,Math.floor(year/10)*10);
-      const kinds=firstList(m.genres,item.genres,m.genreIds,m.genre_ids,item.genreIds,item.genre_ids);
-      for(const g of new Set(kinds.map(g=>genreNames[g?.id??g]||word(g?.name||g)))) count(genres,g);
-      // Genera uses the entire rated archive, including films with no watch event.
-      // Leave the original Mosaic criteria and credit source unchanged.
+      // Combine saved and enriched tags once. Mosaic and Genera share the
+      // same 18 genres, so aliases and the TV Movie format never add genres.
       for(const genreId of genreIds(item,m))count(genreFilms,genreId);
       if(tags.silent) silent++;
       if(tags.obscura) obscura++;
@@ -412,7 +410,7 @@
     const collector=[...collections.values()].filter(s=>s.size>=3 && [...s].every(id=>movies.has(id))).length;
     let sameTitle=0;
     for(const ids of titles.values()) if(ids.length>sameTitle) sameTitle=Math.max(sameTitle,new Set(ids.map(root)).size);
-    return {count:movies.size, directors:directors.size, patron:max(directors), thespian:max(cast), countries, decades, genres,genreFilms,
+    return {count:movies.size, directors:directors.size, patron:max(directors), thespian:max(cast), countries, decades, genreFilms,
       collector,janus,top,sameTitle,silent,longFilms,obscura,obscureVotes,unknown:foreign.size};
   }
 
@@ -482,19 +480,20 @@
       f.silent,f.longFilms,f.sameTitle,f.obscureVotes,tv.gladiator,tv.resurrection,f.unknown
     ];
     const byId={};
-    const atTier=(first,last,tier)=>core.slice(first-1,last).filter(d=>byId[d.id].tier>=tier).length;
+    const atTier=(first,last,tier)=>core.slice(first-1,last).filter(d=>byId[d.id].tier>=Math.min(tier,d.targets.length)).length;
     function score(id,i,target) {
       let value=values[id],progress='',ratio;
       if(id===5||id===7) {
-        const minimum=(id===5?[3,5,10,15,25]:[10,15,25,35,50])[i];
-        value=[...(id===5?f.decades:f.genres).values()].filter(n=>n>=minimum).length;
+        const minimum=(id===5?[3,5,10,15,25,35,50]:[5,10,15,35,50,75,100])[i];
+        const groups=id===5?[...f.decades.values()]:genera.map(d=>f.genreFilms.get(d.genreId)||0);
+        value=groups.filter(n=>n>=minimum).length;
         progress=num(value)+' / '+target+(id===5?' decades':' genres')+' with '+minimum+'+ films';
       } else if(id===11) {
-        const days=[5,15,30,45,60][i];
+        const days=[5,15,30,45,60,90,120][i];
         ratio=Math.min(value/target,log.days/days);
         progress=num(value)+' / '+target+' films · '+num(log.days)+' / '+days+' days';
       } else if(id===12) {
-        const span=[1,6,12,18,24][i];
+        const span=[1,6,12,18,24,30,36][i];
         let best={watches:0,span:0};
         ratio=0;
         for(const row of log.returns) {
@@ -555,15 +554,27 @@
     award(caesar);
     // Each component's tier already includes saved unlocks. This also lets
     // existing libraries qualify before any new credits have been downloaded.
+    function premium(rule,members){
+      const finishes=[3,4,5,6,7];
+      const qualifies=finish=>members.every(d=>byId[d.id].tier>=Math.min(finish,d.targets.length));
+      const rank=finishes.filter(qualifies).length;
+      const base=byId[rule.id];
+      const tier=Math.max(base?.tier||0,rank);
+      const names=['Gold','Crimson','Tyrian','Black Onyx','Marble'];
+      return {...base,...rule,tier,currentTier:rank,premium:true,
+        upgrades:names.slice(0,Math.max(1,tier)).map((label,i)=>({label,goal:'All required medals at '+label+(i?' or their highest available tier':'')}))};
+    }
+    byId[33]=premium(byId[33],core.filter(d=>d.id!==33));
+    byId[59]=premium(byId[59],genera);
     const completions=completionRules.map(({members,...rule})=>{
       const value=members.filter(d=>byId[d.id].tier>=d.goldTier).length;
       const tier=Number(value===rule.target);
       const progress=value+' of '+rule.target+' medals at Gold';
       const result={...rule,value,progress,percent:Math.floor(value*100/rule.target),tier,currentTier:tier};
-      byId[rule.id]=result;
-      return result;
+      byId[rule.id]=premium(result,members);
+      return byId[rule.id];
     });
-    return {awards:definitions.map(d=>byId[d.id]),completions,byId,...(options.forSuggestions?{geminiActors:[...tv.top].filter(name=>!f.top.has(name))}:{}),countries:Object.fromEntries(f.countries),films:f.count,total,goldCinema,goldSeries,arcana,goldGenres};
+    return {awards:definitions.map(d=>byId[d.id]),completions,byId,...(options.forSuggestions?{geminiActors:[...tv.top].filter(name=>!f.top.has(name))}:{}),countries:Object.fromEntries(f.countries),discoveryDecades:Object.fromEntries(f.decades),films:f.count,total,goldCinema,goldSeries,arcana,goldGenres};
   }
   window.LedgerAwards=Object.freeze({evaluate,definitions,catalog,classify,genreIds,rarities});
 })();
