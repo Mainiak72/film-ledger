@@ -380,11 +380,11 @@
   }
   const pages=['library','search','profile','community','settings'];
   function entryPage(){
-    const route=location.hash.slice(1);
-    return pages.includes(route)?route:'search';
+    // A saved tab fragment is not a launch request. Preserve actual invitations.
+    return forumUI.pending()?'community':'search';
   }
   function signInDestination(){
-    state.page=forumUI.pending()?'community':$('shell').hidden?entryPage():'search';
+    state.page=entryPage();
     if(location.hash!=='#'+state.page)history.replaceState(null,'','#'+state.page);
   }
   function navigate(page,{focus=true}={}) {
@@ -1206,7 +1206,8 @@
       }catch(error){if(state.account){state.cloudStatus=navigator.onLine?'error':'offline';state.cloudError=safeError(error);renderHeader();}}
     }
     if(!state.account){void tvCheckReleases();void checkFollowing();}
-    if(!$('shell').hidden)navigate(entryPage(),{focus:false});
+    // Keep a deliberate tab change made while account restoration was in flight.
+    if(!$('shell').hidden)navigate(state.page,{focus:false});
     if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol)) navigator.serviceWorker.register('./service-worker.js').catch(error=>console.warn('Offline installation unavailable',error));
   }
   // Items are edited in place. Adds grow the array and removals, imports and
