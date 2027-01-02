@@ -3147,15 +3147,18 @@ html body #main .bullet-ranks .bullet-row::before{display:none}
   display:inline-flex;align-items:center;flex-wrap:wrap;gap:.25rem .55rem;
   max-width:100%;vertical-align:middle;color:var(--ty-ink)
 }
+.tv-stats .stat-row strong:has(>.rewatch-tally){min-width:0}
 .tv-stats .stat-row .rewatch-tally{justify-content:flex-end}
 .tv-stats .stat-row .rewatch-tally span{color:inherit}
 .rewatch-tally .rewatch-marks{
-  display:inline-flex;align-items:center;gap:.26em;line-height:1;font-weight:400;
-  flex-wrap:wrap;max-width:100%;
+  display:inline-flex;align-items:center;gap:.2em;line-height:1;font-weight:400;
+  max-width:100%;min-width:0;
   font-variant-numeric:tabular-nums;white-space:nowrap
 }
 .rewatch-marks .tally-group{
-  display:block;flex:none;height:1em;font-size:1.3em;fill:none;stroke:currentColor;
-  stroke-width:1.95;stroke-linecap:round
+  display:block;min-width:0;height:auto;font-size:1.25em;fill:currentColor;stroke:none
 }
-@media(max-width:360px){.rewatch-marks .tally-group{font-size:1.1em}}
+.rewatch-marks .tally-slash{
+  paint-order:stroke fill;stroke:var(--bg);stroke-width:1.8;stroke-linejoin:round
+}
+@media(max-width:360px){.rewatch-marks .tally-group{font-size:1.08em}}

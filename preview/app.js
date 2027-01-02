@@ -2347,14 +2347,22 @@
     function group(n){
       const ns='http://www.w3.org/2000/svg';
       const svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
-      const width=6*Math.min(n,4)+2;
+      const columns=Math.min(n,4),width=8*columns+2;
       svg.setAttribute('class','tally-group');
       svg.setAttribute('viewBox','0 0 '+width+' 24');
       svg.setAttribute('focusable','false');
       svg.style.width=width/24+'em';
-      const strokes=['M4.3 3L3.7 21','M9.8 2L10.2 21.5','M16.4 2.7L15.7 21','M22 3L22.3 20.8','M1.3 19.4L24.7 4.6'];
-      path.setAttribute('d',strokes.slice(0,n).join(' '));
+      // A flared Roman I on an eight-unit grid. The fifth stroke cuts
+      // across the stems with a fine clearance on either side.
+      const stem='h5.6v.75q-1.6.2-1.6 1.75v15q0 1.55 1.6 1.75v.75h-5.6v-.75q1.6-.2 1.6-1.75v-15q0-1.55-1.6-1.75Z';
+      path.setAttribute('d',Array.from({length:columns},(_,i)=>'M'+(2.2+8*i)+' 2'+stem).join(' '));
       svg.append(path);
+      if(n===5){
+        const slash=document.createElementNS(ns,'path');
+        slash.setAttribute('class','tally-slash');
+        slash.setAttribute('d','M0 20L4 16.6L30 5L34 4L30 7.4L4 19Z');
+        svg.append(slash);
+      }
       marks.append(svg);
     }
     if(full>4){
