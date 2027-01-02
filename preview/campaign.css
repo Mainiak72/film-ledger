@@ -38,3 +38,7 @@
 @media(max-width:365px){.fo-stack .ua-mini :is(.fl-civic,.ua-seal){width:26px}.ua-movie{grid-template-columns:3.75rem 1fr;gap:.55rem}}
 
 body #modal .fo-stack .ua-title,body #modal .ua-movie .fo-row .fo-action:first-child{color:var(--ho-gold)!important}
+.fo-stack .ua-search {display:grid;grid-template-columns:minmax(0,1fr) auto}
+.fo-stack .ua-rival-row {display:flex;width:100%;align-items:center;justify-content:flex-start;gap:.7rem}
+.ua-rival-row .flv-crest {width:3rem;margin:0}
+.ua-rival-row .fo-person{min-width:0;overflow-wrap:anywhere}

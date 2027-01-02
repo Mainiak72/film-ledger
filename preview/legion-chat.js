@@ -165,7 +165,8 @@
       for(const m of team.messages){
         const date=localDay(m.at);
         if(day!==date){day=date;rows.push(el('small',{class:'lc-day'},date));}
-        const prev=old.get(m.id),signature=JSON.stringify(m);
+        const member=team.members?.find(p=>p.code===m.code);
+        const prev=old.get(m.id),signature=JSON.stringify([m,!!member,member?.picture,member?.case?.prism]);
         const item=prev?.lcSignature===signature?prev:drawMessage(m,team.messages);
         item.dataset.msg=m.id;item.lcSignature=signature;rows.push(item);
       }

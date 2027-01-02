@@ -694,6 +694,7 @@
       if(!acknowledged)state.data=changed?reconcile(local,state.data,merged):merged;
       state.base=acknowledged?local:clone(saved?merged:remote);
       state.cloudVersion=cloudRevision;
+      if(saved)void forumUI.synced(base?.honores,state.base.honores);
       state.dirty=changed||(!saved&&wasDirty);
       state.cloudStatus=cloudRevision===null?'ready':state.dirty?'pending':'synced';
       if(cloudRevision!==null&&$('account-notice').dataset.syncError==='true')dismissAccountNotice();
@@ -4483,6 +4484,7 @@
         if(remove)await cloud.removeAvatar(slot.id);else await cloud.saveAvatar(slot.id,blob);
         if(!avatarCurrent(slot))return;
         setAvatarBlob(slot,blob);repaintAvatar();
+        void forumUI.portrait(slot.url);
         if(current()){if(returnToProfile)void perform(returnToProfile);else closeModal();}
         toast(remove?'Profile picture removed.':'Profile picture updated.');
       }catch(error){if(current())status.textContent=safeError(error);}
@@ -6891,6 +6893,12 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     askEndpoint,publicApiKey,state,el,showModal,closeModal,toast,confirmAction,navigate,authModal,loading,findItem,authCall,accountToken,
     ready:()=>shareReady&&!transition&&!$('shell').hidden,
     awards:me=>honorUI.forumAwards(me),
+    isLean,sharedMedal:pick=>honorUI.sharedMedal(pick),
+    ownPortrait:async()=>{
+      const slot=avatarSlot();
+      await ensureAvatar(slot.status==='error');
+      return avatarCurrent(slot)&&slot.status==='ready'?slot.url:undefined;
+    },
     film:async(id,add,type='movie')=>{
       const key=titleKey(type,id),generation=state.generation;
       if(!findItem(key)&&!state.runtimeCache.has(key)){

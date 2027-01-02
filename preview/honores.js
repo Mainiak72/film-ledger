@@ -345,6 +345,18 @@
       if(locked)shape.querySelector('.ho-rim')?.remove();
       return shape;
     };
+    // Render only a member's chosen display tier. Never look up the viewer's own progress.
+    function sharedMedal([key,tier]){
+      const id=+key||key;
+      const award=awards.definitions.find(a=>a.id===id);
+      const label=award?.name||({60:'Atlas',61:'Sibyl',62:'Orpheus',63:'Mercury',64:'Minerva',
+        65:'Star-Crossed',66:'Century Leap',67:'Clockwork',68:'Sphinx',69:'Devious',70:'Augustus',71:'Gold Standard'})[id]||
+        (orbis.codes.includes(id)?orbis.title(id):null);
+      if(!label||!Number.isInteger(tier)||tier<1||tier>7)return null;
+      const rank=premiumIds.has(id)?tier+2:tier;
+      return {label,art:()=>medal(id,tier),teaser:hiddenAwards.get(id)?.teaser,
+        finish:singleMedal(id)&&tier===1?'':tierNames[rank]};
+    }
     function upcomingMedal(id,rank){
       const shape=medal(id,rank);
       shape.querySelector('.ho-rim')?.remove();
@@ -1580,7 +1592,7 @@
         el('div',{class:'ho-film-opportunities'},hits.map(a=>mk([upcomingMedal(a.id,a.rank),el('span',{},a.label,small((a.left===1?'1 more film':a.left+' more films')+(a.id===5?' in this decade':' to '+tierNames[a.rank])))],()=>details(a.id),'ho-film-medal'))));
     }
     const checkingMovie=t=>job?.gen===state.generation&&eligible(t)&&due(t)<=Date.now()&&needsEntry(t,getMeta(t));
-    return {book,profile,render,schedule,forumAwards,collection,titles,identity,emblem,progressPanel,notificationSetting,checkingMovie,clearCache(){if(job)job.cleared=true;pausedAt=state.generation;clearTimeout(wake);wake=null;factsRevision++;index.clear();try{db?.transaction('facts','readwrite').objectStore('facts').clear();}catch{}}};
+    return {book,profile,render,schedule,sharedMedal,forumAwards,collection,titles,identity,emblem,progressPanel,notificationSetting,checkingMovie,clearCache(){if(job)job.cleared=true;pausedAt=state.generation;clearTimeout(wake);wake=null;factsRevision++;index.clear();try{db?.transaction('facts','readwrite').objectStore('facts').clear();}catch{}}};
   }
   globalThis.FilmHonores={clean,merge,mount,remember};
 })();

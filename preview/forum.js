@@ -18,7 +18,7 @@
     const {state,el,showModal,closeModal,toast,confirmAction}=api;
     const root=document.getElementById('forum-body');
     let dashboard=null,tab='Patrons',sub='Hall',active=false,invitation=null,
-      epoch=0,polling,request=null,failure='',catalog='Public',search='';
+      epoch=0,polling,request=null,failure='',catalog='Public',arenaSection='Races';
     const btn=(label,action,cls='',attrs={})=>el('button',{type:'button',class:'fo-action '+cls,
       onclick:e=>{Promise.resolve().then(()=>action(e)).catch(err=>toast(err.message));},...attrs},label);
     const div=(cls,...parts)=>el('div',{class:cls},parts);
@@ -37,20 +37,139 @@
       .toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
     const own=person=>person.code===dashboard.me.code;
     const role=person=>person.role==='Leader'?'Legatus':person.role==='Officer'?'Tribune':person.points>=50?'Centurion':'Legionary';
-    const label=person=>{
+    const photos=new Map();
+    let selfPhoto='',published=false,portraitQueue=Promise.resolve(),portraitChange=0;
+    const member=code=>dashboard?.legion?.members.find(p=>p.code===code);
+    async function identityCall(op,args,stamp=epoch){
+      const owner=state.account?.id,generation=state.generation;
+      const current=()=>owner&&stamp===epoch&&owner===state.account?.id&&generation===state.generation;
+      if(!current())return;
+      const token=await api.accountToken(owner);
+      if(!current())return;
+      const data=await api.authCall('/rest/v1/rpc/film_legion_identity','POST',{op,args},token);
+      if(current())return data;
+    }
+    // Forum display updates are independent of the library save. A later
+    // check-in also catches edits made before a network interruption.
+    const look=h=>JSON.stringify([h?.title,h?.titleFinish,h?.featured,h?.secondary,
+      Object.values(h?.dates||{}).reduce((n,row)=>n+row.length,0)]);
+    async function synced(before,after){
+      if(!before&&!after||look(before)===look(after))return;
+      try{await identityCall('sync',{});}catch{/* Retry at Forum check-in. */}
+    }
+    // Share a small metadata-free crop only. The original file stays private.
+    function portrait(url){
+      const stamp=epoch,change=++portraitChange;
+      const current=()=>stamp===epoch&&change===portraitChange;
+      published=true;
+      portraitQueue=portraitQueue.then(async()=>{
+        if(!current())return;
+        if(url===undefined)url=await api.ownPortrait();
+        if(url===undefined){if(current())published=false;return;}
+        let jpeg=null;
+        if(url){
+          const img=new Image();img.src=url;await img.decode();
+          const canvas=document.createElement('canvas');canvas.width=canvas.height=96;
+          const w=img.naturalWidth,h=img.naturalHeight,size=Math.min(w,h);
+          canvas.getContext('2d').drawImage(img,(w-size)/2,(h-size)/2,size,size,0,0,96,96);
+          jpeg=canvas.toDataURL('image/jpeg',.82).split(',')[1];
+        }
+        if(!current())return;
+        const saved=await identityCall('portrait',{jpeg},stamp);
+        if(current()){
+          published=!!saved?.ok;
+          selfPhoto=jpeg?'data:image/jpeg;base64,'+jpeg:'';
+          if(published&&dashboard?.me){
+            for(const node of root.querySelectorAll('.fo-self-photo'))node.replaceWith(picture(dashboard.me));
+          }
+        }
+      }).catch(()=>{if(current())published=false;});
+      return portraitQueue;
+    }
+    function picture(p,large=false){
+      const photo=photos.get(p.code);
+      const cls='fo-photo'+(large?' fo-portrait':'')+(own(p)?' fo-self-photo':'');
+      const src=selfPhoto&&own(p)?selfPhoto:p.picture&&photo?.version===p.picture?'data:image/jpeg;base64,'+photo.jpeg:null;
+      const fallback=()=>el('span',{class:cls,'aria-hidden':'true'},Array.from(p.name||'·')[0]);
+      return src?el('img',{class:cls,src,alt:'',onerror:e=>e.target.replaceWith(fallback())}):fallback();
+    }
+    async function loadPhotos(data,stamp){
+      const roster=data.legion?.members||[];
+      for(const code of photos.keys()){
+        if(!roster.some(p=>p.code===code&&p.picture===photos.get(code).version))photos.delete(code);
+      }
+      const missing=roster.filter(p=>p.picture&&!photos.has(p.code));
+      if(!missing.length)return false;
+      const result=await identityCall('photos',{codes:missing.map(p=>p.code)},stamp);
+      let changed=false;
+      for(const p of missing){
+        const photo=result?.[p.code];
+        if(photo?.version!==p.picture||!photo.jpeg)continue;
+        photos.set(p.code,photo);changed=true;
+      }
+      return changed;
+    }
+    const identity=person=>{
       const key='wornTitle' in person?person.wornTitle:person.title;
       const def=key&&globalThis.LedgerAwards?.definitions?.find(x=>x.id===Number(key.split('-')[1]));
       const title=titles[key]||def?.title||def?.name;
       const finish=person.titleFinish;
       const finishClass=(finish?' ho-rank-'+finish:'')+(finish>3?' ho-glimmer-'+finish:'');
-      return div('fo-person',el('strong',{},person.name,person.augustus?el('span',{title:'Augustus','aria-label':'Augustus'},' ✦'):null,
+      const name=person.case?.prism&&!api.isLean()?el('span',{class:'ho-prism',
+        style:{'--ho-phase':-(performance.now()%8000)+'ms'}},person.name,
+        el('span',{'aria-hidden':'true','data-reflection':person.name})):person.name;
+      return el('span',{class:'fo-person'},el('strong',{class:'ho-name'},name,person.augustus?el('span',{title:'Augustus','aria-label':'Augustus'},' ✦'):null,
         person.goldStandard?el('span',{title:'Gold Standard','aria-label':'Gold Standard'},' ◆'):null),
         title?el('span',{class:'ho-title ho-'+key+finishClass},el('span',{},title)):null);
     };
+    function label(person){
+      const p=member(person.code);
+      if(!p)return identity(person);
+      return btn([picture(p),identity(p)],()=>openMember(p.code),'fo-member',{'aria-label':'View '+p.name+' profile'});
+    }
+    function contact(p){
+      if(own(p))return null;
+      const code=p.code,listed=list=>list.some(q=>q.code===code);
+      const act=op=>async e=>{
+        const button=e.currentTarget||e.target.closest('button');
+        button.disabled=true;
+        try{
+          if(await run(op,{code})){
+            if(button.isConnected)openMember(code);
+            if(op==='request')toast('Patron request sent.');
+          }
+        }finally{button.disabled=false;}
+      };
+      if(listed(dashboard.patrons))return stack(note('Connected as Patrons'),btn('Recommend a film',()=>pickMovie('recommend',code)));
+      if(listed(dashboard.incoming))return stack(note(p.name+' wants to connect.'),row(
+        btn('Accept',act('accept')),btn('Decline',act('decline'),'fo-muted')));
+      if(listed(dashboard.outgoing))return stack(note('Patron request sent'),btn('Cancel request',act('remove'),'fo-muted'));
+      return stack(btn('Add Patron',act('request')),note('You’ll connect when they accept.'));
+    }
+    function openMember(code){
+      const p=member(code);
+      if(!p){closeModal();toast('This member is no longer in your Legion.');return;}
+      const show=(picks=[],size)=>{
+        const awards=picks.map(api.sharedMedal).filter(Boolean);
+        if(!awards.length)return null;
+        return div('ho-row ho-show-'+size,awards.map(a=>btn(a.art(),()=>{
+          if(!member(code)){closeModal();return;}
+          showModal(a.label,div('ho-dialog ho-inspect',div('ho-focus',a.art()),
+            a.finish?heading(a.finish):null,a.teaser?note(a.teaser):null,btn('Back to profile',()=>openMember(code))));
+        },'ho-badge',{'aria-label':[a.label,a.finish].filter(Boolean).join(' · ')})));
+      };
+      const primary=show(p.case?.main,'primary'),extra=show(p.case?.extra,'secondary');
+      showModal('Member profile',div('fo-stack fo-profile',picture(p,true),identity(p),note(role(p)+' · '+p.points+' pts'),
+        p.bio?note(p.bio):null,
+        primary||extra?div('ho-show',heading('Medal showcase'),primary,extra):note('No medals on display yet.'),
+        contact(p),campaign.fold('Campaign Honores',campaign.cabinet(p,own(p)))));
+    }
     const visible=()=>active&&state.page==='community'&&api.ready();
     function reset(){
       epoch++;clearTimeout(polling);request=null;active=false;failure='';dashboard=null;
-      chatPanel.reset();campaign.reset();tab='Patrons';sub='Hall';catalog='Public';search='';
+      photos.clear();selfPhoto='';published=false;portraitQueue=Promise.resolve();portraitChange++;
+      chatPanel.reset();campaign.reset();tab='Patrons';sub='Hall';catalog='Public';arenaSection='Races';
+      standings=emptyDirectory();joining=emptyDirectory();
       root.replaceChildren();
     }
     function capture(){
@@ -79,7 +198,11 @@
       clearTimeout(polling);
       if(!visible()||!state.account||request||document.hidden||!navigator.onLine)return;
       const chat=tab==='Legions'&&sub==='Chat'&&dashboard?.legion;
-      if(chat)polling=setTimeout(()=>{if(visible()&&!document.hidden)void run('dashboard',{},true);},9000);
+      const roster=tab==='Legions'&&sub==='Members'&&dashboard?.legion;
+      const arena=tab==='Arena'&&arenaSection==='Races'&&dashboard?.legion;
+      if(chat||roster||arena)polling=setTimeout(()=>{
+        if(visible()&&!document.hidden)void run('dashboard',{},true);
+      },chat?9000:arena?22000:15000);
     }
     function run(op,args={},quiet=false){
       if(request){
@@ -101,13 +224,15 @@
           if(!data?.me?.code||!Array.isArray(data.patrons))throw Error('Missing profile.');
           const same=quiet&&JSON.stringify(data)===JSON.stringify(dashboard)&&!failure;
           if(data.legion?.code!==dashboard?.legion?.code){sub='Hall';chatPanel.reset();campaign.reset();}
-          if(!quiet)await campaign.home(token,data.legion);
+          if(data.legion&&!published&&!quiet)void portrait();
+          const [photosChanged,arenaChanged]=await Promise.all([loadPhotos(data,stamp).catch(()=>false),
+            !quiet||tab==='Arena'?campaign.home(token,data.legion,quiet):false]);
           if(!current())return null;
           dashboard=data;failure='';
 
           if(op==='request'||op==='join')invitation=null;
           if(data.me.augustusAt||data.me.goldStandardAt)api.awards({...data.me,userId:owner});
-          if(visible()&&!same)render(quiet);
+          if(visible()&&(!same||photosChanged||arenaChanged))render(quiet);
           return data;
         }catch(e){
           if(!current())return null;
@@ -277,7 +402,7 @@
       let listed=false;
       const privacy=div('');
       function update(){privacy.replaceChildren(pick(['Invite only','Public'],listed?'Public':'Invite only',v=>{listed=v==='Public';update();},'Visibility'),
-        note(listed?'Anyone can find and join this Legion while it has room.':'Only people with your invitation can join.'));}
+        note(listed?'Anyone can find and join this Legion while it has room.':'Only invited people can join. Others see only the name and score in Standings.'));}
       update();
       showModal('Found a Legion',el('form',{class:'fo-stack',onsubmit:e=>{
         e.preventDefault();if(name.value.trim().length<2)return toast('Use at least two characters.');
@@ -285,27 +410,104 @@
       }},name,privacy,el('button',{class:'fo-action',type:'submit'},'Create Legion')));
       name.focus();
     }
-    function publicLegions(){
-      const list=div('fo-stack'),field=input('Find a public Legion',{type:'search',value:search,oninput:()=>{search=field.value;draw();}});
-      const available=()=>dashboard.publicLegions.filter(t=>t.name.toLowerCase().includes(search.trim().toLowerCase()));
-      const ask=t=>confirm('Join '+t.name+'?',t.members+' of '+t.capacity+' members · Level '+numerals[t.level],'Join','join',{code:t.code})();
-      function draw(){
-        const all=available();
-        list.replaceChildren(...all.map(t=>line(div('fo-person',el('strong',{},t.name),el('small',{},'Level '+numerals[t.level]+' · '+t.members+' / '+t.capacity)),
-          t.members<t.capacity?btn('Join',()=>ask(t)):note('Full'))));
-        if(!all.length)list.append(note(search?'No matching Legions.':'No public Legions yet. You can start one or use an invitation.'));
-      }
-      draw();
-      return stack(field,dashboard.publicLegions.length?btn('Pick a random Legion',()=>{
-        const options=available().filter(t=>t.members<t.capacity);
-        if(!options.length)return toast('No open Legions match your search.');
-        ask(options[Math.floor(Math.random()*options.length)]);
-      }):null,list);
+    const emptyDirectory=()=>({query:'',offset:0,publicOnly:false,openOnly:false});
+    let standings=emptyDirectory(),joining=emptyDirectory();
+    const scoreText=t=>Number(t.score).toLocaleString(undefined,{maximumFractionDigits:2})+(Number(t.score)===1?' pt':' pts');
+    function joinPublic(t){
+      if(!t.code||dashboard.legion)return;
+      return confirm('Join '+t.name+'?',t.members+' of '+t.capacity+' members · Level '+numerals[t.level],'Join','join',{code:t.code})();
     }
+    function legionCard(t){
+      if(!t.code||!dashboard)return;
+      const mine=dashboard.legion?.code===t.code;
+      const action=mine?btn('My Legion',()=>{closeModal();tab='Legions';sub='Hall';render();schedule();}):
+        dashboard.legion?campaign.challengeFromStandings(t,()=>legionCard(t)):
+        t.members<t.capacity?btn('Join Legion',()=>joinPublic(t)):note('Legion full');
+      showModal('Public Legion',stack(FLStandards.crest(t.emblem,t.color,t.level),heading(t.name),
+        note((t.rank?'Rank #'+t.rank:'Unranked')+' · '+scoreText(t)+' · '+dashboard.season),
+        note('Level '+numerals[t.level]+' · '+t.members+' / '+t.capacity+' members'),
+        note('Legion code · '+t.code),action));
+    }
+    function directoryRow(t){
+      // A private row has no actionable target, rank, code or detail data.
+      if(!t.code)return div('fo-line fo-standing fo-private',
+        el('span',{class:'fo-lock',role:'img','aria-label':'Private Legion'}),
+        el('span',{class:'fo-team-name'},t.name),el('span',{class:'fo-score'},scoreText(t)));
+      const yours=t.code===dashboard.legion?.code;
+      return btn([el('span',{class:'fo-place'},t.rank?'#'+t.rank:'—'),
+        FLStandards.crest(t.emblem,t.color,t.level),
+        el('span',{class:'fo-team-name'},el('strong',{},t.name),
+          el('small',{},[yours?'Yours':'',t.rank?'':'Unranked','Lvl '+numerals[t.level],
+            t.members>=t.capacity?'Full':t.members+' / '+t.capacity].filter(Boolean).join(' · '))),
+        el('span',{class:'fo-score'},scoreText(t)),el('span',{'aria-hidden':'true'},'›')],
+        ()=>legionCard(t),'fo-line fo-standing',{'aria-label':t.name+' · '+(t.rank?'Rank '+t.rank:'Unranked')+' · '+scoreText(t)});
+    }
+    function legionDirectory(browse=false){
+      const prefs=browse?joining:standings,stamp=epoch,owner=state.account.id;
+      const activeDirectory=()=>stamp===epoch&&owner===state.account?.id&&visible()&&box.isConnected;
+      const list=div('fo-standings'),caption=el('small',{'aria-live':'polite'}),pager=div('fo-row');
+      const flag=browse?'openOnly':'publicOnly';
+      const filter=btn('',()=>{prefs[flag]=!prefs[flag];prefs.offset=0;load();},'fo-filter');
+      let serial=0,timer;
+      const field=input(browse?'Find a public Legion':'Search Legions',{type:'search',maxlength:40,value:prefs.query,
+        enterkeyhint:'search',autocapitalize:'none',spellcheck:'false',oninput:()=>{
+          serial++;clearTimeout(timer);prefs.query=field.value;prefs.offset=0;
+          caption.textContent='Searching…';list.replaceChildren();pager.replaceChildren();
+          timer=setTimeout(load,260);
+        }});
+      const form=el('form',{class:'fo-row fo-directory-search',onsubmit:e=>{e.preventDefault();field.blur();load();}},
+        field,el('button',{type:'submit',class:'fo-action'},'Search'));
+      const surprise=btn('Pick a random Legion',()=>load(true),'fo-random');
+      const box=div('fo-stack fo-directory',form,row(caption,filter),browse?surprise:null,list,pager);
+      const move=offset=>{
+        prefs.offset=offset;box.scrollIntoView({block:'start'});load();
+      };
+      async function load(random=false){
+        clearTimeout(timer);
+        if(!activeDirectory())return;
+        const ticket=++serial,current=()=>activeDirectory()&&ticket===serial;
+        const args={publicOnly:browse||prefs.publicOnly,openOnly:browse&&prefs.openOnly,
+          offset:random?0:prefs.offset,query:prefs.query.trim(),random};
+        filter.textContent=(prefs[flag]?'✓ ':'')+(browse?'Room to join':'Public only');
+        filter.setAttribute('aria-pressed',String(prefs[flag]));
+        if(!random){
+          caption.textContent='Finding Legions…';list.replaceChildren();pager.replaceChildren();
+        }
+        surprise.disabled=true;
+        try{
+          const token=await api.accountToken(owner);
+          if(!current())return;
+          const result=await api.authCall('/rest/v1/rpc/film_legion_directory','POST',{args},token);
+          if(!current())return;
+          const {rows,total}=result;
+          if(!Array.isArray(rows)||!Number.isInteger(total))throw Error('Missing standings.');
+          if(random){
+            if(rows[0]?.code)joinPublic(rows[0]);
+            else toast('No open Legions match your search.');
+            return;
+          }
+          if(!rows.length&&prefs.offset){prefs.offset=0;return load();}
+          const end=args.offset+rows.length;
+          caption.textContent=total>25?(args.offset+1)+'–'+end+' of '+total:total+(total===1?' Legion':' Legions');
+          list.replaceChildren(...rows.map(directoryRow));
+          if(!rows.length)list.append(note(args.openOnly?'No open Legions match. Turn off Room to join to see full Legions.':args.query?'No matching Legions.':args.publicOnly?'No public Legions yet.':'No Legions yet.'));
+          if(args.offset>0)pager.append(btn('‹ Previous',()=>move(Math.max(0,args.offset-25))));
+          if(end<total)pager.append(btn('Next ›',()=>move(end)));
+        }catch(e){
+          if(!current())return;
+          if(random){toast(errorText(e));return;}
+          caption.textContent='';
+          list.replaceChildren(note(errorText(e)),btn('Retry',()=>load()));
+        }finally{if(current())surprise.disabled=false;}
+      }
+      queueMicrotask(load);
+      return box;
+    }
+
     function teamBrowser(){
       return stack(pick(['Public','Invitations'],catalog,t=>{catalog=t;render();},'Legion directory'),
-        catalog==='Public'?publicLegions():stack(note('Open an invitation link or enter the code your Legatus sent you.'),btn('Enter invitation code',()=>codeForm('legion'))),
-        row(btn('Found a Legion',createLegion),catalog==='Public'?btn('Join by code',()=>codeForm('legion')):null));
+        row(btn('Found a Legion',createLegion),catalog==='Public'?btn('Join by code',()=>codeForm('legion')):null),
+        catalog==='Public'?legionDirectory(true):stack(note('Open an invitation link or enter the code your Legatus sent you.'),btn('Enter invitation code',()=>codeForm('legion'))));
     }
     function overview(team){
       const next=thresholds[team.level+1],leader=team.role==='Leader';
@@ -350,14 +552,21 @@
     const chat=chatPanel.view;
     const campaign=FLCampaign.mount({api,btn,div,row,line,stack,note,heading,pick,input,clock,date,
       refresh:()=>request?request.then(refresh):refresh(),get:()=>dashboard,errorText,numerals,medal});
+    function hallRank(team){
+      const mine=dashboard.arena?.find(t=>t.code===team.code);
+      const label=mine?'Rank #'+mine.rank+' · '+scoreText({score:mine.form??mine.points}):'Unranked';
+      return btn('This quarter · '+label+' ›',()=>{
+        standings=emptyDirectory();tab='Arena';arenaSection='Standings';render();schedule();
+      },'fo-season-rank',{'aria-label':'Open standings · '+label});
+    }
     function hall(team){
       const next=thresholds[team.level+1];
-      return stack(note(team.points+' lifetime points'+(next?' · '+(next-team.points)+' to level '+numerals[team.level+1]:' · Maximum level')),
+      return stack(hallRank(team),note(team.points+' lifetime points'+(next?' · '+(next-team.points)+' to level '+numerals[team.level+1]:' · Maximum level')),
         el('progress',{max:next||400,value:Math.min(team.points,next||400),'aria-label':'Legion progress'}),
         row(team.public||team.invite?btn('Invite',()=>share('legion',team.public?team.code:team.invite,team.name)):null,
           btn('Levels',()=>showModal('Legion levels',stack(note('Every level adds space. Ranked races use equal teams and never grant a level bonus.'),
             [5,10,15,20,30,40,50].map((n,i)=>line(el('strong',{},numerals[i+1]),note(thresholds[i+1]+' pts'),n+' members')),
-            note('The Legatus can tap the crest to choose a plume. Tyrian opens at II, the world route at III, and the crest shines at IV and VII.'),
+            note('Tap the crest to preview designs. The Legatus can equip unlocked crests. Tyrian opens at II, the world route at III, and the crest shines at IV and VII.'),
             note('Club check-ins and expedition stops earn 2 lifetime points. A stop that also scores in a race earns the match points instead.')))),
           btn('Refresh',refresh,'fo-muted')),
         campaign.expedition(team),
@@ -373,10 +582,19 @@
         ({Hall:hall,Members:members,Honores:teamHonors,Chat:chat})[sub](team));
     }
     function arena(){
-      const {season,arena,history,legion}=dashboard;
-      return stack(campaign.arena(legion),heading('Arena · '+season),note('Legions rank by points earned this quarter. Every January, April, July and October, the scores reset. Levels and medals stay.'),
-        scoringStatus(),pointsRules(),
-        arena.length?arena.map(t=>line(el('strong',{},'#'+t.rank),div('fo-person',t.name+(t.code&&t.code===legion?.code?' · Yours':'')),note(t.points+' pts'))):note('Legions appear here when they earn their first point this quarter.'),
+      const {season,history,legion}=dashboard;
+      const sections=pick(['Races','Standings'],arenaSection,value=>{arenaSection=value;render();schedule();},'Arena sections');
+      if(arenaSection==='Races')return stack(sections,campaign.arena(legion),scoringStatus(),pointsRules());
+      const mine=legion&&dashboard.arena?.find(t=>t.code===legion.code);
+      const first=dashboard.arena?.[0];
+      const gap=mine?Math.round(((first.form??first.points)-(mine.form??mine.points))*100)/100:0;
+      const summary=mine?note(el('strong',{},'Your Legion · #'+mine.rank),' · ',scoreText({score:mine.form??mine.points}),
+        gap>0?' · '+scoreText({score:gap})+' behind first':''):null;
+      return stack(sections,heading('Legion standings · '+season),summary,legionDirectory(),
+        campaign.fold('How ranking works',
+          note('Ranks include all Legions that scored this quarter. Filters keep each Legion’s overall rank. Ties share a rank.'),
+          note('After two weeks without a ranked point, your standings score drops 2% for each additional full week, up to 10%. Your next ranked point restores it.'),
+          note('Standings reset every January, April, July and October. Levels, member slots and medals stay.')),
         legion?heading('Legion history'):null,legion?(history.length?history.map(t=>line(t.season,el('strong',{},'#'+t.rank),note(t.points+' pts'))):note('Your completed seasons will appear here.')):null);
     }
     function personal(){
@@ -414,7 +632,7 @@
       return state.data.items.filter(t=>t.type==='movie'&&ids.has(t.tmdbId));
     }
     function recommendations(){closeModal();tab='Patrons';api.navigate('community');}
-    return {visit,reset,avatar,capture,pending:()=>!!invitation,refresh,films,recommendations};
+    return {visit,reset,avatar,capture,synced,portrait,pending:()=>!!invitation,refresh,films,recommendations};
   }
   globalThis.FilmForum={mount};
 })();

@@ -75,7 +75,9 @@
     function replay() {
       present(title('Start again?'),
         text('Clear this '+(mode==='race'?'race':'route')+' and go back to the first film. Your medals will stay in the cabinet.'),
-        btn('Start again',()=>commit(run=>{run.length=0;})),btn('Cancel',render));
+        btn('Start again',()=>commit(run=>{run.length=0;
+          const seed=Number(data[mode+'Seed'])||0;
+          data[mode+'Seed']=(seed+1+Math.floor(Math.random()*3))%4;})),btn('Cancel',render));
     }
     function film(choice) {
       const isRace=mode==='race';
@@ -110,8 +112,8 @@
         el('span',{},'Gold · '+a),text(pos+' of '+total+' turns'),el('span',{},'Blue · '+b)) :
         text(pos+' of '+total+' stops reached');
       const inspect=!isRace&&selected<total&&selected!==pos;
-      const chart=isRace ? FLVoyage.race({home:a,away:b,target:total,family:true}) :
-        FLVoyage.map({steps:stops.map(([title],i)=>({title,done:i<pos})),family:true,selected,
+      const chart=isRace ? FLVoyage.race({seed:data.raceSeed||0,home:a,away:b,target:total,family:true}) :
+        FLVoyage.map({seed:data.voyageSeed||0,steps:stops.map(([title],i)=>({title,done:i<pos})),family:true,selected,
           onSelect:i=>{selected=i;render();}});
       const result=isRace ? (a===b?'A tie! Both teams earn their sails.':(a>b?'Gold':'Blue')+' wins and earns its sails!') :
         'Voyage complete · Navigator earned';
