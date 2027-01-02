@@ -2339,6 +2339,32 @@
     if(episode==='1.1'&&rewatch)event.completed=!!(tv?.guide?.ended&&tvProgress(tv).done);
     events.push(event);
   }
+  // Four separate strokes, then one slash through the group. Keep long
+  // histories compact and leave the exact text count for screen readers.
+  function rewatchTally(count,showLabel=true){
+    const full=Math.floor(count/5),tail=count%5;
+    const marks=el('span',{class:'rewatch-marks','aria-hidden':'true'});
+    function group(n){
+      const ns='http://www.w3.org/2000/svg';
+      const svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+      const width=6*Math.min(n,4)+2;
+      svg.setAttribute('class','tally-group');
+      svg.setAttribute('viewBox','0 0 '+width+' 24');
+      svg.setAttribute('focusable','false');
+      svg.style.width=width/24+'em';
+      const strokes=['M4.3 3L3.7 21','M9.8 2L10.2 21.5','M16.4 2.7L15.7 21','M22 3L22.3 20.8','M1.3 19.4L24.7 4.6'];
+      path.setAttribute('d',strokes.slice(0,n).join(' '));
+      svg.append(path);
+      marks.append(svg);
+    }
+    if(full>4){
+      group(5);
+      marks.append('×'+full+(tail?' +':''));
+    }else for(let i=0;i<full;i++)group(5);
+    if(tail)group(tail);
+    return el('span',{class:'rewatch-tally'},count?marks:null,
+      el('span',{},count+(showLabel?(count===1?' rewatch':' rewatches'):'')));
+  }
   function honorFilmWatches(item,detail){
     if(item?.type!=='movie'||item.status!=='watched'||item.rating==null)return null;
     const key=item.key,gen=state.generation,today=tvToday();
@@ -2355,7 +2381,7 @@
       commit();renderDetail();
     }},'Log rewatch');
     return el('div',{class:'ty-detail-folder honor-film-watches'},
-      el('div',{},el('strong',{},days.length+' rewatch'+(days.length===1?'':'es')),note),button);
+      el('div',{},el('strong',{},rewatchTally(days.length)),note),button);
   }
 
   function detailOverviewContent(t,item,detail){
@@ -5691,6 +5717,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       if(ep&&(!seen&&!live()?.television?.spoilers)&&!reveal){
         form.append(tvButton('Reveal episode details',()=>{reveal=true;const info=el('div',{},el('strong',{},ep.name),el('p',{},ep.overview||'Synopsis unavailable.'));form.firstChild.replaceWith(info);}));
       }else if(ep?.overview)form.append(el('p',{},ep.overview));
+      if(seen&&row.days.length>1)form.append(rewatchTally(row.days.length-1));
       if(seen)form.append(el('p',{class:'fine'},'Watched '+row.days.length+'× · '+row.days.map(tvAir).join(' · ')));
       form.append(el('div',{class:'tv-fields'},field(season?'Season rating %':'Episode rating %',rating),
         ep&&!coming?field(seen?'Last watch date':'Watch date',date):null),field('Notes',note),err);
@@ -5879,7 +5906,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const done=items.filter(t=>t.television?.tracking&&tvProgress(t.television).done&&t.television.mode==='active');
     const complete=done.filter(t=>t.television.guide?.ended),caught=done.filter(t=>!t.television.guide?.ended);
     return el('section',{class:'panel section-block tv-stats'},el('h2',{},'Episode ledger'),
-      stat('Episodes watched',count),stat('Rewatches',repeat),stat('Logged runtime'+(missing?' · estimate':''),duration(minutes)||'—'),
+      stat('Episodes watched',count),stat('Rewatches',rewatchTally(repeat,false)),stat('Logged runtime'+(missing?' · estimate':''),duration(minutes)||'—'),
       stat('Caught Up',caught.length,caught.length?()=>openStatTitles('Caught Up',caught):null),
       stat('Completed',complete.length,complete.length?()=>openStatTitles('Completed',complete):null),
       stat('Average season rating',formatRating(average(rated(seasons))),rank(1)),

@@ -3141,3 +3141,21 @@ html body #main .bullet-ranks .bullet-row::before{display:none}
   html body #main .bullet-ranks .tv-btn.tv-card{font-size:max(13px,.7rem)!important}
   html body #main .bullet-ranks .bullet-name{font-size:.86rem}
 }
+
+/* Rewatch tallies share the selected accent and fit narrow detail sheets. */
+.honor-film-watches .rewatch-tally,.tv-edit .rewatch-tally,.tv-stats .rewatch-tally{
+  display:inline-flex;align-items:center;flex-wrap:wrap;gap:.25rem .55rem;
+  max-width:100%;vertical-align:middle;color:var(--ty-ink)
+}
+.tv-stats .stat-row .rewatch-tally{justify-content:flex-end}
+.tv-stats .stat-row .rewatch-tally span{color:inherit}
+.rewatch-tally .rewatch-marks{
+  display:inline-flex;align-items:center;gap:.26em;line-height:1;font-weight:400;
+  flex-wrap:wrap;max-width:100%;
+  font-variant-numeric:tabular-nums;white-space:nowrap
+}
+.rewatch-marks .tally-group{
+  display:block;flex:none;height:1em;font-size:1.3em;fill:none;stroke:currentColor;
+  stroke-width:1.95;stroke-linecap:round
+}
+@media(max-width:360px){.rewatch-marks .tally-group{font-size:1.1em}}
