@@ -426,7 +426,7 @@ html body .ho-editor .ho-selected .ho-badge{padding:0;min-width:0;flex:0 1 3.25r
 
 /* Only the selected strip handles horizontal gestures. Vertical swipes still scroll. */
 html body .ho-editor .ho-selected .ho-badge{
-  position:relative;touch-action:pan-y pinch-zoom;cursor:grab;user-select:none;
+  position:relative;touch-action:pan-y;cursor:grab;user-select:none;
   -webkit-user-select:none;-webkit-touch-callout:none;
   transform:translateX(var(--ho-shift,0px))!important;transition:transform .17s ease-out;
 }

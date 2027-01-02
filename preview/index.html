@@ -2,7 +2,28 @@
 <html lang="en" data-theme="dark" data-font="tyche" data-size="medium">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <script>
+    // Keep the app at its native viewport scale without interrupting one-finger scrolling.
+    (() => {
+      const capture = {capture:true, passive:false};
+      const prevent = event => { if (event.cancelable) event.preventDefault(); };
+      const multi = event => { if (event.touches.length > 1) prevent(event); };
+      for (const type of ['gesturestart','gesturechange','gestureend'])
+        document.addEventListener(type, prevent, capture);
+      document.addEventListener('touchstart', event => {
+        if (event.touches.length < 2) return;
+        prevent(event);
+        document.addEventListener('touchmove', multi, capture);
+      }, capture);
+      const finish = event => {
+        if (event.touches.length < 2) document.removeEventListener('touchmove', multi, true);
+      };
+      document.addEventListener('touchend', finish, {capture:true, passive:true});
+      document.addEventListener('touchcancel', finish, {capture:true, passive:true});
+      document.addEventListener('wheel', event => { if (event.ctrlKey) prevent(event); }, capture);
+    })();
+  </script>
   <meta name="theme-color" content="#101111">
   <meta name="description" content="A personal record of the stories you watch.">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,17 +34,17 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=honores-launch-2">
+  <link rel="stylesheet" href="styles.css?v=viewport-fix-1">
   <link rel="stylesheet" href="tyche-wordmark.css?v=210-final">
   <script defer src="cloud.js?v=210-final"></script>
-  <link rel="stylesheet" href="lines.css?v=basher-final-1">
-  <link rel="stylesheet" href="honores.css?v=honores-launch-2">
-  <link rel="stylesheet" href="orbis.css?v=honores-launch-2">
-  <script defer src="honores-engine.js?v=honores-launch-2"></script>
-  <script defer src="honores-art.js?v=honores-launch-2"></script>
-  <script defer src="orbis.js?v=honores-launch-2"></script>
-  <script defer src="honores.js?v=honores-launch-2"></script>
-  <script defer src="app.js?v=honores-launch-2"></script>
+  <link rel="stylesheet" href="lines.css?v=viewport-fix-1">
+  <link rel="stylesheet" href="honores.css?v=viewport-fix-1">
+  <link rel="stylesheet" href="orbis.css?v=viewport-fix-1">
+  <script defer src="honores-engine.js?v=viewport-fix-1"></script>
+  <script defer src="honores-art.js?v=viewport-fix-1"></script>
+  <script defer src="orbis.js?v=viewport-fix-1"></script>
+  <script defer src="honores.js?v=viewport-fix-1"></script>
+  <script defer src="app.js?v=viewport-fix-1"></script>
 </head>
 <body>
   <svg aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute">

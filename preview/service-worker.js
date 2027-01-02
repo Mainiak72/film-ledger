@@ -3,17 +3,17 @@
 const scope = new URL(self.registration.scope);
 const PREFIX = 'film-ledger-preview-static-';
 const SCOPE_PREFIX = PREFIX + encodeURIComponent(scope.pathname) + ':';
-const CACHE = SCOPE_PREFIX + 'honores-launch-2';
+const CACHE = SCOPE_PREFIX + 'viewport-fix-1';
 const CORE = [
-  './index.html', './styles.css?v=honores-launch-2', './tyche-wordmark.css?v=210-final',
-  './cloud.js?v=210-final', './lines.css?v=basher-final-1',
-  './honores.css?v=honores-launch-2',
-  './orbis.css?v=honores-launch-2',
-  './honores-engine.js?v=honores-launch-2',
-  './honores-art.js?v=honores-launch-2',
-  './orbis.js?v=honores-launch-2',
-  './honores.js?v=honores-launch-2',
-  './app.js?v=honores-launch-2', './manifest.webmanifest',
+  './index.html', './styles.css?v=viewport-fix-1', './tyche-wordmark.css?v=210-final',
+  './cloud.js?v=210-final', './lines.css?v=viewport-fix-1',
+  './honores.css?v=viewport-fix-1',
+  './orbis.css?v=viewport-fix-1',
+  './honores-engine.js?v=viewport-fix-1',
+  './honores-art.js?v=viewport-fix-1',
+  './orbis.js?v=viewport-fix-1',
+  './honores.js?v=viewport-fix-1',
+  './app.js?v=viewport-fix-1', './manifest.webmanifest',
   './imperial-cinema.png', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
   './honors/agrippa.webp',
   './honors/atlas.webp',

@@ -31,7 +31,7 @@ html body #modal .tv-calendar-days .tv-btn[aria-pressed=true]{
     color-mix(in srgb,var(--ty-rule) 10%,transparent) 95%,transparent);
 }
 html body :is(#shell,#modal,#landing) :is(
-  #search-form .search-field:not(:focus-within),.basher-library-search:not(:focus-within),
+  #search-form .search-field,.basher-library-search,
   #library-tabs,#profile-tabs,#discovery-tabs,.ty-library-top,.ty-modus-nav,
   .community-grid article,.rank-row,.stat-row,.ty-profile-editor-foot,.landing-footer,
   .modal-top,.ty-cinema-tabs,.ty-detail-folder,.detail-controls,.ty-folder-form fieldset,

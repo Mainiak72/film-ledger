@@ -10,7 +10,7 @@
 *{scrollbar-width:none}
 *::-webkit-scrollbar{display:none;width:0;height:0}
 *,*::before,*::after{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);line-height:1.5;min-height:100vh;min-height:100dvh;-webkit-tap-highlight-color:transparent}
-button,input,select,textarea{font:inherit;color:inherit}button,a,input,select,textarea{touch-action:manipulation}button{cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}button,a{ -webkit-user-select:none;user-select:none}a{color:inherit}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}button:active:not(:disabled){filter:brightness(.95)}[hidden]{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}button,a,input,select,textarea{touch-action:pan-x pan-y}button{cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}button,a{ -webkit-user-select:none;user-select:none}a{color:inherit}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none}button:active:not(:disabled){filter:brightness(.95)}[hidden]{display:none!important}
 h1,h2,h3,p{margin:0}h1,h2,h3{line-height:1.15;overflow-wrap:anywhere}h1{font-size:clamp(2.15rem,5vw,3rem);font-weight:600;letter-spacing:-.055em}h2{font-size:1.35rem;font-weight:650;letter-spacing:-.025em}h3{font-size:1.04rem;font-weight:650}p{overflow-wrap:anywhere}.muted,.fine{color:var(--muted)}.fine{font-size:.82rem}.eyebrow{font-family:system-ui,sans-serif;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.15em;margin-bottom:7px}.intro{color:var(--muted);max-width:52ch;margin:0 0 1.5rem}.sr-only,.skip:not(:focus){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.skip:focus{position:fixed;z-index:99;padding:12px;background:var(--surface)}
 .header{position:sticky;top:0;z-index:10;background:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}.header-inner{max-width:var(--content);margin:auto;min-height:65px;padding:8px max(16px,env(safe-area-inset-right)) 8px max(16px,env(safe-area-inset-left));display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{display:flex;gap:10px;align-items:center;text-decoration:none;font-family:system-ui,sans-serif;font-size:18px;font-weight:650;letter-spacing:-.045em;white-space:nowrap}.brand img,.landing-brand img{border-radius:10px}.header-right{display:flex;align-items:center;gap:9px;min-width:0}.connection{font-size:11px;color:var(--muted);font-family:system-ui,sans-serif;white-space:nowrap}.connection::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--good);margin-right:5px}.connection[data-state=warn]::before{background:var(--accent)}.connection[data-state=error]::before{background:var(--danger)}.account-button{max-width:135px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--line);background:var(--surface);border-radius:999px;min-height:44px;padding:0 13px;font-size:13px}
 main{max-width:var(--content);margin:0 auto;padding:clamp(22px,4vw,42px) max(16px,env(safe-area-inset-right)) calc(100px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));min-height:calc(100dvh - 65px)}.page-heading,.section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.page-heading{margin-bottom:1rem}.section-heading{margin:0 0 .95rem}.section-heading p{font-size:.88rem;margin-top:5px}.section-block{margin-top:2.5rem}.summary-line{color:var(--muted);font-size:.9rem;margin:4px 0 1.25rem}
@@ -30,7 +30,7 @@ dialog{width:min(94vw,650px);max-height:min(86dvh,800px);overflow:auto;border:1p
 @media(max-width:380px){.connection{display:none}.nav-inner button{font-size:10px}.page-heading .button{font-size:.78rem}.poster-card .card-body{padding:9px}.tab{padding:7px}.landing-footer span:last-child{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 /* Keep accent text and focus readable even for very pale or very dark custom colors. */
-button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:var(--accent-visible,var(--accent))}
+
 .landing .eyebrow,.landing h1 em,.empty-icon,.score::before,.nav-inner button[aria-current=page] span:first-child,.rank-row.hero .rank-number,.community-symbol{color:var(--accent-visible,var(--accent))}
 .folder-fieldset{border:1px solid var(--line);border-radius:10px;display:grid;gap:4px;padding:10px}.folder-check{display:flex;align-items:center;gap:10px;min-height:44px}.folder-check input{width:20px;min-height:20px;accent-color:var(--accent)}.auth-form{display:grid;gap:7px}.ask-chat>.message,.ask-chat>div{min-width:0}.ask-chat>div:has(.message.user){display:flex;justify-content:flex-end}.ask-chat>div .poster-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px}.message p{margin-bottom:4px}
 
@@ -302,7 +302,7 @@ html body button:not(.swatch):not(.poster-button){
   background-image:linear-gradient(currentColor,currentColor)!important;background-repeat:no-repeat!important;background-position:50% calc(100% - 4px)!important;background-size:0 1px!important;
   box-shadow:none!important;text-shadow:none!important;text-decoration:none!important;text-transform:none;
   transition:color var(--ty-speed) ease,background-size var(--ty-speed) ease,opacity 150ms ease,transform 150ms ease;
-  min-height:44px;line-height:1.32;padding:7px 4px;cursor:pointer;touch-action:manipulation;font-family:inherit;
+  min-height:44px;line-height:1.32;padding:7px 4px;cursor:pointer;touch-action:pan-x pan-y;font-family:inherit;
 }
 html body :is(.tab,.chip,.button,.segmented button,.sort-chips button,.filters button,.ty-pages button){font-size:.85rem;font-weight:530}
 html body button:is(.primary,[aria-pressed=true],[aria-current=page]):not(.swatch){color:var(--ty-ink)!important}
@@ -310,7 +310,7 @@ html body button:is([aria-pressed=true],[aria-current=page]):not(.swatch){backgr
 html body button.danger{color:var(--ty-red)!important}
 html body button:disabled{opacity:.42;cursor:default!important}
 html body button:active:not(:disabled){opacity:.72;transform:translateY(1px)}
-html body :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--ty-ink)!important;outline-offset:2px}
+html body :is(button,a,input,select,textarea):focus{outline:none!important}
 @media(hover:hover) and (pointer:fine){
   html body button:not(:disabled):not(.swatch):not(.poster-button):hover{background-size:calc(100% - 8px) 1px!important;color:var(--ty-ink)!important}
   html body button.danger:hover{color:var(--ty-red)!important}
@@ -320,12 +320,8 @@ html body :is(input[type=search],input[type=email],input[type=text],input[type=p
   font:inherit;min-width:0;max-width:100%;font-size:max(.91rem,16px);padding:.6em .18em;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;color:var(--text)
 }
 select option{background:var(--surface);color:var(--text)}
-/* Search has an accent underline, including when iOS matches :focus-visible
-   on touch. Inquire and Archive draw that line on the whole search row. */
-html body input[type=search]:focus{border-color:var(--ty-ink)!important;outline:none!important}
-@media(forced-colors:active){
-  html body input[type=search]:focus-visible{outline:2px dotted Highlight!important}
-}
+/* Search keeps its normal divider and caret on touch. */
+html body input[type=search]:focus{outline:none!important}
 html body :is(.panel,.settings-group,.metric,.rank-row,.empty,.profile-card,.community-grid article){background:none!important;box-shadow:none!important;border:0!important;border-radius:0!important;padding-inline:0}
 html body .community-grid article,.settings-group+.settings-group,.metric,.rank-row+.rank-row{border-top:1px solid var(--ty-rule)!important}
 .community-grid{gap:clamp(16px,3vw,32px)}
@@ -599,7 +595,7 @@ html body #main .empty{text-align:center;justify-content:center;align-items:cent
 /* Full width search, a single rule and a neatly aligned submit control. */
 html body #search-form{display:block!important;width:100%!important;max-width:none!important;margin:0 0 8px!important}
 html body #search-form .search-field{display:flex!important;width:100%!important;box-sizing:border-box;align-items:center;gap:clamp(6px,1.5vw,14px);padding:2px 0!important;border:0!important;border-bottom:1px solid var(--ty-rule)!important;border-radius:0!important;background:none!important;box-shadow:none!important;flex-wrap:nowrap!important}
-html body #search-form .search-field:focus-within{border-bottom-color:var(--ty-ink)!important}
+
 html body #search-form .search-field>span{font:1.4rem system-ui;color:var(--ty-ink);flex:0 0 auto}
 html body #search-form #query{flex:1 1 0!important;min-width:0!important;max-width:none!important;width:100%!important;padding:8px 0!important;border:0!important;font-size:max(16px,1rem)!important}
 html body #search-form button{flex:0 0 auto!important;margin:0!important;padding-inline:10px!important}
@@ -876,7 +872,7 @@ html body #modal.ty-cinema-modal .ty-cinema-section h3,html body #modal.ty-cinem
 .ty-cinema-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .ty-cinema-note{display:grid;gap:4px;min-width:0}
 html body #modal .ty-cinema-note textarea{width:100%;min-height:92px;resize:vertical;background:var(--surface)!important;padding:11px!important;border:1px solid var(--line)!important;border-radius:7px!important;line-height:1.5}
-html body #modal .ty-cinema-note textarea:focus{border-color:var(--ty-ink)!important}
+
 .ty-cinema-note-footer{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .ty-provider-list{display:flex;flex-wrap:wrap;gap:15px 20px}
 .ty-provider{display:flex;align-items:center;gap:9px;min-width:0;max-width:100%;font-size:.87rem}
@@ -1221,7 +1217,7 @@ html body #main .basher-library-search{
   display:flex;align-items:center;gap:4px;width:100%;min-width:0;padding:2px 0;
   border-bottom:1px solid var(--ty-rule);color:var(--ty-ink);
 }
-html body #main .basher-library-search:focus-within{border-color:var(--ty-ink)}
+
 html body #main #library-controls .basher-library-search input.library-search{flex:1;min-width:0;width:0!important;border:0!important;margin:0!important;padding:8px 0!important;font-size:max(16px,1rem)!important}
 html body #main .basher-library-search>.icon-button,
 html body #main #search-form #basher-search-submit,
@@ -1635,9 +1631,7 @@ html.basher-compact body #main .list-card .basher-saved-status{text-align:left}
 .basher-auth-form{gap:2px}
 /* iOS gives tapped login fields :focus-visible. Keep the caret and existing divider. */
 html body #modal .auth-form input:is([type=email],[type=password]):focus{outline:none!important}
-@media(forced-colors:active){
-  html body #modal .auth-form input:is([type=email],[type=password]):focus-visible{outline:2px dotted Highlight!important}
-}
+
 .basher-auth-status{min-height:1.4em;line-height:1.45;margin:0 0 8px;overflow-wrap:anywhere}
 .basher-auth-switchers{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding-top:14px;border-top:1px solid var(--line)}
 .basher-auth-switchers>.button{min-height:44px}
@@ -2566,23 +2560,21 @@ html body #shell #main #search .iq-controls{gap:clamp(4px,1.6vw,24px)}
 html body #shell #main #search .iq-pager{padding-block:8px}
 @media(min-width:734px){html body #shell #main .iq-head .iq-links{justify-content:center;gap:0 clamp(12px,3vw,34px)}}
 @media(min-width:734px) and (max-width:920px){html body #shell #main .iq-head .iq-links{gap:0 12px}}
-@media(max-width:380px){html body #shell #main #query{font-size:1rem!important}}
+@media(max-width:380px){html body #shell #main #query{font-size:max(16px,1rem)!important}}
 
 
 /* Keep the focus target on return from a sheet. Keyboard users get a line
    below icon controls without a persistent box on touch. */
 #modal #modal-title:focus { outline: none; }
 html:not([data-pointer-input]) body button:focus-visible {
-  --icon-focus-line:linear-gradient(90deg,transparent,var(--ty-ink) 16% 84%,transparent);
+  --icon-focus-line:linear-gradient(90deg,transparent,var(--muted) 16% 84%,transparent);
 }
-@media(forced-colors:active){
-  html:not([data-pointer-input]) body button:focus-visible {--icon-focus-outline:2px dotted Highlight}
-}
+
 html body button:is(.basher-filter-toggle,.iq-filter,.basher-active-chip,
   #clear-query,.clear-library,.modal-top [data-action="close-modal"],
   .basher-notice-dismiss,.basher-move-dismiss,.iq-shared button,[aria-label^="Forget "]):focus,
 html.basher-compact body #main button.basher-active-chip:focus {
-  outline:var(--icon-focus-outline,none)!important;
+  outline:none!important;
   background-image:var(--icon-focus-line,none)!important;
   background-repeat:no-repeat!important;
   background-position:50% calc(100% - 4px)!important;
@@ -2675,7 +2667,7 @@ html body #modal.basher-filter-sheet .archive-filters #archive-order-heading{
 #modal .archive-order{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px}
 #modal .archive-order label{
   position:relative;display:flex;align-items:center;justify-content:center;
-  min-height:48px;cursor:pointer;touch-action:manipulation
+  min-height:48px;cursor:pointer;touch-action:pan-x pan-y
 }
 #modal .archive-order input{
   position:absolute;inset:0;width:100%!important;height:100%!important;opacity:0;cursor:pointer;margin:0!important
@@ -2690,7 +2682,7 @@ html body #modal.basher-filter-sheet .archive-filters #archive-order-heading{
   background:linear-gradient(90deg,transparent,currentColor 22% 78%,transparent)
 }
 #modal .archive-order input:checked+span::after{transform:scaleX(1)}
-#modal .archive-order input:focus-visible+span{outline:1.5px solid var(--ty-ink);outline-offset:2px}
+html:not([data-pointer-input]) #modal .archive-order input:focus-visible+span{text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:5px}
 @media(prefers-reduced-motion:no-preference){
   #modal .archive-order span{transition:color .16s ease}
   #modal .archive-order span::after{transition:transform .18s ease-out}
@@ -2719,7 +2711,7 @@ html body #modal .tv-line>.iq-choices[aria-label=Season]{
 }
 html body :is(#main,#modal) .iq-choices .iq-choice{padding-inline:10px!important;gap:4px}
 html body :is(#main,#modal) .iq-choices .iq-choice[aria-selected=true]{background:var(--accent-tint)!important}
-html body :is(#main,#modal) .iq-choices .iq-choice:focus-visible{outline:1.5px solid var(--ty-ink)!important;outline-offset:-2px}
+
 .iq-tick{font:600 1em system-ui}
 /* Recommendation source: let the chevron follow the title. The option list
    opens below it in the page, leaving long titles and years fully readable. */
@@ -3219,7 +3211,7 @@ html body :is(#main,#modal) .launch-disclosure>summary{
   transform:rotate(45deg);transition:transform .18s ease;
 }
 .launch-disclosure[open]>summary::after{transform:rotate(225deg);margin-block:4px 0}
-.launch-disclosure>summary:focus-visible{outline:1px solid var(--ty-ink);outline-offset:2px}
+
 .launch-disclosure::before{
   content:'';position:absolute;top:0;left:50%;width:min(38%,136px);height:1px;
   pointer-events:none;transform:translateX(-50%);
@@ -3251,3 +3243,24 @@ html body #modal.basher-filter-sheet .launch-combined-filter .launch-disclosure>
 
 html body #modal .launch-disclosure .ty-detail-folder{margin:0;border:0}
 @media(prefers-reduced-motion:reduce){.launch-disclosure>summary::after{transition:none}}
+
+
+/* Viewport stability and consistent focus, on every tab and in every sheet.
+   Keep native scrolling and selection, but never draw a focus rectangle. */
+html,body{max-width:100%;overflow-x:clip;touch-action:pan-x pan-y}
+html body :focus{outline:none!important}
+html:not([data-pointer-input]) body :is(button,a,input,select,textarea,summary,[tabindex="0"],[role=button]):focus-visible{
+  /* A neutral keyboard-only cue, not a gold box. */
+  text-decoration:underline!important;text-decoration-color:var(--muted)!important;text-underline-offset:5px;
+  box-shadow:inset 0 -2px 0 var(--muted)!important;
+}
+html:not([data-pointer-input]) body .orbis-land:focus-visible{box-shadow:none!important;text-decoration:none!important}
+@media(forced-colors:active){
+  html:not([data-pointer-input]) body :is(button,a,input,select,textarea,summary,[tabindex="0"],[role=button]):focus-visible{
+    text-decoration:underline!important;text-decoration-color:Highlight!important;
+    border-bottom:2px solid Highlight!important;
+  }
+}
+@media(any-pointer:coarse){
+  html body :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]),textarea,select){font-size:max(16px,1em)}
+}

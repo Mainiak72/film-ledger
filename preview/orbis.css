@@ -22,7 +22,7 @@
 .orbis-heading i:after{position:absolute;right:0;top:50%;translate:0 -50%}
 .orbis .orbis-caption{color:var(--muted);font-size:.93rem;margin:.24rem auto .48rem}
 .orbis-chart{position:relative;width:100%;isolation:isolate}
-.orbis-map{width:100%;height:auto;display:block;overflow:hidden;touch-action:pan-y pinch-zoom;-webkit-user-select:none;user-select:none}
+.orbis-map{width:100%;height:auto;display:block;overflow:hidden;touch-action:pan-y;-webkit-user-select:none;user-select:none}
 .orbis-map.is-zoomed{touch-action:none;cursor:grab}
 .orbis-grid,.orbis-land,.orbis-pin circle{vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .orbis-grid{fill:none;stroke:var(--line);stroke-width:.55;opacity:.72}
@@ -40,7 +40,7 @@
 .orbis-legend i{width:.4rem;height:.4rem}
 .orbis-tools{margin:1.1rem 0 .28rem;padding-top:.48rem;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:.3rem;flex-wrap:wrap}
 .orbis-tools h3,.orbis-region h3{font-size:1.15rem}
-.orbis select.orbis-sort{color:var(--muted);padding-inline:.25rem;border:0;background:var(--bg);font-size:.95rem}
+.orbis select.orbis-sort{color:var(--muted);padding-inline:.25rem;border:0;background:var(--bg);font-size:max(16px,.95rem)}
 .orbis input.orbis-search{width:100%;font-size:max(16px,1rem);margin-bottom:.35rem}
 .orbis .orbis-row{width:100%;display:grid;grid-template-columns:clamp(2.85rem,13vw,3.55rem) minmax(0,1fr) auto .65rem;align-items:center;gap:clamp(.45rem,2.3vw,.85rem);padding:.59rem .2rem;text-align:left;color:var(--text);scroll-margin-block:9rem 6rem}
 .orbis-country{display:grid;gap:2px;overflow-wrap:anywhere;font-size:1.05rem}
@@ -107,7 +107,7 @@
 .orbis .orbis-sort{padding-inline-end:.3rem}
 @media(max-width:380px){
  .orbis .orbis-tools h3{font-size:1rem}
- .orbis .orbis-tools select.orbis-sort{font-size:.78rem}
+ .orbis .orbis-tools select.orbis-sort{font-size:max(16px,.78rem)}
  .orbis .orbis-tools h3{font-size:.93rem}
  .orbis .orbis-row{grid-template-columns:2.4rem minmax(0,1fr) .55rem;grid-template-rows:auto auto;gap:.12rem .64rem}
  .orbis .orbis-row .orbis-coin,.orbis .orbis-row::after{grid-row:1/3}
@@ -118,5 +118,14 @@
  .orbis .orbis-row .orbis-rank{justify-self:end}
 }
 .orbis-t6{color:#b6c1d0;--ho-gleam:#edf3ff}.orbis-t7{color:#faf2e0;--ho-gleam:#ffde8c}
-.orbis-steps-6,.orbis-steps-7{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:.7rem}
+/* Long tier ladders wrap in the available width, including at large text size. */
+.orbis-detail{min-width:0;max-width:100%}
+.orbis-steps{width:100%;flex-wrap:wrap}
+.orbis-steps>div{min-width:0;max-width:100%;overflow-wrap:anywhere;text-align:center;align-self:start}
+.orbis-steps .orbis-coin{max-width:100%}
+.orbis-steps-6,.orbis-steps-7{max-width:34rem;gap:.8rem .5rem;justify-content:center}
+.orbis-steps-6>div,.orbis-steps-7>div{flex:0 0 calc((100% - 1.5rem)/4);font-size:.94rem}
+@media(max-width:34rem){
+ .orbis-steps-6>div,.orbis-steps-7>div{flex-basis:calc((100% - 1rem)/3)}
+}
 .orbis-t6 svg>circle{fill:#101116;stroke:#8490a4}.orbis-t7 svg>circle{fill:#29271f;stroke:#f0e5cc}
