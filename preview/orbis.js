@@ -333,7 +333,7 @@
       if([...ranks.values()].filter(n=>n>=finish).length>=upgrades[i][1]&&regions.every(r=>r.rank>=finish))rank++;
     }
     return {id:60,name:'Atlas',category:'Orbis',regions,countries,goldCountries,gold,
-      target:atlasGoal,tier:rank,premium:true,upgrades:upgrades.slice(0,Math.max(1,rank)).map(([label,n],i)=>({label,goal:i?n+' countries at '+label+' · one on each inhabited continent':'30 country medals · Gold on each inhabited continent'}))};
+      target:atlasGoal,tier:rank,premium:true,upgrades:upgrades.slice(0,Math.max(1,rank)).map(([label,n],i)=>({label,goal:i?n+' country medals at '+label+' or higher, including one on each of the 6 inhabited continents.':'Earn 30 country medals at any tier. Include at least one Gold or higher on each of the 6 inhabited continents.'}))};
   }
   const shapes = new Map(), alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
   function rings(code) {
@@ -628,8 +628,11 @@
       bar.max = targets[Math.min(rank,targets.length-1)];
       bar.value = rank>=3 ? bar.max : Math.min(count,bar.max);
       bar.setAttribute('aria-label',rank>=3 ? tier[rank]+' earned' : 'Progress toward '+tier[singleFilm(code)?3:rank+1]);
-      const goal = rank>=3 ? tier[rank]+(rank===3?' medal earned.':' glimmer unlocked.') : singleFilm(code)?'Rate one film to earn Gold.' : 'Rate '+(targets[rank]-count)+(count?' more ':' ')+(adjective[code]?adjective[code]+' ':'')+
-        (targets[rank]-count===1?'film':'films')+' to earn '+tier[rank+1]+'.';
+      const remaining=rank>=3?0:targets[rank]-count;
+      const goal = rank>=3 ? tier[rank]+(rank===3?' medal earned.':' glimmer unlocked.')
+        : singleFilm(code)?'Watch and rate one film to earn Gold here.'
+        : 'Watch and rate '+remaining+(count?' more ':' ')+(remaining===1?'film':'films')+' to earn '+tier[rank+1]+'.';
+      const originRule='Each film counts once. Its first country of origin must be '+name(code)+'.';
       const actions = el('div','orbis-actions');
       if (find) actions.append(discover(code));
       if (count && view) actions.append(action('View watched',()=>view(code)));
@@ -643,7 +646,7 @@
         }));
       }
       if (from==='Orbis') actions.append(action('Show on map',()=>region(code,'Medal')));
-      panel.append(steps,bar,el('p','orbis-goal',goal),actions);
+      panel.append(steps,bar,el('p','orbis-goal',goal),el('p','orbis-caption',originRule),actions);
       open(panel);
     }
     function region(code,from='Orbis') {
@@ -660,7 +663,7 @@
       open(panel);
     }
     const summary = el('div','orbis-summary',heading('h2','Orbis'),
-      el('p','orbis-caption',explored+(explored===1?' country':' countries')+' explored'),
+      el('p','orbis-caption',explored+(explored===1?' country':' countries')+' explored · Select a country to see its medal.'),
       worldMap(rows,code=>region(code),{lean}));
     const legend = el('div','orbis-legend');
     for (let i=1;i<tier.length;i++) {
@@ -703,7 +706,7 @@
     sort.addEventListener('change',()=>populate());
     populate();
     summary.append(legend,el('div','orbis-tools',el('h3','','Country medals'),sort),search,status,list,more,
-      el('p','orbis-caption','Each rated film counts toward its primary country of origin. Medal targets vary by cinema size.'));
+      el('p','orbis-caption','Watch and rate different films to earn country medals. For co-productions, only the first country of origin counts.'));
     root.append(summary);
     if (rows.byCode.has(selected)) details(selected);
     return root;

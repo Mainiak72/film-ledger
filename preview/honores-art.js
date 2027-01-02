@@ -286,17 +286,21 @@
       </g>`
   };
 
+  // The crossed six-shooters share one silhouette. Leave space around each
+  // cylinder, trigger guard, and curved grip so they read at showcase size.
   const sidearm = `
-  <g transform="translate(48 36) rotate(34)" fill="url(#ho-iron)" stroke="var(--bg)" stroke-linejoin="round">
-    <path d="M-26 -2.25h2l1.9-2h1.1l.35 2H7V2H-26Z" stroke-width="2.4" paint-order="stroke"/>
-    <path d="M-15 2.25H6" stroke-width="2.25"/>
-    <path d="M-16 2.6H6" stroke="currentColor" stroke-width="1.25"/>
-    <path d="M7 3C6.5 12.1 17.6 10.9 18.2 5.2M10 4q-.65 2 1.5 2.6" stroke="currentColor" stroke-width="1.6" fill="none"/>
-    <path d="M6-3H13Q16-3 17-1L17-4.5l2-.6.25 3.2 2.65 1.4q2 1.2 1.8 3.1c-.6 3.7 1.7 7.1 7.5 9.7L28 19c-6.2-1.7-8.9-4.5-10.9-10.5Q16 5 13 4.6H6Z" stroke-width="1.1" paint-order="stroke"/>
-    <path d="M16.3 4.3Q19.6 3.6 21 1.1" stroke-width="1.1" fill="none"/>
-    <rect x="3.5" y="-4.9" width="10.5" height="9.9" rx="1.8" stroke-width="1.15"/>
-    <path d="M5.8-2.2H10M5.8 1.05H10" stroke-width="1.2"/>
-    <circle cx="21.4" cy="7.8" r=".9" fill="var(--bg)" stroke="none"/>
+  <g transform="translate(48 36) rotate(37)" fill="url(#ho-iron)" stroke="var(--bg)" stroke-linejoin="round">
+    <path d="M-27-2.4h1.6l1.7-2h1.5l.25 2H5.6v4.7H-27Z" paint-order="stroke" stroke-width="2.7"/>
+    <path d="M-25.7-1.1H3.4" stroke="#fff" opacity=".46" stroke-width=".63"/>
+    <path d="M-18 2.8H5.7" stroke-width="1.5"/>
+    <path d="M-18 3.45H6" stroke="currentColor" stroke-width="1.4"/>
+    <path d="M9.2 4.4c.1 7 9.7 6.5 10 .4M12.8 5q-.15 2.1 1.7 2.35" fill="none" stroke="currentColor" stroke-width="1.55"/>
+    <path d="M5-4.3h9.5q2 0 3.5 2.3l1-2.7 3.4-.4-.5 1.5-1.2.55.3 1.45 3.1.9q2.2.95 1.65 3.15C25.6 6.25 28.4 10.2 32.6 14.1Q33.5 15.2 32.35 15.65L24.45 18.95Q23.05 19.42 22.47 18.14Q19.2 12.5 18.1 7L15 5H5Z" paint-order="stroke" stroke-width="1.65"/>
+    <path d="M18.1 6.4Q18.6 2.7 25.1 2.5" fill="none" stroke-width="1.15"/>
+    <path d="M20 6.4Q20.4 4.3 24.45 4.1Q25.4 9 30.55 14.65L24.35 17.3Q21.6 13.8 20 6.4Z" stroke="none" fill="var(--bg)" opacity=".79"/>
+    <circle cx="24.15" cy="10" r=".98" fill="currentColor" stroke="none"/>
+    <rect x="4.7" y="-5.55" width="11.8" height="11.1" rx="2" stroke-width="1.35"/>
+    <path d="M7.3-2.15h5.5M7.3 1.8h5.5" fill="none" stroke-width="1.65"/>
   </g>`;
   const genreGlyphs = {
     Bellator: `

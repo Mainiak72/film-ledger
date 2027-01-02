@@ -2,13 +2,24 @@
 // No pending page is ever treated as the editable or authoritative library.
 (() => {
   'use strict';
-  const SIZE=600;
-  let db,missing=false;
+  const SIZE=600, CACHE_WAIT=1500;
+  let db,missing=false,skipResume=false;
   const conflict=()=>Object.assign(Error('Library changed during transfer. Please retry sync.'),{code:'LEDGER_CONFLICT'});
   const invalid=()=>Error('Could not verify the cloud library. No local changes were discarded.');
   const ranks=s=>s.honores?{...s.ranks,'honores:v1':s.honores}:s.ranks;
   const wire=s=>({version:2,items:s.items,folders:s.folders,ranks:ranks(s)});
-  async function staging(mode,operate){
+  // This cache only accelerates a restarted download. A blocked browser
+  // database must not stall the wire transfer or touch the editable cache.
+  async function staging(mode,operate,cleanup=false){
+    if(skipResume&&!cleanup)return null;
+    let timer,tx,expired=false;
+    const limit=new Promise(resolve=>{
+      timer=setTimeout(()=>{
+        expired=skipResume=true;
+        try{tx?.abort();}catch{}
+        resolve(null);
+      },CACHE_WAIT);
+    });
     try{
       if(!db)db=new Promise((resolve,reject)=>{
         const r=indexedDB.open('film-ledger-partial-v1',1);
@@ -16,14 +27,17 @@
         r.onerror=r.onblocked=()=>reject();
         r.onsuccess=()=>{r.result.onversionchange=()=>{r.result.close();db=null;};resolve(r.result);};
       });
-      const connection=await db;
-      return await new Promise((resolve,reject)=>{
-        const tx=connection.transaction('pages',mode), r=operate(tx.objectStore('pages'));
+      const connection=await Promise.race([db,limit]);
+      if(expired)return null;
+      return await Promise.race([new Promise((resolve,reject)=>{
+        tx=connection.transaction('pages',mode);
+        const r=operate(tx.objectStore('pages'));
         tx.oncomplete=()=>resolve(r.result);tx.onabort=tx.onerror=()=>reject();
-      });
+      }),limit]);
     }catch{return null;} // Resume is optional if device storage is full.
+    finally{clearTimeout(timer);}
   }
-  const clear=id=>staging('readwrite',s=>s.delete(IDBKeyRange.bound([id],[id,[]])));
+  const clear=id=>staging('readwrite',s=>s.delete(IDBKeyRange.bound([id],[id,[]])),true);
   function difference(base,next){
     const index=new Map(base.items.map(t=>[t.key,t])),items=[];
     for(const t of next.items){
@@ -53,12 +67,28 @@
   }
   function client({id,live,token,call,progress,load,save}){
     const guard=()=>{if(!live())throw Error('Account changed.');};
-    const request=async(path,body)=>{
-      guard();const access=await token(id);guard();
-      const result=await call(path,body?'POST':'GET',body,access);
-      guard();return result;
+    // Only the read RPCs are safe to repeat. A lost write response requires
+    // a fresh revision check before the caller can reconcile another save.
+    const transient=e=>e?.apiCode==='57014'||e?.apiCode==='PGRST003'||
+      [408,429,502,503,504].includes(e?.httpStatus)||(e?.httpStatus===500&&!e.apiCode)||
+      e?.name==='AbortError'||e?.name==='NetworkError'||e instanceof TypeError;
+    const request=async(path,body,readOnly=false,stopped)=>{
+      for(let attempt=0;;attempt++){
+        guard();if(stopped?.())return;
+        const access=await token(id);
+        guard();if(stopped?.())return;
+        try{
+          const result=await call(path,body?'POST':'GET',body,access);
+          guard();return result;
+        }catch(e){
+          guard();if(stopped?.())return;
+          if(!readOnly||!transient(e)||globalThis.navigator?.onLine===false)throw e;
+          if(attempt>=2)throw Error('Cloud transfer interrupted. Tap Sync now to resume.');
+          await new Promise(resolve=>setTimeout(resolve,350*3**attempt+Math.random()*150));
+        }
+      }
     };
-    const rpc=(name,body)=>request('/rest/v1/rpc/film_sync_'+name,body);
+    const rpc=(name,body,stopped)=>request('/rest/v1/rpc/film_sync_'+name,body,name==='head'||name==='page',stopped);
     async function head(known){
       if(!missing)try{return await rpc('head',{known});}
       catch(e){if(e.apiCode!=='PGRST202')throw e;missing=true;}
@@ -78,7 +108,7 @@
           let p=await staging('readonly',s=>s.get(key));
           guard();if(stopped)return;
           if(!valid(p,start)){
-            p=await rpc('page',{expected:revision,start_at:start,batch_size:SIZE});
+            p=await rpc('page',{expected:revision,start_at:start,batch_size:SIZE},()=>stopped);
             if(stopped)return;
             if(p?.conflict)throw conflict();
             if(!valid(p,start))throw invalid();
@@ -90,7 +120,7 @@
       }
       try{
         progress(0,count);
-        await Promise.all([worker(),worker(),worker()]);
+        await Promise.all([worker(),worker()]);
         guard();
         if((await head(revision))?.revision!==revision)throw conflict();
         return {...slots[0],items:slots.flatMap(x=>x.items),cloudRevision:revision};

@@ -27,9 +27,9 @@
   // unlock timestamps in their private library, never shared title IDs or scores.
   const civic=[
     {id:70,key:'augustus',dateKey:'augustusAt',name:'Augustus',title:'Augustus',category:'Forum',
-      description:'Be active for 6 months, complete 12 different challenge films, rate 30 different films in common with patrons and complete 3 quarterly Arena seasons.'},
+      description:'Earn Forum credit in 6 different months. Complete 12 different challenge films. Earn shared credit with Patrons for 30 different films. Contribute to a Legion in 3 calendar quarters that have ended.'},
     {id:71,key:'aquila',dateKey:'goldStandardAt',name:'Gold Standard',title:'Aquila',category:'Forum',
-      description:'Have 25 distinct recommendations accepted by at least 3 patrons.'}
+      description:'Get recommendations for 25 different films accepted by at least 3 Patrons in total. They don’t need to rate the films.'}
   ];
   const civicMedal=id=>+id===70||+id===71;
   const singleMedal=id=>premiumIds.has(+id)||(+id>=65&&+id<=71);
@@ -355,16 +355,16 @@
       const arcana=report.awards.filter(a=>a.category==='Arcana');
       const {goldCountries,tier:atlasTier,target}=report.byId[60];
       return [
-        ['imperator','Imperator',!!report.byId[33].tier,'Earn all '+report.byId[33].target+' required achievements.'],
+        ['imperator','Imperator',!!report.byId[33].tier,report.byId[33].description],
         ['archive','The Living Archive',gold(report.byId[4]),'Reach Consul Gold by rating '+awards.definitions.find(d=>d.id===4).targets[2].toLocaleString('en-US')+' different films.'],
         ...[...arcana,...report.rarities].map(hiddenTitle).filter(Boolean),
         ['secrets','Keeper of Secrets',arcana.every(gold),'Reach Gold on all seven Arcana medals.'],
-        ['atlas','Atlas',!!atlasTier,'Earn country medals in '+target+' countries, including a Gold in each of the six continents.'],
+        ['atlas','Atlas',!!atlasTier,'Earn medals in '+target+' countries. Include one Gold country medal on each of the 6 inhabited continents.'],
         ['orbis','Orbis Dominus',goldCountries>=100,'Earn 100 Gold country medals in Orbis.'],
         ...report.completions.map(a=>[a.name.toLowerCase(),a.name,!!a.tier,a.description]),
         ...civic.map(({id})=>report.byId[id]).map(a=>[a.key,a.title,!!a.tier,a.description,a]),
         ...report.awards.filter(a=>a.category==='Genera').map(a=>[
-          'genera-'+a.id,a.title,gold(a),a.genre?'Reach Gold in '+a.genre+'.':a.description,a
+          'genera-'+a.id,a.title,gold(a),a.genre?'Watch and rate '+genreGoal(a,a.goldTier)+' to reach Gold.':a.description,a
         ])
       ];
     }
@@ -411,7 +411,6 @@
     function medalRule(a){
       if(a?.premium&&a.tier>1)return a.upgrades[a.tier-1].goal+'.';
       if(a?.id===60)return 'You earned medals in '+a.target+' countries, including Gold on each inhabited continent.';
-      if(a?.id===59)return 'You earned Gold in all '+a.target+' genres.';
       if(a?.id>=61&&a.id<=64)return 'You earned Gold on all '+a.target+' '+a.category+' medals.';
       return a?.description;
     }
@@ -474,7 +473,7 @@
           caption=a.category==='Arcana'?'Arcana · '+tierNames[a.tier]:'Rarities';
         }else if(a){
           icon=medal(a.id,open?a.tier:a.goldTier,!open);
-          caption=a.genre+' · '+(open?tierNames[a.tier]:a.value+' of '+a.targets[a.goldTier-1]+' to Gold');
+          caption=a.genre+' · '+(open?tierNames[a.tier]:a.value+' of '+a.targets[a.goldTier-1]+' films rated for Gold');
         }else{
           caption=open?'':goal;
         }
@@ -548,7 +547,7 @@
         const items=await api.forumFilms(id);
         if(!valid())return;
         const lead=el('div',{class:'ho-dialog'},previous,
-          small(items.length?(id===70?'Shared ratings and challenge films.':'Recommendations your patrons accepted.'):'No matching titles in this library.'));
+          small(items.length?(id===70?'Films that earned shared or challenge points.':'Films your Patrons accepted from you.'):'No matching titles in this library.'));
         if(items.length)openStatTitles(label,items,lead);
         else showModal(label,lead);
       }catch{
@@ -574,6 +573,7 @@
         });
         const label=name(id);
         const panel=el('div',{class:'ho-dialog'},previous(),heading(recommend?'Recommendations':'Qualifying titles'),
+          small(recommend?'Choose a medal to find something to watch.':'Choose a medal to see the titles that count toward it.'),
           el('div',{class:'ho-steps'},members.filter(m=>!hiddenAwards.has(m.id)||m.tier).map(m=>
             mk([el('span',{},m.genre||m.name),el('span',{},m.category+' ›')],event=>{
               const button=event.currentTarget;
@@ -595,7 +595,7 @@
       }
       const items=awards.qualifyingTitles(state.data,id===60?6:id,{account:state.account,getMeta,rank:level(id)});
       const lead=el('div',{class:'ho-dialog'},previous(),
-        small(items.length?'Qualifying titles in your current library.':'No current matches. Check your credits or library sync.'));
+        small(items.length?'These titles qualify today. Your original unlock date stays the same.':'No matches in this library. Check credits in Honores or use Sync now in Modus.'));
       if(items.length)openStatTitles(name(id),items,lead);
       else showModal(name(id),lead);
     }
@@ -816,7 +816,7 @@
       const inspect=mk('Preview',()=>visitorPreview(drafts,
         returnToPanel('Medal showcase',panel,()=>inspect)),'ho-accent');
       const panel=el('div',{class:'ho-dialog ho-editor'},controls,
-        row(small('Drag to swap. Tap for details.'),inspect),filters,field,pager,grid);
+        row(small('Tap below to add or remove medals. Tap above for details or drag to swap.'),inspect),filters,field,pager,grid);
       draw();
       showModal('Medal showcase',panel);
     }
@@ -897,11 +897,11 @@
       const next=western?(left===1?'Western':'Westerns'):(left===1?'film':'films')+' in '+a.genre;
       const message=el('div',{'aria-live':'polite'});
       function preview(rank){
-        const caption=capstone?(open?'Title unlocked':'Earn Gold in all '+gold+' genres'):
+        const caption=capstone?(open?'Caesar title unlocked':a.description):
           !open?'Watch and rate '+left+' more '+next+' to wear this title':
           rank!==a.tier?tierNames[rank]+' preview · '+tierNames[a.tier]+' earned':
           tierNames[rank]+' glimmer unlocked';
-        message.replaceChildren(small(caption),glint(info,false,rank));
+        message.replaceChildren(...(capstone?[]:[small(tierNames[rank]+' · Watch and rate '+genreGoal(a,rank))]),small(caption),glint(info,false,rank));
       }
       preview(capstone?(a.tier?a.tier+2:3):a.tier||1);
       const change=tierPicker(a,graphic,preview);
@@ -983,7 +983,7 @@
         const n=level(id),count=report.countries[id]||0;
         showModal(name(id),el('div',{class:'ho-dialog'},region?mk('‹ '+region.name,()=>regionMedals(region),'ho-accent'):null,medal(id,n,!n),
           small(n?tierNames[n]+' · '+pretty(book().dates[id][n-1]):'Orbis'),
-          el('p',{},count+' rated '+(count===1?'film':'films')+' from '+orbis.name(id)),
+          el('p',{},count+' rated '+(count===1?'film':'films')+' from '+orbis.name(id)+'. Each film counts once for its first country of origin.'),
           orbis.singleFilm(id)?small('One rated film earns Gold.'):tierRows(id,orbis.thresholds(id,n).map(c=>c+(c===1?' film':' films'))),
           row(feature(id,n),mk('Find films',()=>suggest(6,id))),count?mk('View films',()=>viewCountry(id)):null));
         return;
@@ -1002,10 +1002,15 @@
         next=mk(label,()=>suggest(+id),'ho-accent');
       }
       if(a.category==='Genera')return genreDetails(a,graphic);
-      const change=tiered?tierPicker(a,graphic):null;
+      // Only preview goals already visible to this account. The progress bar
+      // below continues to track the next tier, independent of the preview.
+      const goal=tiered?el('strong',{'aria-live':'polite'}):null;
+      const preview=rank=>{goal.textContent=tierNames[rank]+' · '+a.goals[rank-1];};
+      if(tiered)preview(a.tier||1);
+      const change=tiered?tierPicker(a,graphic,preview):null;
       showModal(unknown?'Secret medal':a.name,
         el('div',{class:'ho-dialog'},+id===33?awardLabel(a.category):null,graphic,change,
-          unknown?heading('Hint'):null,el('p',{},unknown?a.hint:a.description),
+          unknown?heading('Hint'):null,el('p',{},goal?[goal,el('br')]:null,unknown?a.hint:a.description),
           unknown&&a.value>0?[small(a.progress+' to Bronze'),bar(a)]:null,
           !unlocked&&!unknown?[small(a.progress+(tiered?' to '+tierNames[a.tier+1]:'')),bar(a)]:null,
           tiered?tierRows(id,a.goals):a.tier&&!a.premium?small('Unlocked '+pretty(book().dates[id][0])):null,
@@ -1289,7 +1294,7 @@
           const sets=watched.map(t=>getMeta(t).collectionParts||[]).filter(parts=>parts.length>=3);
           const gaps=sets.map(parts=>parts.filter(n=>!completed.has(n))).sort((a,b)=>a.length-b.length);
           const parts=[...new Set(gaps.flat())];
-          if(!parts.length){empty='No unfinished collections found. Start a collection with at least three released films.';return [];}
+          if(!parts.length){empty='No unfinished collections found. Rate a film in a TMDB collection with at least 3 releases to see missing films here.';return [];}
           const n=cycle(parts),saved=prior.get('movie:'+n);
           if(saved)return [saved];
           const d=await cachedTMDB('/movie/'+n,{append_to_response:'credits'});
@@ -1451,7 +1456,7 @@
         if(imperial){
           const apex=report.byId[33];
           root.append(mk([medal(33,apex.tier||1,!apex.tier),heading('Imperator'),
-            small(apex.tier?'Unlocked '+pretty(book().dates[33][0]):report.total?report.total+' of '+apex.target+' required achievements':'Complete the core medals to earn Imperator.'),
+            small(apex.tier?'Unlocked '+pretty(book().dates[33][0]):report.total?report.total+' of '+apex.target+' tiers earned':'Earn Gold on 32 core medals and 7 Arcana medals.'),
             apex.tier?null:bar(apex)],()=>details(33),'ho-apex',{'data-award-id':33}));
         }else renderCompletion(root,report.completions.find(a=>a.category===group));
         const memberTile=a=>{
@@ -1477,14 +1482,14 @@
       if(pending&&group!=='Orbis')root.append(pending);
       root.append(mk('How medals work',()=>showModal('How medals work',el('div',{class:'ho-dialog'},
         heading('Your archive'),small('Rate a film to add it to Watched. Every score counts, including 0%. Previously rated films count once. Your episodes and series ratings stay separate.'),
-        heading('Your history'),small('Unlock dates start when Film Ledger first recognizes a goal. Bulk updates and imports don’t add active days or rewatch credit.'),
+        heading('Your history'),small('Unlock dates show when Film Ledger first recorded each tier. Bulk updates and imports don’t add active days or rewatch credit.'),
         heading('An encore'),small('Log a rewatch after you finish. Each film or episode can earn one rewatch per day. Wait ten minutes between different rewatches.'),
         heading('Premium awards'),small('Each of the seven tabs has a completion medal and a title. Earn Gold on every medal in Arcana, Cinema, Discovery or Series to complete that tab. Tap the medal at the top to see what’s left.'),
         heading('Arcana'),small('Unlock each secret at Bronze, then keep going for Silver and Gold. Each tier has its own unlock date. Showcase any earned tier. Gold unlocks the title. Rarities grant a title as soon as you earn them. Visitors see no unlock details.'),
         heading('Genera'),small('Each watched and rated film in your archive counts once for every genre it belongs to. Bronze takes 2 films, Silver takes 5 and Gold takes 15. Gold unlocks a title. Earn all 18 Gold medals for Caesar.'),
         heading('Atlas'),small('Earn 30 country medals, with at least one Gold medal on each of the six inhabited continents.'),
         heading('The Imperial Three'),small('Earn Imperator, Caesar and Atlas to add a glimmer to your profile name. Lean mode and reduced motion keep it still.'),
-        heading('Imperator'),small('Reach Gold on all '+report.awards.filter(a=>a.category!=='Genera'&&a.id!==33).length+' core medals. Genera and Orbis are separate collections.'))),'ho-about'));
+        heading('Imperator'),small(report.byId[33].description+' Genera, Orbis, Rarities and Forum are separate.'))),'ho-about'));
       return root;
     }
     // Let an active credits pass supply release dates before the release worker
@@ -1566,7 +1571,7 @@
     function progressPanel(t){
       const hits=opportunities(t);if(!hits.length)return null;
       return el('section',{class:'ho-film-progress'},heading('Honores progress'),
-        el('div',{class:'ho-film-opportunities'},hits.map(a=>mk([medal(a.id,a.rank),el('span',{},a.label,small(a.left===1?'One film to '+tierNames[a.rank]:a.left+' to '+tierNames[a.rank]))],()=>details(a.id),'ho-film-medal'))));
+        el('div',{class:'ho-film-opportunities'},hits.map(a=>mk([medal(a.id,a.rank),el('span',{},a.label,small((a.left===1?'1 more film':a.left+' more films')+(a.id===5?' in this decade':' to '+tierNames[a.rank])))],()=>details(a.id),'ho-film-medal'))));
     }
     const checkingMovie=t=>job?.gen===state.generation&&eligible(t)&&due(t)<=Date.now()&&needsEntry(t,getMeta(t));
     return {book,profile,render,schedule,forumAwards,collection,titles,identity,emblem,progressPanel,notificationSetting,checkingMovie,clearCache(){if(job)job.cleared=true;pausedAt=state.generation;clearTimeout(wake);wake=null;factsRevision++;index.clear();try{db?.transaction('facts','readwrite').objectStore('facts').clear();}catch{}}};

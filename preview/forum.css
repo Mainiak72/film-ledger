@@ -28,6 +28,7 @@
 .fo-person .ho-title{font-size:.85rem}
 .fo-film{gap:.6rem;font-size:.95rem}
 .fo-film .fo-title,.fo-movie{color:var(--text);text-align:left;flex:1;justify-content:space-between}
+.fo-film .fo-offer{max-width:48%;text-wrap:balance}
 .fo-movie{flex:0 0 auto}
 .fo-pick{text-align:left}
 .fo-pick .fo-note{padding-inline:.4rem}

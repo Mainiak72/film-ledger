@@ -792,20 +792,20 @@
   function offerMerge() {
     if(!state.account||!can('cloudSync')||state.cloudVersion===null||!state.explore.items.length)return;
     const id=state.account.id;
-    showModal('Your on-device library',el('p',{},'You have '+state.explore.items.length+' local title(s). Choose how they should be handled. Cloud data stays separate until you choose.'),
+    showModal('Your on-device library',el('p',{},'You have '+state.explore.items.length+(state.explore.items.length===1?' guest title.':' guest titles.')+' Merging keeps the higher rating for duplicates and clears the separate guest copy after saving.'),
       el('button',{class:'button primary',type:'button',onclick:()=>{
         if(state.account?.id!==id)return;
         void perform(persistExploreMerge);
       }},'Merge into account'),
       el('button',{class:'button secondary',type:'button',onclick:()=>{
         if(state.account?.id!==id)return;
-        confirmAction('Replace local library?','Your Explore library will be cleared. Your existing account library will remain unchanged.','Clear local library',()=>{
+        confirmAction('Clear guest library?','This permanently deletes the guest library on this device. Your account library stays intact.','Clear guest library',()=>{
           if(state.account?.id!==id)return;
           const cleared=emptySnapshot();
           if(!write(KEYS.explore,cleared)){toast('Could not clear the local library. Your data is unchanged.');return;}
           state.explore=cleared;closeModal();toast('Using your account library.');renderPage();
         });
-      }},'Replace local with cloud'),
+      }},'Clear guest library'),
       btn('Keep separate for now','close-modal'));
   }
   async function enterAccount(user,{verified=false,offer=true,resume=false}={}) {
@@ -845,11 +845,11 @@
       }
       state.cloudStatus=state.cloudVersion===null?'ready':state.dirty?'pending':'synced';
       initialize=blankInitialLibrary(loaded,remote);
-      if(state.cloudVersion===null&&!initialize)showAccountNotice('Recovered '+remote.items.length+' titles and '+remote.folders.length+' folders. Open Modus and press Sync now to initialize cloud storage.');
+      if(state.cloudVersion===null&&!initialize)showAccountNotice('Recovered '+remote.items.length+' titles and '+remote.folders.length+' folders. Tap Modus → Profile → Sync now to save them to your account.');
     } catch(error) {
       if(!current())return;
       state.cloudStatus=navigator.onLine?'error':'offline';state.cloudError=safeError(error);rememberAccount();
-      showAccountNotice(cache?'Using the cached account library. Sync now in Modus to retry.':'Could not load cloud library. Retry Sync now in Modus before editing.');
+      showAccountNotice(cache?'Showing this device’s saved copy. Tap Modus → Profile → Sync now to retry.':'Your cloud library hasn’t loaded. Tap Modus → Profile → Sync now before editing.');
       $('account-notice').dataset.syncError='true';
     } finally {
       if(!current())return;
@@ -877,7 +877,7 @@
     if(!state.account||transition||authPending)return;
     if(state.syncing){toast('Wait for the current sync to finish.');return;}
     if(state.dirty&&!discard){await sync();if(state.dirty){
-      confirmAction('Unsynced changes','Some changes are not saved to the cloud. Export your account library from Modus before discarding local edits.','Discard and sign out',()=>signOut(true));
+      confirmAction('Unsynced changes','Your edits haven’t synced. To keep a copy, tap Modus → Data & privacy → Export JSON before signing out.','Discard and sign out',()=>signOut(true));
       return;
     }}
     if(state.syncing){toast('Wait for the current sync to finish.');return;}
@@ -956,10 +956,18 @@
         headers:{apikey:publicApiKey,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
         body:body?JSON.stringify(body):undefined
       });
-      const data=await response.json().catch(()=>null);
+      const data=await response.json().catch(error=>{
+        if(response.ok&&path.startsWith('/rest/v1/rpc/film_sync_')){
+          // A legitimate null head means no cloud record. An interrupted
+          // response must never look like an empty account.
+          if(error instanceof SyntaxError)throw Error('Could not verify the sync response. Please try Sync now again.');
+          throw error;
+        }
+        return null;
+      });
       if(!response.ok){
         const error=new Error('Request failed.');
-        error.apiCode=data?.code;error.detail=data?.message;
+        error.httpStatus=response.status;error.apiCode=data?.code;error.detail=data?.message;
         error.reason=response.status===429?'too_many':data?.error_code||data?.error||'unavailable';
         throw error;
       }
@@ -1330,14 +1338,14 @@
     const form=el('form',{class:'ty-rating-form'},el('p',{class:'ty-dialog-title'},item.title),
       el('div',{class:'ty-rating-entry'},input,el('span',{},'%')),
       preview,el('p',{class:'fine'},'Enter a whole number from 0 to 100.'),warning,
-      item.television?.tracking?el('p',{class:'fine'},'Your series rating is independent of episode progress.'):item.status!=='watched'?el('p',{class:'fine'},'Saving moves this title to Watched.'):null,
+      item.television?.tracking?el('p',{class:'fine'},'Rating this series leaves your episode ratings and progress unchanged.'):item.status!=='watched'?el('p',{class:'fine'},'Saving your rating also marks this title as watched.'):null,
       el('div',{class:'dialog-actions'},el('button',{type:'button',class:'button quiet',onclick:closeModal},'Cancel'),
         el('button',{type:'submit',class:'button primary'},'Save rating')));
     form.addEventListener('submit',event=>{
       event.preventDefault();
       if(generation!==state.generation||(!candidate&&!findItem(key))){closeModal();return;}
       const rating=parseRating(input.value);
-      if(rating===null){warning.textContent='Enter a valid rating from 0 to 100 without a decimal.';input.setAttribute('aria-invalid','true');input.focus();return;}
+      if(rating===null){warning.textContent='Use a whole number from 0 to 100, like 85.';input.setAttribute('aria-invalid','true');input.focus();return;}
       if(candidate&&!findItem(key))addResult(key,'',surprise);
       if(updateItem(key,{rating})){closeModal();toast(item.status==='watched'?'Rated '+formatRating(rating)+' · Watched':'Rating saved.');}
     });
@@ -1415,8 +1423,8 @@
     const newName=el('input',{name:'new-folder',type:'text',maxlength:60,placeholder:'e.g. Favorites',disabled:atLimit,autocomplete:'off'});
     const error=el('p',{class:'rating-error',role:'alert'});
     const form=el('form',{class:'ty-folder-form'},el('p',{class:'ty-dialog-title'},item.title),
-      el('fieldset',{class:'folder-fieldset'},el('legend',{},'Existing folders'),labels.length?labels:el('p',{class:'fine'},'No custom folders yet.')),
-      field('Create and assign a new folder',newName,atLimit?'Folder limit reached.':'Optional'),error,
+      el('fieldset',{class:'folder-fieldset'},el('legend',{},'Select folders for this title'),labels.length?labels:el('p',{class:'fine'},'Create a folder below to save this title in it.')),
+      field('Create and assign a new folder',newName,atLimit?'You’ve reached the limit of '+limit+' folders.':'Optional'),error,
       el('div',{class:'dialog-actions'},el('button',{type:'button',class:'button quiet',onclick:returnToDetails},fromDetails?'Back to details':'Cancel'),el('button',{type:'submit',class:'button primary'},'Save folders')));
     form.addEventListener('submit',event=>{
       event.preventDefault();const live=findItem(key);
@@ -1568,7 +1576,7 @@
       if(rating===null||rating<0||rating>10){toast('Enter a rating from 0 to 100%.');return false;}
       changes.rating=Math.round(rating*100)/100;if(!item.television?.tracking)changes.status='watched';
     }
-    if(item.status==='watched'&&changes.status&&changes.status!=='watched'&&!(item.type==='tv'&&changes.television?.tracking)){toast('Watched titles stay watched.');return false;}
+    if(item.status==='watched'&&changes.status&&changes.status!=='watched'&&!(item.type==='tv'&&changes.television?.tracking)){toast('You can edit a rating, but you can’t move a watched title back to Watchlist or Watching.');return false;}
     if(changes.status&&!Object.hasOwn(statuses,changes.status))return false;
     if(changes.watching&&!['next','now'].includes(changes.watching))return false;
     if(changes.status&&changes.status!==item.status||changes.status==='watching'&&changes.watching!==item.watching)item.statusAt=now();
@@ -1852,6 +1860,19 @@
     if($('modal-title'))$('modal-title').textContent='';
     pageScroll.clear();
   }
+  function archiveEmptyState(items,unit,warning) {
+    const explore=items.length?null:btn('Explore Inquire','go-search',{variant:'primary'});
+    if(warning)return empty('Sync incomplete','Tap Retry sync above to load your account library.',explore);
+    if(state.tab==='watching'&&!items.some(t=>t.watching===state.watchStage)){
+      return state.watchStage==='next'
+        ? empty('Nothing in Up Next','Open a Watchlist title and tap Up Next to line it up.',explore)
+        : empty('Nothing in Watching Now','Open a Watchlist title and tap Start when you begin watching.',explore);
+    }
+    if(items.length)return empty('No matching titles','Clear your search or reset the filters in this tab.');
+    const help=state.tab==='watchlist'?'Find a title in Inquire and tap Add to watchlist.':
+      state.media==='movie'?'Rate a movie to move it to Watched.':'Rate a series or choose Mark watched without rating in Details.';
+    return empty('No '+unit+'s in '+statuses[state.tab],help,explore);
+  }
   function renderLibraryResults() {
     const items=currentLibraryItems();
     const query=(
@@ -1922,17 +1943,7 @@
         ? grid
         : caughtUp?empty('All caught up','Every watched '+(state.media==='movie'?'movie':'TV show')+' has a rating.',
             el('button',{type:'button',class:'button primary',onclick:showWatchedLibrary},'Show all watched'))
-        : empty(
-            items.length
-              ? 'No matching titles'
-              : 'Your ledger awaits',
-            items.length
-              ? 'Try another filter or search.'
-              : 'Discover titles in Inquire, then save them to your collection.',
-            items.length
-              ? null
-              : btn('Explore Inquire','go-search',{variant:'primary'})
-          )
+        : archiveEmptyState(items,unit,warning)
     );
   }
   // Restore only absent legacy decade folders. Existing folders, IDs, memberships
@@ -1976,13 +1987,13 @@
     }
     const limit=cloud.entitlements.folderLimit(state.account);
     const generation=state.generation,missing=missingDefaultDecades();
-    showModal('Custom folders',el('p',{class:'muted'},'Organize your library. Empty a folder before deleting it.'),list,
-      state.data.folders.length===0?el('p',{class:'fine'},'No folders yet.'):null,
+    showModal('Custom folders',el('p',{class:'muted'},'Open Details → Folders on a title to add or remove it. Only empty folders can be deleted.'),list,
+      state.data.folders.length===0?el('p',{class:'fine'},'Create a folder or restore the default decade folders.'):null,
       el('div',{class:'dialog-actions basher-folder-footer'},
         el('button',{type:'button',class:'button primary',disabled:state.data.folders.length>=limit,onclick:()=>folderEditor()},'Create folder'),
         el('button',{type:'button',class:'button secondary',disabled:!missing.length,onclick:()=>restoreDefaultFolders(generation)},'Restore defaults')),
-      el('p',{class:'fine'},'Restore missing decade folders (1920s–2020s) and refill them by release year. Other folders stay unchanged.'),
-      Number.isFinite(limit)?el('p',{class:'fine'},'Explore: '+state.data.folders.length+' of '+limit+' custom folders.'):null);
+      el('p',{class:'fine'},'Tap Restore defaults to rebuild missing decade folders (1920s–2020s) by release year. Existing folders stay unchanged.'),
+      Number.isFinite(limit)?el('p',{class:'fine'},state.data.folders.length+' of '+limit+' custom folders used.'):null);
   }
   function folderEditor(folder) {
     const input=el('input',{name:'folder',maxlength:60,required:true,value:folder?.name||'',placeholder:'Folder name'});
@@ -2392,13 +2403,13 @@
   function detailWatch(t,rich){
     const names=t.providers.length?detailSection('Previously saved providers',el('p',{},t.providers.join(' · ')),el('p',{class:'fine'},'Availability has not been verified.')):null;
     if(!rich||rich.status==='loading')return el('div',{class:'ty-cinema-panel'},loading('Checking availability…'),names);
-    if(rich.status==='error')return el('div',{class:'ty-cinema-panel'},notice('Live availability unavailable. '+rich.error,'error',detailRefresh('Retry')),names);
+    if(rich.status==='error')return el('div',{class:'ty-cinema-panel'},notice('Couldn’t check streaming services. '+rich.error,'error',detailRefresh('Retry')),names);
     const {groups,hasFree}=providerGroups(t,rich);
     const link=providerLink(rich.available?.link);
     return el('div',{class:'ty-cinema-panel ty-watch-panel'},el('div',{class:'ty-cinema-section-head'},el('h3',{},'Availability'),el('span',{class:'fine'},detailRegionName(rich.region))),
       rich.stale?notice('Showing saved availability while offline.'):null,
       !hasFree&&rich.providerData?el('p',{class:'fine ty-free-status'},'No free offers listed for this region.'):null,
-      groups.length?groups:el('p',{class:'muted'},rich.providerData?'No provider listings returned for this region.':'Provider information was not included in the response.'),
+      groups.length?groups:el('p',{class:'muted'},rich.providerData?'No services are listed for this region. Check JustWatch for updates.':'We couldn’t check availability. Tap Refresh or open JustWatch.'),
       !groups.length?names:null,
       el('div',{class:'ty-watch-links'},detailExternalLink(watchSearch(t,rich.region),'JustWatch'),link?detailExternalLink(link,'TMDB'):null,detailRefresh('Refresh')),
       el('p',{class:'fine'},'Availability via TMDB / JustWatch. Links open the title, a service search or the catalog. Offers may change.'));
@@ -2441,9 +2452,9 @@
         more>0?el('details',{class:'ty-more-videos',open:!!rich.videosOpen,ontoggle:e=>{rich.videosOpen=e.target.open;}},
           el('summary',{},more+' more video'+(more===1?'':'s')),el('div',{class:'ty-cinema-videos'},videos.slice(2).map(clip))):null):null,
       rich.collectionLoading?loading('Finding films in the collection…'):rich.collection?.items.length?detailSection(rich.collection.name,cinemaRelated(rich.collection.items)):null,
-      rich.collectionError?el('p',{class:'fine'},'Film collection information is unavailable.'):null,
+      rich.collectionError?el('p',{class:'fine'},'Couldn’t load the other films in this collection. Tap Refresh information to retry.'):null,
       related.length?detailSection('Related titles',cinemaRelated(related)):null,
-      !videos.length&&!rich.related.length&&!rich.collection?.items.length&&!rich.collectionLoading?el('p',{class:'muted'},rich.videos||rich.relatedData?'No trailers or related titles were returned.':'Extra media information was not included in the response.'):null,
+      !videos.length&&!rich.related.length&&!rich.collection?.items.length&&!rich.collectionLoading?el('p',{class:'muted'},rich.videos||rich.relatedData?'No trailers or related titles are listed yet.':'Couldn’t load extras. Tap Refresh information to retry.'):null,
       detailRefresh());
   }
 
@@ -2467,7 +2478,7 @@
     for(const log of events){
       if(!log.rewatch)continue;
       if(log.key===key&&log.episode===episode){
-        if(log.day===today)return 'You already logged a rewatch today.';
+        if(log.day===today)return episode?'You already logged a rewatch of this episode today.':'You already logged a rewatch of this film today.';
       }else{
         const remaining=Date.parse(log.at)+600000-time;
         if(remaining>wait)wait=remaining;
@@ -2475,7 +2486,7 @@
     }
     if(!wait)return '';
     const minutes=Math.ceil(wait/60000);
-    return 'Wait '+minutes+' more minute'+(minutes===1?'':'s')+' before logging a different rewatch.';
+    return 'Wait '+minutes+' more minute'+(minutes===1?'':'s')+' before logging a rewatch of another film or episode.';
   }
   function recordHonorWatch(item,episode,rewatch=false,tv=null){
     const book=honorBook(),events=book.events??=[],key=item.key;
@@ -2560,7 +2571,7 @@
     const days=[...new Set((honorBook().events||[]).filter(log=>log.key===key&&log.rewatch).map(log=>titleDate(log.day)).filter(Boolean))].sort();
     const {tally,history}=rewatchDisclosure(days,detail);
     const last=days.at(-1),logged=days.includes(today);
-    const note=el('p',{class:'fine',role:'status'},logged?'Logged today':last?'Last logged '+tvAir(last):'Log after watching again.');
+    const note=el('p',{class:'fine',role:'status'},logged?'Logged today':last?'Last logged '+tvAir(last):'You can log one rewatch of this film per day.');
     const button=el('button',{type:'button',class:'button quiet','data-focus-key':'film-rewatch',onclick:()=>{
       if(transition||state.detail!==detail||gen!==state.generation||!button.isConnected)return;
       const live=findItem(key);
@@ -2590,7 +2601,7 @@
       if(item.status!=='watched'&&!item.television?.tracking){
         const forward=el('div',{class:'ty-detail-extra'},item.type==='movie'?null:el('button',{type:'button',class:'button quiet',onclick:()=>{
           state.detail=null;state.detailToken++;
-          confirmAction('Mark as watched?','This title will stay in Watched. You can add a rating later.','Mark watched',()=>{if(updateItem(key,{status:'watched'})){closeModal();toast('Moved to Watched.');}});
+          confirmAction('Mark as watched?','This marks the series as watched without logging individual episodes. Rate it anytime.','Mark watched',()=>{if(updateItem(key,{status:'watched'})){closeModal();toast('Moved to Watched.');}});
         }},'Mark watched without rating'));
         if(item.status==='watching')forward.append(el('button',{type:'button',class:'button quiet',onclick:()=>moveTitle(key,'watchlist')},'Return to Watchlist'));
         if(forward.childElementCount)controls.push(forward);
@@ -2806,7 +2817,7 @@
       (releasesEnabled()?'Checking':'Waiting');
     const action=releasePaused?'Resume':'Pause';
     return el('div',{class:'basher-release-progress'},
-      el('span',{class:'fine',role:'status'},status+' · '+checked+' of '+items.length+' checked'),
+      el('span',{class:'fine',role:'status'},status+' · Release types · '+checked+' of '+items.length+' in Archive checked'),
       pending&&cloud.configured()?el('button',{class:'button quiet',type:'button','data-focus-key':'release-check',
         onclick:()=>{if(releasePaused)resumeReleases();else pauseReleases();},
         'aria-label':action+' release check'},action):null);
@@ -2941,7 +2952,7 @@
     const peak=Math.max(1,...rows.map(row=>row.watched.length));
     const overview=items.length?el('details',{class:'basher-release-overview',open:!count},
       el('summary',{},'Library totals & averages'),
-      el('p',{class:'fine'},'First listed release in '+detailRegionName(releaseMarket)+'. Digital includes rentals and purchases.'),
+      el('p',{class:'fine'},'Averages use your ratings. Digital includes rentals and purchases. Unknown means no local release date was found. Not checked means the lookup is pending.'),
       el('table',{},el('thead',{},el('tr',{},['Release','In library','Watched','Avg.'].map(label=>el('th',{scope:'col'},label)))),
         el('tbody',{},rows.map(({kind,label,group,watched})=>{
           const avg=average(watched);
@@ -2954,10 +2965,10 @@
         })))):null;
     return el('section',{class:'panel section-block basher-release-stats'},
       launchDisclosure('release-types','Release types',[
-      el('p',{class:'fine'},count+' watched'),
+      el('p',{class:'fine'},count+' watched · First release in '+detailRegionName(releaseMarket)),
       count?rows.filter(row=>row.watched.length).map(({kind,label,watched})=>
         statBar(label,watched.length/peak,watched.length,()=>showArchiveGroup('watched',{release:kind}),'View watched movies · '+label+' · '+watched.length)):
-        el('p',{class:'muted'},items.length?'Mark movies as watched to see the breakdown.':'Save a movie to see its release type here.'),
+        el('p',{class:'muted'},items.length?'Rate a movie to see how it was released.':'Save a movie to see its release type here.'),
       overview]),releaseProgress(items));
   }
 
@@ -3086,7 +3097,7 @@
     if(items.length)main=cards(items,id==='recommended'&&r.sign==='movie:surprise'?'surprise':'discovery',mode);
     else if(busy)main=discoveryLoading(mode);
     else if(r.status==='error')main=notice(r.error,'error');
-    else if(id==='recommended'&&r.items.length&&r.items.every(t=>!!findItem(t.key)))main=empty('Already in your library','Refresh for other picks or try another page.');
+    else if(id==='recommended'&&r.items.length&&r.items.every(t=>!!findItem(t.key)))main=empty('Already in your library','Tap Refresh to try a different set of suggestions.');
 
     else main=empty('No matches',r.next?'Try the next page or change your filters.':'Try a different search or refresh.');
     return el('div',{class:'ty-results','aria-busy':String(busy)},head,r.note?notice(r.note):null,main,pageControls(id,r));
@@ -3166,7 +3177,7 @@
     let total=0;
     const large=state.data.items.length>120&&state.data.items.some(t=>t.type===state.media&&t.status==='watched'&&++total>120);
     const watched=large?(seed?[seed]:[]):watchedPicks();
-    const hint=seed?'Inspired by '+seed.title+'.':!large&&!watched.length?'Mark a title as Watched to get similar picks.':'Choose a watched title or discover something different.';
+    const hint=seed?'Inspired by '+seed.title+'.':!large&&!watched.length?'Rate a title to get similar picks here.':'Pick a watched title for similar suggestions, or choose Surprise me for a fresh mix.';
     const options=[['','Surprise me'],...watched.map(t=>[t.key,t.title+(t.year?' ('+t.year+')':'')])];
     // Leave the picker mounted as results stream in, preserving keyboard focus,
     // the open list's scroll position and the chevron's closing transition.
@@ -3508,7 +3519,7 @@
     }},name));
     const clear=el('button',{type:'button',class:'button quiet',onclick:()=>{draft.clear();decade.setChoice('all');buttons.forEach(b=>b.setAttribute('aria-pressed','false'));}},'Clear');
     const form=el('form',{class:'basher-filter-form'},
-      el('div',{class:'basher-sheet-fields ledger-fields'},el('h3',{},'Genres'),el('div',{class:'basher-sheet-genres',role:'group','aria-label':'Genres'},buttons),
+      el('div',{class:'basher-sheet-fields ledger-fields'},el('h3',{},'Genres'),el('p',{class:'fine'},'Titles must match every genre you select.'),el('div',{class:'basher-sheet-genres',role:'group','aria-label':'Genres'},buttons),
       decade),el('div',{class:'basher-sheet-actions'},clear,el('button',{type:'submit',class:'button primary'},'Apply filters')));
     form.addEventListener('submit',e=>{e.preventDefault();if(state.page!=='search'||state.media!==media){closeModal();return;}
       state.genres=new Set(draft);state.searchDecade=decade.value;closeModal();rerunFilteredSearch();returnFilterFocus('search');});
@@ -3732,7 +3743,7 @@
   function season() {
     const month=new Date().getMonth()+1;
     if(month===12)return {label:'Holiday stories for December',query:'Christmas'};
-    if(month===10)return {label:'A little October atmosphere',query:'Halloween'};
+    if(month===10)return {label:'Halloween picks for October',query:'Halloween'};
     if(month===2)return {label:'Romance for February',query:null,genre:'10749'};
     if(month>=6&&month<=8)return {label:'Summer adventures',query:'Summer'};
     if(month===9||month===11)return {label:'Autumn viewing',query:'Autumn'};
@@ -3885,9 +3896,9 @@
     input.addEventListener('input',()=>{askDraft=input.value;});
     const form=el('form',{class:'ask-form'},input,el('button',{class:'button primary',type:'submit',disabled:state.askBusy},'Send'));
     form.addEventListener('submit',e=>{e.preventDefault();const text=input.value.trim();if(text)void sendAsk(text);});
-    set('ask-content',el('div',{class:'panel'},resultTools(viewControl('ask')),currentChat.length?chat:el('p',{class:'muted'},'Ask for recommendations, themes, or your next watch.'),
+    set('ask-content',el('div',{class:'panel'},resultTools(viewControl('ask')),currentChat.length?chat:el('p',{class:'muted'},'Try “Find a mystery with a twist.”'),
       state.askBusy?loading('Thinking…'):null,state.askError?notice(state.askError,'error',btn('Retry message','retry-ask',{compact:true})):null,form,
-      el('p',{class:'fine ask-privacy'},'Ask sends your recent messages to xAI.'),
+      el('p',{class:'fine ask-privacy'},'Ask sends up to 12 recent messages from this chat to xAI.'),
       currentChat.length?btn('Clear conversation','clear-chat',{variant:'quiet',compact:true,attrs:{disabled:state.askBusy}}):null));
     if(selection&&!input.disabled){input.focus({preventScroll:true});input.setSelectionRange(...selection);}
     return form;
@@ -4007,7 +4018,7 @@
     const label=scope.endsWith(':worst')?'Worst 10':scope.includes(':decade:')?'Top 10 · '+scope.split(':').at(-1)+'s':'Top 10';
     let slot=0;
     const list=el('div',{class:'basher-ranking-editor-list','aria-label':'Ranking order'});
-    const search=el('input',{type:'search',placeholder:'Find a rated title…','aria-label':'Search rated watched titles'});
+    const search=el('input',{type:'search',placeholder:'Search by title or year…','aria-label':'Search rated watched titles'});
     const replacements=el('div',{class:'basher-ranking-replacements','aria-label':'Matching titles'});
     const replacing=el('h3',{class:'basher-ranking-replace-title'});
     const message=el('p',{class:'fine',role:'status'});
@@ -4020,8 +4031,8 @@
         el('button',{type:'button',class:'basher-ranking-choice',onclick:()=>{
           draft[slot]=item.key;message.textContent=item.title+' selected for rank '+(slot+1)+'.';search.value='';refresh();
         }},el('span',{},item.title,item.year?' · '+item.year:''),el('strong',{},formatRating(item.rating)))));
-      if(!matches.length)replacements.append(el('p',{class:'fine'},'No other rated titles match.'));
-      else if(matches.length>30)replacements.append(el('p',{class:'fine'},'Showing 30 of '+matches.length+'. Search to narrow the list.'));
+      if(!matches.length)replacements.append(el('p',{class:'fine'},all.length===draft.length?'Every rated title in this group is already ranked.':'No matches outside this ranking. Try another title or year.'));
+      else if(matches.length>30)replacements.append(el('p',{class:'fine'},'Showing 30 of '+matches.length+'. Search by title or year to narrow the list.'));
     }
     function selectSlot(index) {
       slot=index;
@@ -4058,7 +4069,7 @@
       state.data.ranks[scope]=draft.slice();closeModal();commit({honorOnly:true,changedKeys:[]});toast('Ranking saved.');
     });
     openQuickModal('Edit '+label,el('div',{class:'basher-ranking-editor'},
-      el('p',{class:'fine'},'Arrange your favorites or replace any spot with another rated title. Ratings and watched history are unchanged.'),
+      el('p',{class:'fine'},'Use the arrows to reorder. Tap Replace to pick another rated title. Saving leaves ratings and watch history unchanged.'),
       list,el('div',{class:'basher-ranking-replace'},replacing,search,replacements),message,
       el('div',{class:'dialog-actions basher-ranking-editor-footer'},btn('Cancel','close-modal'),save)));
     refresh();
@@ -4189,7 +4200,7 @@
   function renderRankings() {
     const titles=state.data.items.filter(i=>i.type===state.media);
     if(!titles.some(i=>i.rating!=null))return empty('Your rankings begin with a rating',
-      'Rate a '+(state.media==='movie'?'movie':'series')+' to start your rankings.',
+      'Rate a '+(state.media==='movie'?'movie':'series')+' to start your Top 10. You can edit the order later.',
       titles.some(i=>i.status==='watched')?el('button',{type:'button',class:'button primary',onclick:showWatchedLibrary},'View watched'):
       el('button',{type:'button',class:'button primary','data-nav':'search'},'Discover titles'));
     const {items,available,scope}=rankingCandidates(),filtered=folderScope()!=='all',mode=viewMode(rankingViewScope());
@@ -4217,7 +4228,7 @@
       el('button',{type:'button',class:'button primary compact',disabled:!items.length||filtered||transition,onclick:showRankingEditor,'aria-label':'Edit ranking'},'Edit',el('span',{},' ranking')),
       'basher-ranking-editbar');
     return el('div',{class:'ty-rankings'},toolbar,editBar,
-      items.length?el('div',{},leaders,rows.length?el('div',{class:'ty-ranked-grid '+(mode==='posters'?'ty-ranked-posters':mode==='dots'?'ty-ranked-list bullet-ranks':'ty-ranked-list')},rows):null):empty('Your rankings begin with a rating',filtered?'No rated titles in this folder.':'Rate movies and series in your library to build a personal ranking.'),
+      items.length?el('div',{},leaders,rows.length?el('div',{class:'ty-ranked-grid '+(mode==='posters'?'ty-ranked-posters':mode==='dots'?'ty-ranked-list bullet-ranks':'ty-ranked-list')},rows):null):empty('Your rankings begin with a rating',filtered?'No rated titles in this folder.':state.rankType==='decade'?'Rate a title with a known release year to rank it by decade.':'Rate a title to add it to your rankings.'),
       items.length&&!filtered?el('div',{class:'ty-rank-footer'},state.data.ranks[scope]?btn('Reset to rating order','reset-ranking',{variant:'quiet',compact:true}):null):null,
       items.length&&filtered?el('p',{class:'fine ty-rank-footer'},'Select All folders to edit the main ranking.'):null);
   }
@@ -4278,11 +4289,11 @@
     const decades=[...new Set(rated.map(decadeOf).filter(Boolean))].sort((a,b)=>a-b);
     const favoritePanel=advanced?el('section',{class:'panel section-block'},el('h2',{},'Your favorites'),
       favoriteStat(items,'Director','directors'),favoriteStat(items,'Actor','actors'),favoriteStat(items,'Studio','studios'),countryStat(items),
-      el('p',{class:'fine'},'Most frequent credits among titles in this collection.')):notice('Advanced statistics are unavailable for your current plan.');
+      el('p',{class:'fine'},'Counts include Watchlist, Watching and Watched. Tap a name to see the titles.')):notice('Advanced statistics are unavailable for your current plan.');
     const decadePanel=advanced?el('section',{class:'panel section-block'},el('h2',{},'Average by decade'),decades.length?decades.map(d=>{
       const subset=rated.filter(i=>decadeOf(i)===d),value=average(subset);
       return statBar(d+'s',value/10,[formatRating(value),el('span',{class:'fine'},' ('+subset.length+')')],()=>openStatTitles(d+'s',subset));
-    }):el('p',{class:'muted'},'Rate titles with a release year to see decade averages.')):null;
+    }):el('p',{class:'muted'},'Rate a title with a known release year to see your average for that decade.')):null;
     return el('div',{},el('div',{class:'section-heading'},el('h2',{},state.media==='movie'?'Movie statistics':'TV statistics')),metrics,
       el('div',{class:'panel'},
         now?stat('Watching now',now,()=>showArchiveGroup('watching',{stage:'now'})):null,
@@ -4410,7 +4421,7 @@
         'aria-pressed':String(original===p),onclick:()=>void choosePortrait(p,img)},img);
     });
     grid.append(...options);
-    const fileField=field('Choose image',chooser,'JPEG, PNG or WebP. Saved at 512 × 512.');
+    const fileField=field('Choose image',chooser,'JPEG, PNG or WebP up to 15 MB. Saved at 512 × 512.');
     fileField.hidden=true;
     const tabs=guest?null:el('div',{class:'fl-portrait-tabs',role:'group','aria-label':'Picture source'},
       ...['Roman portraits','Upload photo'].map((text,i)=>el('button',{type:'button','aria-pressed':String(!i),
@@ -4518,12 +4529,12 @@
     }},'Change picture');
     const form=el('form',{class:'auth-form ty-profile-editor'},
       el('div',{class:'ty-profile-editor-avatar'},avatarVisual('ty-editor-picture'),changePicture),
-      field('Username',username,'1–40 characters'),field('Biography',bio),count,status,
+      field('Username',username,'1–40 characters. This name appears in Forum.'),field('Biography',bio),count,status,
       el('div',{class:'dialog-actions'},cancel,save),
       el('div',{class:'ty-profile-editor-foot'},signout));
     form.addEventListener('submit',event=>{event.preventDefault();void perform(async()=>{
       if(!current()||profileWritePending)return;
-      if(!username.value.trim()||username.value.trim().length>40||bio.value.trim().length>500){status.textContent='Enter a valid username and a biography of no more than 500 characters.';return;}
+      if(!username.value.trim()||username.value.trim().length>40||bio.value.trim().length>500){status.textContent='Use 1–40 characters for your username and up to 500 for your bio.';return;}
       if(!navigator.onLine){status.textContent='Connect to the internet to save changes.';return;}
       profileWritePending=true;save.disabled=true;cancel.disabled=true;username.disabled=true;bio.disabled=true;changePicture.disabled=true;signout.disabled=true;status.textContent='Saving…';
       try{
@@ -4608,7 +4619,7 @@
     const p=state.prefs;
     if(modusSection==='account')void ensureAvatar();
     const appearancePanel=settingsGroup('Appearance',
-      setting('Interface',p.mode==='compact'?'Lean keeps titles and tracking in view.':'Automatic adapts to your screen. Lean shows the essentials. Full keeps filters visible.',segment([['automatic','Automatic'],['compact','Lean'],['full','Full']],'interface',p.mode)),
+      setting('Interface',p.mode==='compact'?'Lean uses posters and hides extra filters and detailed stats.':'Automatic fits your screen. Lean hides extra filters and stats. Full shows all controls.',segment([['automatic','Automatic'],['compact','Lean'],['full','Full']],'interface',p.mode)),
       setting('Theme','',segment([['dark','Dark'],['light','Light']],'theme',p.theme)),
       setting('Text size','',segment([['small','Small'],['medium','Medium'],['large','Large']],'size',p.size)),
       isLean()?null:launchDisclosure('appearance-more','Customize appearance',[
@@ -4616,31 +4627,33 @@
       setting('Font','',iqPicker('font',['Font',[['system','System'],['cinzel','Cinzel / Palatino'],['trajan','Trajan / Copperplate'],['editorial','Editorial serif'],['rounded','Rounded'],['tyche','Tyche']]],p.font,
         value=>{p.font=value;savePrefs();renderSettings();},'row')),
       setting('Persona icon','',profileChoices()),
-      setting('Reset appearance','',btn('Restore defaults','restore-appearance',{compact:true}))]));
+      setting('Reset appearance','Reset colors, font, text size, interface mode and Persona icon.',btn('Restore defaults','restore-appearance',{compact:true}))]));
     const counts=state.data.items.length+' titles · '+state.data.folders.length+' folders';
-    const syncStatus=state.cloudError||(state.syncing?'Syncing…':!navigator.onLine?'Offline · changes saved locally':state.cloudVersion===null?'First sync required':state.dirty?'Changes pending':'Synced')+ ' — '+counts;
+    const syncing=state.syncing||state.cloudStatus==='syncing';
+    const syncStatus=state.cloudError||(syncing?'Syncing…':
+      (!navigator.onLine?'Offline · changes saved locally':state.cloudVersion===null?'First sync required':state.dirty?'Changes pending':'Synced')+' — '+counts);
     const accountPanel=settingsGroup('Account & profile',
       state.account?el('div',{class:'ty-modus-identity'},
         el('div',{class:'ty-modus-person'},avatarButton(),el('div',{class:'ty-modus-identity-text'},
           el('h3',{class:'ho-name'},honorUI.identity()),state.account.bio?el('p',{class:'profile-bio muted'},state.account.bio):null)),
         btn('Edit','edit-profile',{compact:true,attrs:{disabled:transition,'aria-label':'Edit profile'}})):
-        setting('Guest','Local library',el('div',{class:'basher-auth-settings'},btn('Sign in','auth',{compact:true,attrs:{'data-mode':'signin'}}),btn('Create account','auth',{compact:true,attrs:{'data-mode':'signup'}}))),
+        setting('Guest','Your library is saved only on this device.',el('div',{class:'basher-auth-settings'},btn('Sign in','auth',{compact:true,attrs:{'data-mode':'signin'}}),btn('Create account','auth',{compact:true,attrs:{'data-mode':'signup'}}))),
       !state.account?el('div',{class:'ty-modus-identity'},el('div',{class:'ty-modus-person'},avatarButton(),
         el('div',{class:'ty-modus-identity-text'},el('h3',{},'Guest portrait'),el('p',{class:'fine'},guestPortrait()?.name||'Saved on this device'))),
         dirButton('Change picture',()=>editAvatar())):null,
-      state.account?setting('Sign-in & security','Manage your email and password.',btn('Manage','account-security',{compact:true,attrs:{disabled:transition||authPending}})):null,
-      state.account?setting('Cloud synchronization',syncStatus,btn(state.syncing?'Syncing…':'Sync now','sync',{compact:true,attrs:{disabled:state.syncing||transition||!navigator.onLine}})):null,
-      state.account&&state.explore.items.length?setting('Explore library',state.explore.items.length+' separate local title(s)',state.cloudVersion!==null?btn('Review local data','merge',{compact:true}):null):null,
+      state.account?setting('Sign-in & security','Change your email or password, or delete your account.',btn('Manage','account-security',{compact:true,attrs:{disabled:transition||authPending}})):null,
+      state.account?setting('Cloud synchronization',syncStatus,btn(syncing?'Syncing…':'Sync now','sync',{compact:true,attrs:{disabled:syncing||transition||!navigator.onLine}})):null,
+      state.account&&state.explore.items.length?setting('Explore library',state.explore.items.length+(state.explore.items.length===1?' guest title on this device':' guest titles on this device'),state.cloudVersion!==null?btn('Review local data','merge',{compact:true}):null):null,
       state.account&&state.cloudStatus==='error'?setting('Session recovery','',btn('Sign in again','auth',{compact:true,attrs:{'data-mode':'signin'}})):null);
     const dataPanel=settingsGroup('Data & privacy',
-      setting('Library backup','Includes ratings, folders and rankings.',backupControls()),
-      state.account&&state.explore.items.length?setting('Explore backup','',btn('Export local JSON','export-local',{compact:true})):null,
-      setting('Achievement notifications','Notify you when missed honors are earned.',dirButton('Enable',()=>honorUI.notificationSetting())),
+      setting('Library backup','Export a JSON backup of your ratings, folders and rankings, or merge a backup into this library.',backupControls()),
+      state.account&&state.explore.items.length?setting('Explore backup','Save a copy of your separate guest library.',btn('Export local JSON','export-local',{compact:true})):null,
+      setting('Achievement notifications','Get one alert for unseen awards when you leave the app.',dirButton('Enable',()=>honorUI.notificationSetting())),
       setting('Recent activity','Searches and viewed titles stay on this device.',dirButton('Review',historyPanel)),
-      setting('Following','Check releases on this device.',dirButton('Manage',followingPanel)),
+      setting('Following','See new releases from people, studios and collections you follow.',dirButton('Manage',followingPanel)),
       launchDisclosure('data-more','Advanced',[
-        setting('Discovery cache','',btn('Clear cache','clear-cache',{compact:true})),
-        setting('Reset preferences','Does not delete your library.',btn('Reset','restore-defaults',{compact:true}))]),
+        setting('Discovery cache','Clear cached results and release data. Your library stays intact.',btn('Clear cache','clear-cache',{compact:true})),
+        setting('Reset preferences','Reset appearance, filters and views. Your library stays intact.',btn('Reset','restore-defaults',{compact:true}))]),
       !state.account?setting('Delete local library','Permanently removes titles, ratings, folders and rankings from this device.',btn('Delete library','delete-library',{variant:'danger',compact:true,attrs:{disabled:state.syncing||transition}})):null);
     const connectionPanel=settingsGroup('About',
       !cloud.configured()?setting('Connection','Supabase is not configured.'):null,
@@ -4906,7 +4919,7 @@
     state.rankType='top';state.rankDecade=null;savePrefs();closeModal();renderPage();toast('App preferences restored.');
     }),
     'modus-section':b=>{if(['account','appearance','data','about'].includes(b.dataset.value)){modusSection=b.dataset.value;renderSettings();$('settings-content').querySelector('[data-focus-key="modus:'+modusSection+'"]')?.focus({preventScroll:true});}},
-    sync:()=>void perform(async()=>{await sync({force:true,allowInitialize:true});toast(state.cloudStatus==='synced'?'Library synced. Original legacy data unchanged.':state.cloudStatus==='pending'?'Local changes are queued for synchronization.':state.cloudError||'Sync is unavailable right now.');renderPage();}),
+    sync:()=>void perform(async()=>{await sync({force:true,allowInitialize:true});toast(state.cloudStatus==='synced'?'Library synced.':state.cloudStatus==='pending'?'Local changes are queued for synchronization.':state.cloudError||'Sync is unavailable right now.');renderPage();}),
     merge:offerMerge,'sign-out':()=>void perform(signOut),
     export:()=>exportData(state.data,state.account?'account':'local'),'export-local':()=>exportData(state.explore,'local'),
     'clear-cache':()=>{honorUI.clearCache();iqReset();tvGuides.clear();tvSeasonCache.clear();tvChecks.clear();directoryCache.clear();directoryPending.clear();ledgerCredits.clear();clearReleases();metadataRequests.clear();heroLookups.clear();discoveryCache={};sortExtras.clear();sortWork.clear();removeKey(KEYS.cache);state.runtimeCache.clear();state.searchRequest++;state.discoveryRequest++;clearTycheRequests();state.search={status:'idle',items:[]};state.recommended={status:'idle',items:[]};state.seasonal={status:'idle',items:[]};state.discoveryStarted=false;state.searchNeedsRefresh=!!queryConfig('search');toast('Discovery cache cleared.');},
@@ -5349,7 +5362,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       item?.status!=='watched'&&!item?.television?.tracking?[
         item?.status==='watching'?choice('Return to Watchlist',()=>{closeModal();moveTitle(key,'watchlist');}):null,
         ...[['next','Up Next'],['now','Start watching']].map(([stage,label])=>item?.status==='watching'&&stage===item.watching?null:choice(label,()=>{closeModal();moveTitle(key,stage);})),
-        t.type==='movie'?null:dirButton('Mark watched',()=>confirmAction('Mark watched?',t.title+' will be placed in Watched. You can rate it later.','Mark watched',()=>{
+        t.type==='movie'?null:dirButton('Mark watched',()=>confirmAction('Mark watched?',t.title+' will move to Watched. This won’t mark individual episodes.','Mark watched',()=>{
           if(gen!==state.generation||transition)return;
           if(!findItem(key))addResult(key,'',surprise);
           if(updateItem(key,{status:'watched'})){closeModal();toast('Moved to Watched.');}
@@ -5403,7 +5416,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       const remove=dirButton('×',()=>{write(journalKey('history'),journal('history').filter(v=>v.key!==r.key));renderJournalBar();historyPanel();});
       remove.setAttribute('aria-label','Forget '+r.name);
       return el('div',{class:'dl-row'},dirButton([r.name,el('small',{},type)],()=>journalOpen(r)),remove);
-    }):el('p',{class:'muted'},'Your searches and recently opened titles will appear here on this device.'),
+    }):el('p',{class:'muted'},'Search in Inquire or open a title to see it here. Recent activity stays on this device.'),
     list.length?dirButton('Clear recent activity',()=>{write(journalKey('history'),[]);renderJournalBar();historyPanel();},'dl-gold'):null));
   }
   function followButton(entity,media=state.media){
@@ -5433,11 +5446,11 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
   function followingPanel(){
     const list=journal('following');
     openQuickModal('Following',el('div',{class:'dl-stack'},
-      list.length?dirButton('Check for new releases',()=>checkFollowing(true),'dl-gold'):el('p',{class:'muted'},'Follow a person, studio or collection for release updates on this device.'),
+      list.length?dirButton('Check for new releases',()=>checkFollowing(true),'dl-gold'):el('p',{class:'muted'},'Open a person, studio or collection in Inquire and tap Follow to see new releases here.'),
       list.map(r=>el('section',{class:'dl-followed'},el('div',{class:'dl-row'},dirButton([r.name,el('small',{},r.media==='tv'?'TV shows':'Movies')],()=>journalOpen(r),'dl-gold'),
         dirButton('Unfollow',()=>{write(journalKey('following'),journal('following').filter(f=>f.key!==r.key));renderJournalBar();followingPanel();})),
         (r.releases||[]).map(t=>dirButton([t.title,el('small',{},new Date(t.releaseDate+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}))],()=>journalOpen({kind:'title',title:t}))),
-        r.error?el('small',{},'Could not refresh. Try again later.'):r.checked&&!r.releases?.length?el('small',{},'No upcoming or recent releases listed.'):null))));
+        r.error?el('small',{},'Could not refresh. Try again later.'):r.checked&&!r.releases?.length?el('small',{},'No upcoming releases or new releases in the last 30 days.'):null))));
     write(journalKey('following'),list.map(f=>({...f,alert:false})));renderJournalBar();
     if(list.some(f=>!f.checked))void checkFollowing(false);
   }
@@ -5543,7 +5556,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       favoriteStat(items,'Studio','studios'),favoriteStat(items,'Genre','genres'),
       items.some(t=>t.composers?.length)?favoriteStat(items,'Composer','composers'):null,
       state.media==='movie'?stat('Films with Oscar-winning performances',winning.length,winning.length?()=>openStatTitles('Oscar-winning performances',winning):null):null,
-      high,high.length?el('p',{class:'fine'},'Rating averages require at least two rated titles per person.'):null);
+      high,high.length?el('p',{class:'fine'},'Highest rated compares your average score for actors and directors with at least two rated titles.'):null);
   }
 
   // Ulysses episode ledger. Only personal records and a small schedule travel
@@ -5972,7 +5985,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       if(ep&&!coming){
         const add=tvButton(seen?'Log rewatch':'Mark watched',()=>saveRecord('add'),'tv-accent');
         form.append(el('div',{class:'tv-line'},add,seen?tvButton('Undo last watch',()=>saveRecord('undo')):null));
-        if(seen)form.append(el('p',{class:'fine'},'Log rewatch uses today unless you choose a date. Backdated watches stay in your history without medal credit.'));
+        form.append(el('p',{class:'fine'},seen?'Log rewatch uses today unless you pick another date. Backdated watches stay in history without medal credit.':'Tap Mark watched to count this episode. Saving a rating alone won’t log a watch.'));
       }
       if(ep&&coming)form.append(el('div',{class:'tv-line'},tvButton(row.remind?'Remove reminder':'Remind me',()=>saveRecord('remind'),'tv-accent'),tvExportButton(title,ep)));
       form.append(el('div',{class:'tv-line tv-end'},cancel,submit));
@@ -6011,7 +6024,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
           iqPicker('show-status',['Show status',[['active','Watching'],['hold','On Hold'],['dropped','Dropped']]],tv.mode,mode=>{
             if(save(data=>{data.mode=mode;},true))render();},'row'),
           tvButton(tv.spoilers?'Hide spoilers':'Show spoilers',()=>{if(save(data=>{data.spoilers=!tv.spoilers;}))render();},'',{'aria-pressed':String(tv.spoilers)})),
-        el('p',{class:'fine'},'Season and episode ratings are independent. Specials don’t affect completion.'));
+        el('p',{class:'fine'},'Rate seasons and episodes separately. To catch up, mark all aired episodes as watched. Specials are optional.'));
       body.replaceChildren(head());
       if(item)body.append(progress);
       else body.append(tvButton('Add to watchlist',()=>{if(!active())return;state.runtimeCache.set(key,title);addResult(key);render();},'tv-accent'));
@@ -6090,7 +6103,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       if($('modal-body').contains(body)&&gen===state.generation&&$('modal').open)tvCalendar();
     },'tv-small');
     body.append(el('div',{class:'tv-line'},el('strong',{},'TV shows'),refresh),
-      el('p',{class:'fine'},'Upcoming episodes and saved reminders. Add a date to your calendar for an alert outside Film Ledger.'));
+      el('p',{class:'fine'},'Remind me saves an episode here. Use Add to Calendar to set an alert on your device.'));
     for(const [name,subset] of [['Up Next',rows.filter(x=>!x.ref.date||x.ref.date<=today)],['Upcoming',rows.filter(x=>x.ref.date>today)]]){
       if(!subset.length)continue;
       body.append(el('h3',{},name));
@@ -6137,7 +6150,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
         .filter(r=>r.record.rating!=null).sort((a,b)=>(reverse?1:-1)*(a.record.rating-b.record.rating)||a.item.title.localeCompare(b.item.title)||a.s-b.s||a.e-b.e).slice(0,10);
       results.replaceChildren(...rows.map((r,i)=>stat((i+1)+'. '+r.item.title+' · '+r.label,formatRating(r.record.rating),()=>tvOpen(r.item,r))));
       controls.hidden=!rows.length;
-      if(!rows.length)results.append(empty('No ratings yet','Open Seasons & episodes on a show and rate a '+(group===1?'season':'single episode')+'.'));
+      if(!rows.length)results.append(empty('No ratings yet','Open a saved show → Seasons & episodes. '+(group===1?'Choose a season and tap Rate season.':'Tap an episode and save its rating.')));
     };
     paint(state.tvRankGroup||0);
     return el('div',{class:'tv-rankings'},switcher,content);
@@ -6173,7 +6186,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       stat('Completed',complete.length,complete.length?()=>openStatTitles('Completed',complete):null),
       stat('Average season rating',formatRating(average(rated(seasons))),rank(1)),
       stat('Average episode rating',formatRating(average(rated(entries))),rank(2)),
-      el('p',{class:'fine'},'Counts reflect individual episode logs. Rewatches contribute to runtime.'));
+      el('p',{class:'fine'},'Each episode counts once. Rewatches add to runtime. Caught Up means you’ve seen every aired episode of an ongoing show.'));
   }
 
   // Basher 2.0 · Inquire. Keep remote credit metadata separate from saved titles.
@@ -6452,7 +6465,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
             if(!r.facets)missing++;
           }
         }
-        if(missing)q.warning=missing+' titles have incomplete details.';
+        if(missing)q.warning=missing+' titles have missing details and may be hidden by filters.';
         if(companies.length)rows=rows.filter(r=>companies.every(c=>r.facets?.companies?.includes(+c.id)));
       }
       q.scanned=local&&limit<pages?limit:0;
@@ -6605,7 +6618,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const multi=!q.entity;
     const draft=new Set([...(q.searchGenres||[]),...(multi&&q.f.genre?[q.f.genre]:[])]);
     const genreLabel=el('span',{});
-    const updateGenres=()=>{genreLabel.textContent='Genres'+(draft.size?' · '+draft.size+' selected':'');};
+    const updateGenres=()=>{genreLabel.textContent='Genres'+(draft.size>1?' · Match all '+draft.size:draft.size?' · 1 selected':'');};
     const chips=multi?genres.filter(g=>g[q.media==='movie'?1:2]).map(([name])=>el('button',{
       type:'button',class:'basher-sheet-chip','aria-pressed':String(draft.has(name)),onclick:e=>{
         draft.has(name)?draft.delete(name):draft.add(name);
@@ -6681,7 +6694,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
           if(!iqActive(q)||active(e))return;
           closeModal();q.shared.push(e);return iqFetch(q);
         };
-        host.replaceChildren(...(candidates.length?candidates.map(e=>iqEntityCard(e,()=>choose(e))):[notice('No other matches on this page.')]));
+        host.replaceChildren(...(candidates.length?candidates.map(e=>iqEntityCard(e,()=>choose(e))):[notice('No other matches here. Try a different name.')]));
         if(total>1)host.append(el('div',{class:'iq-pager'},iqButton('Previous',()=>search(n-1),{disabled:n<=1}),n+' / '+total,iqButton('Next',()=>search(n+1),{disabled:n>=total})));
       }catch(e){if(request===token&&host.isConnected)host.replaceChildren(notice(safeError(e),'error'));}
     }
@@ -6786,7 +6799,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
       return nodes;
     }
     if(q.warning)nodes.push(notice(q.warning));
-    if(q.scanned)nodes.push(notice('Filtered '+q.scanned+' of '+q.pages+' source pages.', '',iqButton('Check more',()=>{
+    if(q.scanned)nodes.push(notice('Checked '+q.scanned+' of '+q.pages+' pages. Tap Check more to keep looking.', '',iqButton('Check more',()=>{
       q.limit=q.scanned+10;return iqFetch(q,q.page);
     })));
     const list=q.entities||iqSorted(q);
@@ -6796,7 +6809,7 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
     const visible=q.local?list.slice((q.page-1)*iqPageSize,q.page*iqPageSize):list;
     const scope=q.local&&q.entity&&!q.scanned?q.rows.filter(r=>iqMatchesRole(q,r)):[];
     const watched=scope.length?scope.reduce((n,r)=>n+Number(findItem(r.t.key)?.status==='watched'),0):0;
-    const progress=scope.length?iqButton(watched+' of '+scope.length+' watched · '+Math.round(100*watched/scope.length)+'%',()=>iqApply(q,{...q.f,status:q.f.status==='unseen'?'':'unseen'}),{'aria-pressed':String(q.f.status==='unseen'),'data-focus-key':'credit-progress',title:'Toggle unwatched titles'}):null;
+    const progress=scope.length?iqButton(watched+' of '+scope.length+' watched · '+Math.round(100*watched/scope.length)+'%',()=>iqApply(q,{...q.f,status:q.f.status==='unseen'?'':'unseen'}),{'aria-pressed':String(q.f.status==='unseen'),'data-focus-key':'credit-progress',title:'Show only unwatched titles or return to all titles'}):null;
     const pageText=pages>1?' · Page '+q.page+' of '+pages:'';
     const caption=q.entities?'match'+(count===1?'':'es'):(q.media==='movie'?'movie':'TV show')+(count===1?'':'s');
     if(progress)nodes.push(el('div',{class:'iq-progress'},progress));
@@ -6817,9 +6830,9 @@ const awardCategories=["Acting","Directing","Producing","Writing","Cinematograph
         }):null;
         const change=iqButton('View '+other,()=>switchMedia(movies?'tv':'movie'),{class:'primary'});
         nodes.push(empty('No '+(movies?'movies':'TV shows')+(noRole?' in '+q.role:''),
-          filters?'Try clearing the filters.':q.shared.length?'Try removing a shared credit.':'No matching credits in this tab.',
+          filters?'Tap Reset filters to see all matching credits.':q.shared.length?'Remove a person or studio to broaden the results.':'No credits listed here. Try '+other+'.',
           el('div',{class:'iq-shared'},all,filters?reset:null,change)));
-      }else nodes.push(empty('No matches',reset?'Try a different filter or search.':'Try a different search.',reset));
+      }else nodes.push(empty('No matches',reset?'Tap Reset filters to broaden the results.':'Check the spelling or try a shorter search.',reset));
     }
     else if(q.entities)nodes.push(el('div',{class:'iq-entities'},visible.map(e=>iqEntityCard(e,()=>openLedgerProfile(e,q.media)))));
     else {

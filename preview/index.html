@@ -40,16 +40,16 @@
   <link rel="stylesheet" href="lines.css?v=forum-1">
   <link rel="stylesheet" href="honores.css?v=forum-1">
   <link rel="stylesheet" href="orbis.css?v=forum-1">
-  <script defer src="honores-engine.js?v=forum-1"></script>
-  <script defer src="honores-art.js?v=forum-1"></script>
-  <script defer src="orbis.js?v=forum-1"></script>
-  <script defer src="honores.js?v=forum-1"></script>
+  <script defer src="honores-engine.js?v=forum-2"></script>
+  <script defer src="honores-art.js?v=forum-2"></script>
+  <script defer src="orbis.js?v=forum-2"></script>
+  <script defer src="honores.js?v=forum-2"></script>
   <script defer src="local-cache.js?v=forum-1"></script>
-  <script defer src="sync-engine.js?v=forum-1"></script>
+  <script defer src="sync-engine.js?v=forum-2"></script>
   <script defer src="forum-qr.js?v=forum-1"></script>
-  <script defer src="forum.js?v=forum-1"></script>
-  <link rel="stylesheet" href="forum.css?v=forum-1">
-  <script defer src="app.js?v=forum-1"></script>
+  <script defer src="forum.js?v=forum-2"></script>
+  <link rel="stylesheet" href="forum.css?v=forum-2">
+  <script defer src="app.js?v=forum-2"></script>
 </head>
 <body>
   <svg aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute">
@@ -98,13 +98,13 @@
       <div class="cover-art landing-imperial-art" aria-hidden="true"><img src="imperial-cinema.png" width="1536" height="1024" alt="" decoding="async" fetchpriority="high"></div>
       <p class="eyebrow">ADMIT ONE</p>
       <h1 id="intro-title">Welcome to<br><em>your ledger.</em></h1>
-      <p class="landing-copy">Curate your personal archive of films and series, from opening&nbsp;night to the final&nbsp;frame.</p>
+      <p class="landing-copy">Save films and shows to watch, rate your favorites and discover what to watch next.</p>
       <div class="landing-actions">
         <button class="button primary" data-action="auth" data-mode="signin">Sign in</button>
         <button class="button secondary" data-action="auth" data-mode="signup">Create account</button>
         <button class="button quiet" data-action="explore">Explore as Guest</button>
       </div>
-      <p class="fine">Save movies locally.</p>
+      <p class="fine">Guest libraries stay on this device. Sign in to sync across devices.</p>
     </div>
     <footer class="landing-footer"><span>FILM LEDGER</span><span>PRIVATE SCREENING</span></footer>
   </section>
@@ -145,11 +145,11 @@
         <div id="discovery-tabs" class="tabs discovery-tabs"
           role="group" aria-label="Discovery sections"></div>
         <section id="recommended-panel" class="section-block"
-          aria-labelledby="recommend-title"><div class="section-heading"><div><h2 id="recommend-title">Recommended</h2><p class="muted">Discover something worth watching.</p></div><button class="button quiet compact" data-action="refresh-discovery">Refresh</button></div>
+          aria-labelledby="recommend-title"><div class="section-heading"><div><h2 id="recommend-title">Recommended</h2><p class="muted">Choose a genre or try Surprise me.</p></div><button class="button quiet compact" data-action="refresh-discovery">Refresh</button></div>
           <div id="recommendation-control"></div>
           <div id="recommended-results" aria-live="polite"></div></section>
         <section id="seasonal-panel" class="section-block" aria-labelledby="season-title" hidden><div class="section-heading"><div><h2 id="season-title">Seasonal</h2><p id="season-label" class="muted"></p></div></div><div id="seasonal-results" aria-live="polite"></div></section>
-        <section id="ask-panel" class="section-block ask-section" aria-labelledby="ask-title" hidden><div class="section-heading"><div><h2 id="ask-title">Ask</h2><p class="muted">Your personal cinema conversation.</p></div></div><div id="ask-content"></div></section>
+        <section id="ask-panel" class="section-block ask-section" aria-labelledby="ask-title" hidden><div class="section-heading"><div><h2 id="ask-title">Ask</h2><p class="muted">Describe what you’re in the mood to watch.</p></div></div><div id="ask-content"></div></section>
       </section>
       <section id="profile" class="screen" hidden aria-labelledby="profile-title">
         <div class="page-heading"><div><h1 id="profile-title">Persona</h1></div></div>

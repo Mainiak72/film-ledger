@@ -8,9 +8,11 @@
     'rarity-65':'Star-Crossed','rarity-66':'Century Leap','rarity-67':'Clockwork','rarity-68':'Sphinx',
     augustus:'Augustus',aquila:'Aquila',devious:'Devious',exile:'The Exiled','genera-59':'Caesar'};
   const legionMedals=[
-    ['Cohort','Five members contribute points.',15],['Vanguard','Complete 12 different challenges.',16],
-    ['Concord','Share and rate 30 distinct films.',30],['Triumph','Earn 400 lifetime points.',32],
-    ['Laureate','Finish a season in first place.',28]
+    ['Cohort','Five different members must each complete a challenge or earn shared film credit for this Legion.',15],
+    ['Vanguard','Have at least one member complete each of 12 weekly challenges. A challenge counts once, even if everyone finishes it.',16],
+    ['Concord','Earn shared film credit for 30 different movies across the Legion. Each movie counts once, even if several members share it.',30],
+    ['Triumph','Earn 400 points as a Legion. Points carry over from one quarter to the next.',32],
+    ['Laureate','Finish a calendar quarter in first place in the Arena. A tie for first counts.',28]
   ];
   function mount(api){
     const {state,el,showModal,closeModal,toast,confirmAction}=api;
@@ -28,7 +30,11 @@
     const pick=(values,selected,onSelect,label)=>el('div',{class:'fo-tabs',role:'group','aria-label':label},
       values.map(name=>btn(name,()=>onSelect(name),'',{'aria-pressed':String(name===selected)})));
     const input=(name,attrs={})=>el('input',{'aria-label':name,placeholder:name,autocomplete:'off',...attrs});
-    const date=stamp=>new Date(stamp).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+    const date=stamp=>new Date(stamp).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
+    // Round start times up and deadlines down. A displayed minute must never
+    // invite an early rating, even if the server saved a fractional second.
+    const clock=(stamp,round=Math.ceil)=>new Date(round(Date.parse(stamp)/60000)*60000)
+      .toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
     const own=person=>person.code===dashboard.me.code;
     const role=person=>person.role==='Leader'?'Legatus':person.role==='Officer'?'Tribune':person.points>=50?'Centurion':'Legionary';
     const label=person=>{
@@ -148,7 +154,7 @@
       };
       showModal(title,div('fo-share',heading(name),FilmCode(url),note(code),
         row(btn('Copy code',()=>copy(code)),btn('Copy link',()=>copy(url)),navigator.share?btn('Share',send):null),
-        note(kind==='patron'?'Scan to send a Patron request.':'Anyone with this invitation can join while space is available.')));
+        note(kind==='patron'?'A friend can scan this code to send you a Patron request.':'Anyone with this invitation can join while space is available.')));
     }
     function avatar(front){
       if(!state.account)return front;
@@ -178,6 +184,7 @@
         closeModal();return action(patron?'request':'join',{code},patron?'Patron request sent.':'Legion joined.')();
       };
       showModal(patron?'Add Patron':'Join a Legion',el('form',{class:'fo-stack',onsubmit:e=>{e.preventDefault();submit();}},
+        note(patron?'Paste a friend’s Patron link or enter their code.':'Paste the Legion invitation link or enter its code.'),
         field,el('button',{type:'submit',class:'fo-action'},patron?'Send request':'Join Legion')));
       field.focus();
     }
@@ -196,7 +203,8 @@
       }
       filter();
       showModal(op==='challenge'?'Start a challenge':op==='attach'?'Share a film':'Recommend a film',
-        stack(field,note('Choose a synced film you’ve rated.'),list));
+        stack(field,note(op==='challenge'?'Choose a rated film your Legion hasn’t used before. Tapping it starts a 7-day challenge.':
+          op==='attach'?'Attach a film you’ve rated to your chat message.':'Pick a film you’ve rated and synced. Selecting it sends the recommendation.'),list));
     }
     function filmRow(t,take=false){
       const saved=api.findItem('movie:'+t.tmdbId),pending=take&&!t.accepted;
@@ -208,25 +216,67 @@
         render();
       };
       return div('fo-film',btn(t.filmTitle||t.title,()=>api.film(t.tmdbId,false),'fo-title'),
-        pending||!saved?btn(saved?'Accept':'Add to watchlist',offer):el('small',{},saved.status==='watched'?'Watched':saved.status==='watching'?'Watching':'In watchlist'));
+        pending||!saved?btn(saved?'Accept':pending?'Accept & add to watchlist':'Add to watchlist',offer,'fo-offer'):el('small',{},saved.status==='watched'?'Watched':saved.status==='watching'?'Watching':'In watchlist'));
+    }
+    // Older servers don't support enroll. Keep their existing check-in flow
+    // until the server advertises the new scoring rules.
+    const timed=()=>typeof dashboard.me.ranked==='boolean';
+    function pointsRules(){
+      if(!timed())return null;
+      return el('details',{},el('summary',{},'How points work'),stack(
+        note('Accept before watching. Wait 1 hour, then rate the film for the first time or log a rewatch. Sync and tap Check progress.'),
+        note('An early rating stays in your library. Waiting or editing it won’t earn credit. A later rewatch can.'),
+        note('Weekly challenge · Earn 3 points if you finish and claim before the deadline.'),
+        note('Patron recommendation · Both Patrons earn 1 point when the recipient qualifies. Each person can earn 3 shared points a day, sent and received combined. The limit resets at midnight UTC.'),
+        note('Each film scores once as a challenge and once as a recommendation, even across Legions. Extra films and unranked activity still count toward personal awards.')));
+    }
+    function scoringStatus(){
+      const {me}=dashboard;
+      if(!timed())return null;
+      if(!me.ranked)return note('Unranked · Your activity counts toward personal awards and stays out of the Arena.');
+      return note('Shared film points today · '+(me.sharedToday??0)+' / 3',me.sharedToday>=3?' · Resets at midnight UTC':'');
+    }
+    function nextStep(t){
+      // Only the server can declare a synced viewing eligible for credit.
+      if(t.ready)return note('Ready to claim. Tap Check progress.');
+      if(!t.eligibleAt)return null;
+      return note(t.needsRewatch?'Log a rewatch':'Rate for the first time or log a rewatch',
+        ' on or after ',el('strong',{},clock(t.eligibleAt)),'.');
+    }
+    function challengeAction(trial){
+      if(trial.done)return note('You completed this challenge.');
+      if(!timed())return note('Watch, rate and sync the film before the deadline. Return here to claim credit.');
+      if(dashboard.me.challengeIds?.includes(trial.tmdbId))return note('You already earned challenge credit for this film in another Legion.');
+      if(!trial.joined&&Date.parse(trial.ends)-Date.now()<=3600000)return note('Sign-up closed an hour before the deadline. Join the next challenge.');
+      if(!trial.joined)return stack(
+        note('Accept before watching. Your first rating or a new rewatch can count 1 hour later.'),
+        btn('Accept challenge',action('enroll',{id:trial.id})));
+      return stack(nextStep(trial),!trial.ready?note('Sync and tap Check progress before the challenge ends.'):null);
     }
     function patrons(){
       const {me,patrons,incoming,outgoing,recommendations}=dashboard;
+      const pending=timed()&&recommendations.some(t=>t.accepted&&!t.shared);
       return stack(row(btn('Add Patron',()=>codeForm('patron')),btn('My QR code',()=>share('patron',me.code,me.name))),
         incoming.length?heading('Requests'):null,incoming.map(p=>line(label(p),
           row(btn('Accept',action('accept',{code:p.code})),btn('Decline',action('decline',{code:p.code}),'fo-muted')))),
         outgoing.length?heading('Sent requests'):null,outgoing.map(p=>line(label(p),btn('Cancel',action('remove',{code:p.code})))),
         heading('Your Patrons'),patrons.length?patrons.map(p=>line(label(p),row(btn('Recommend',()=>pickMovie('recommend',p.code)),
           btn('•••',confirm('Remove Patron','Stop sharing recommendations with '+p.name+'?','Remove','remove',{code:p.code}),'fo-muted',{'aria-label':'Remove '+p.name})))):note('Share your QR code or enter a friend’s code to connect.'),
-        heading('Recommendations'),recommendations.length?recommendations.map(t=>div('fo-pick',note(t.name+(t.shared?' · Watched together':t.accepted?' · Accepted':'')),filmRow(t,true))):
-          note('Films your Patrons recommend will appear here.'));
+        heading('Recommendations'),recommendations.length?scoringStatus():null,
+        recommendations.length?pointsRules():null,
+        recommendations.length?recommendations.map(t=>div('fo-pick',
+          note(t.name+(t.shared?' · Shared film':t.accepted?' · Accepted':'')+(t.ranked===false?' · Unranked':'')),
+          t.accepted&&!t.shared?nextStep(t):null,filmRow(t,true))):
+          note('Films your Patrons recommend will appear here.'),
+        pending?note('After you sync your library, check for new film credits.'):null,
+        pending?btn('Check progress',refresh):null);
     }
     function createLegion(){
       const name=input('Legion name',{minlength:2,maxlength:40,required:true});
       let listed=false;
       const privacy=div('');
       function update(){privacy.replaceChildren(pick(['Invite only','Public'],listed?'Public':'Invite only',v=>{listed=v==='Public';update();},'Visibility'),
-        note(listed?'Anyone can find and join this Legion.':'Only people with your invitation can join.'));}
+        note(listed?'Anyone can find and join this Legion while it has room.':'Only people with your invitation can join.'));}
       update();
       showModal('Found a Legion',el('form',{class:'fo-stack',onsubmit:e=>{
         e.preventDefault();if(name.value.trim().length<2)return toast('Use at least two characters.');
@@ -262,10 +312,10 @@
       const old=team.challenges.filter(t=>t!==trial);
       return stack(heading('Legion progress'),note(team.points+' lifetime points'+(next?' · '+(next-team.points)+' to level '+numerals[team.level+1]:' · Maximum level')),
         el('progress',{max:next||400,value:Math.min(team.points,next||400),'aria-label':'Legion progress'}),
-        note('Earn 3 points for completing a challenge and 1 for a shared film. Active Legions can grow to 50 members.'),
+        timed()?pointsRules():note('Earn 3 points for completing a challenge and 1 for a shared film. Active Legions can grow to 50 members.'),
         heading('Weekly challenge'),
-        trial?stack(filmRow(trial),note(trial.count+' completed · Ends '+date(trial.ends)),
-          trial.done?note('You completed this challenge.'):note('Watch, rate and sync the film before the deadline. Return here to claim credit.')):
+        trial?stack(filmRow(trial),note(trial.count+' completed · Ends '+clock(trial.ends,Math.floor)),
+          timed()?note(trial.ranked===false?'Unranked · No Arena points':'3 points for your Legion'):null,challengeAction(trial)):
           team.role!=='Member'?btn('Start a challenge',()=>pickMovie('challenge')):note('Your Legatus or a Tribune can choose the next film.'),
         old.length?el('details',{},el('summary',{},'Past challenges'),old.map(t=>line(t.title,note(t.count+' completed')))):null,
         row(btn('Check progress',refresh),team.public||team.invite?btn('Invite',()=>share('legion',team.public?team.code:team.invite,team.name)):null),
@@ -279,17 +329,18 @@
         const actions=team.role==='Leader'&&!own(p);
         const op=p.role==='Officer'?'demote':'promote',name=p.role==='Officer'?'Return to member':'Promote to Tribune';
         return line(label(p),note(role(p)+' · '+p.points+' pts'),actions?btn('•••',()=>{
-          showModal(p.name,stack(btn(name,confirm(name+'?',p.name+' will receive the new role.','Confirm',op,{code:p.code})),
-            btn('Transfer leadership',confirm('Transfer leadership?',p.name+' will become Legatus and manage invitations. You will become a Tribune.','Transfer','transfer',{code:p.code})),
-            btn('Remove member',confirm('Remove member?',p.name+' will lose access to this Legion.','Remove','kick',{code:p.code}))));
+          showModal(p.name,stack(btn(name,confirm(name+'?',p.name+(op==='promote'?' will be able to start weekly challenges.':' will lose the ability to start challenges.'),'Confirm',op,{code:p.code})),
+            btn('Transfer leadership',confirm('Transfer leadership?',p.name+' will manage members and invitations as Legatus. You’ll become a Tribune. Private invitation codes will change.','Transfer','transfer',{code:p.code})),
+            btn('Remove member',confirm('Remove member?',p.name+' will lose access to Legion chat. Private invitation codes will change.','Remove','kick',{code:p.code}))));
         },'',{'aria-label':'Manage '+p.name}):null);
-      }),note('The Legatus leads. Tribunes can start challenges. Legionaries become Centurions at 50 points.'));
+      }),note('The Legatus manages members. The Legatus and Tribunes can start challenges. Earn 50 points in this Legion to rise from Legionary to Centurion.'));
     }
     const medal=id=>el('span',{class:'fl-civic fl-civic-'+id,'aria-hidden':'true'});
     function teamHonors(team){
       const all=legionMedals.every(([key])=>team.medals.includes(key));
       return stack(heading('Legion Honores'),div('fo-hero'+(all?'':' fo-locked'),medal(71)),
         heading('Legion Standard'),note(team.medals.length+' of '+legionMedals.length+' collective medals'),
+        note('Earn all five medals to unlock the Standard. Tap any medal for its requirements.'),
         div('fo-badges',legionMedals.map(([key,rule,num])=>{
           const earned=team.medals.includes(key);
           return btn([div('fo-wreath',LedgerArt(num,earned?3:1)),el('strong',{},key),el('small',{},earned?'Earned':'Locked')],
@@ -335,8 +386,9 @@
     }
     function arena(){
       const {season,arena,history,legion}=dashboard;
-      return stack(heading('Arena · '+season),note('Standings reset every quarter. Your Legion keeps its level and medals.'),
-        arena.length?arena.map(t=>line(el('strong',{},'#'+t.rank),div('fo-person',t.name+(t.code&&t.code===legion?.code?' · Yours':'')),note(t.points+' pts'))):note('The first shared film or challenge starts the standings.'),
+      return stack(heading('Arena · '+season),note('Legions rank by points earned this quarter. Every January, April, July and October, the scores reset. Levels and medals stay.'),
+        scoringStatus(),pointsRules(),
+        arena.length?arena.map(t=>line(el('strong',{},'#'+t.rank),div('fo-person',t.name+(t.code&&t.code===legion?.code?' · Yours':'')),note(t.points+' pts'))):note('Legions appear here when they earn their first point this quarter.'),
         legion?heading('Legion history'):null,legion?(history.length?history.map(t=>line(t.season,el('strong',{},'#'+t.rank),note(t.points+' pts'))):note('Your completed seasons will appear here.')):null);
     }
     function personal(){
@@ -344,11 +396,13 @@
       const criteria=(name,n,max)=>line(name,el('strong',{},n+' / '+max));
       const status=(when,title)=>when?note('Earned '+date(when)+' · '+title):note('Unlocks the title '+title);
       return stack(div('fo-hero',medal(70)),heading('Augustus'),status(me.augustusAt,'Augustus'),
-        criteria('Active months',me.months,6),criteria('Challenge films',me.challenges,12),
-        criteria('Shared ratings',me.shared,30),criteria('Completed seasons',me.seasons,3),
-        note('Complete challenges or rate accepted recommendations together. Contribute to a Legion during three different quarters.'),
+        note('Meet all four goals. The months and quarters don’t have to be in a row.'),
+        criteria('Months with a film credit',me.months,6),criteria('Different challenge films',me.challenges,12),
+        criteria('Different shared films',me.shared,30),criteria('Completed quarters',me.seasons,3),
+        note('A month counts when you complete a challenge or earn shared film credit. To count a quarter, do either while in a Legion. Quarters count once they end.'),
         div('fo-hero',medal(71)),heading('Gold Standard'),status(me.goldStandardAt,'Aquila'),
-        criteria('Distinct films accepted',me.accepted,25),criteria('Patrons accepting',me.recipients,3),
+        note('Your Patrons must accept 25 different films you recommend. At least 3 Patrons must take part. Each film counts once, as soon as a Patron accepts it.'),
+        criteria('Different films accepted',me.accepted,25),criteria('Patrons accepting',me.recipients,3),
         note('Both honors are permanent and separate from Imperator.'),btn('Check progress',refresh));
     }
     function render(quiet=false){
