@@ -420,3 +420,23 @@ html body .ho-editor .ho-selected .ho-badge{padding:0;min-width:0;flex:0 1 3.25r
 .ho-editor .ho-row button.ho-page:disabled{opacity:.4}
 .ho-editor .ho-grid{padding-top:.4rem}
 @media(max-height:540px){.ho-editor-controls{position:static}}
+
+/* Only the selected strip handles horizontal gestures. Vertical swipes still scroll. */
+html body .ho-editor .ho-selected .ho-badge{
+  position:relative;touch-action:pan-y pinch-zoom;cursor:grab;user-select:none;
+  -webkit-user-select:none;-webkit-touch-callout:none;
+  transform:translateX(var(--ho-shift,0px))!important;transition:transform .17s ease-out;
+}
+.ho-editor .ho-selected .ho-badge>*{pointer-events:none}
+html body .ho-editor .ho-selected .ho-badge.ho-dragging{
+  z-index:1;cursor:grabbing;opacity:1;transition:none;
+  transform:translateX(var(--ho-shift,0px)) translateY(-3px) scale(1.07)!important;
+  filter:drop-shadow(0 2px 4px #0006);
+}
+@media(prefers-reduced-motion:reduce){
+  html body .ho-editor .ho-selected .ho-badge{transition:none}
+  html body .ho-editor .ho-selected .ho-badge.ho-dragging{transform:translateX(var(--ho-shift,0px))!important}
+}
+.ho-earned-detail>.ho-title{font-size:1.4rem;max-width:95%;text-wrap:balance}
+.ho-earned-detail .ho-note{display:grid;gap:.35rem;margin-top:.2rem;background:var(--ledger-line) top center/100% 1px no-repeat;border:0}
+.ho-earned-detail>.ho-row{margin-top:.3rem}

@@ -1305,12 +1305,38 @@
     if(canUndo(item))undoAddition(key);
     else confirmRemoveTitle(key);
   }
+  // The two main tap targets in a bullet row are the title and the score.
+  // Keep secondary actions in the same archive menu used by Inquire.
+  function bulletCard(title,saved,library,surprise,details,folders){
+    const key=title.key, item=saved||title;
+    const metaLine=[item.year,duration(item.runtime)];
+    if(library){
+      const labels=folderLabels(item,folders);
+      if(labels)metaLine.push(labels.textContent);
+    }else if(saved){
+      metaLine.push(isNewAddition(saved)?'✓ Added':'✓ '+statuses[saved.status]);
+    }
+    const caption=metaLine.filter(Boolean).join(' · ');
+    const open=el('button',{type:'button',class:'title-button bullet-open','data-focus-key':'title:'+key,
+      'aria-label':'Details — '+title.title+(caption?', '+caption:''),onclick:details},
+      el('span',{class:'bullet-name'},title.title),caption?el('span',{class:'bullet-meta'},caption):null);
+    const rated=saved?.rating!=null;
+    const control=saved?el('button',{type:'button',class:'bullet-rate ty-rate'+(rated?' score ty-card-score':''),
+      'aria-label':(rated?'Edit rating, '+score(saved):'Rate')+' — '+title.title,
+      'data-focus-key':library?'rate:'+key:'add:'+key,onclick:()=>openRating(key)},rated?score(saved):'Rate'):
+      el('button',{type:'button',class:'bullet-add ty-add','aria-label':'Add '+title.title+' to watchlist',
+        'data-focus-key':'add:'+key,onclick:()=>addResult(key,'',surprise)},'Add to watchlist');
+    const more=library&&item.status==='watched'&&state.page!=='profile'?null:quickButton(item,surprise);
+    return el('article',{class:'list-card dot-card bullet-row'+(library?' ty-library-card':saved?' ty-saved':'')},
+      open,library&&item.television?.tracking?tvCardLink(item):null,control,more);
+  }
   function card(title,context,mode,folders) {
     const library=context==='library', key=title.key, saved=library?title:findItem(key);
     if(!library)state.runtimeCache.set(key,title);
     const surprise=context==='surprise';
     const details=()=>void perform(()=>openDetails(key,false,surprise));
-    const art=mode==='dots'?null:el('button',{type:'button',class:'poster-button','aria-label':'View details for '+title.title,onclick:details},poster(title));
+    if(mode==='dots')return bulletCard(title,saved,library,surprise,details,folders);
+    const art=el('button',{type:'button',class:'poster-button','aria-label':'View details for '+title.title,onclick:details},poster(title));
     const label=el('button',{type:'button',class:'title-button','data-focus-key':'title:'+key,onclick:details},title.title);
     let action;
     const attrs={type:'button','data-focus-key':'add:'+key};
@@ -1323,7 +1349,7 @@
     const rate=!library&&saved?el('button',{...attrs,class:'basher-rate ty-quick',
       'aria-label':ratingLabel+' — '+title.title,onclick:()=>openRating(key)},ratingLabel):null;
     const remove=!library&&saved?el('button',{type:'button','data-focus-key':'remove:'+key,class:'basher-remove danger','aria-label':'Remove '+title.title+' from library',onclick:()=>removeDiscoveryTitle(key)},'Remove'):null;
-    const cls=(mode==='posters'?'poster-card':'list-card'+(mode==='dots'?' dot-card':''))+(!library&&saved?' ty-saved':'')+(library?' ty-library-card':'');
+    const cls=(mode==='posters'?'poster-card':'list-card')+(!library&&saved?' ty-saved':'')+(library?' ty-library-card':'');
     return el('article',{class:cls},art,el('div',{class:'card-body'},el('div',{class:'title-wrap'},label,el('p',{class:'title-meta'},meta(library?title:(saved||title))),
         library&&saved?.rating!=null?el('p',{class:'score ty-card-score'},score(saved)):null,
         library&&saved?.television?.tracking?tvCardLink(saved):null,
@@ -3911,8 +3937,8 @@
       toolbar.append(el('div',{class:'segmented basher-decade-tabs',role:'group','aria-label':'Ranking decade'},
         available.map(d=>pressed(d+'s','rank-decade',d,d===state.rankDecade,''))));
     }
-    // Shared podium treatment for every ranked collection, regardless of its sort order.
-    const featured=items.length>0;
+    // Bullet rankings use the same compact row for all ten places.
+    const featured=mode!=='dots'&&items.length>0;
     const count=Math.min(3,items.length);
     const podium=featured&&watchPodium(count);
     const featureCount=featured?(podium?count:1):0;
@@ -3929,7 +3955,7 @@
       el('button',{type:'button',class:'button primary compact',disabled:!items.length||filtered||transition,onclick:showRankingEditor,'aria-label':'Edit ranking'},'Edit',el('span',{},' ranking')),
       'basher-ranking-editbar');
     return el('div',{class:'ty-rankings'},toolbar,editBar,
-      items.length?el('div',{},leaders,rows.length?el('div',{class:'ty-ranked-grid '+(mode==='posters'?'ty-ranked-posters':'ty-ranked-list')},rows):null):empty('Your rankings begin with a rating',filtered?'No rated titles in this folder.':'Rate movies and series in your library to build a personal ranking.'),
+      items.length?el('div',{},leaders,rows.length?el('div',{class:'ty-ranked-grid '+(mode==='posters'?'ty-ranked-posters':mode==='dots'?'ty-ranked-list bullet-ranks':'ty-ranked-list')},rows):null):empty('Your rankings begin with a rating',filtered?'No rated titles in this folder.':'Rate movies and series in your library to build a personal ranking.'),
       items.length&&!filtered?el('div',{class:'ty-rank-footer'},state.data.ranks[scope]?btn('Reset to rating order','reset-ranking',{variant:'quiet',compact:true}):null):null,
       items.length&&filtered?el('p',{class:'fine ty-rank-footer'},'Select All folders to edit the main ranking.'):null);
   }

@@ -3080,3 +3080,64 @@ html body #main .basher-hero-stage[data-art=poster]+.basher-hero-copy .basher-he
   margin-top:6px;background:var(--ledger-line) top center/85% 1px no-repeat;gap:0 5px
 }
 html body #main .basher-hero-stage[data-art=poster]+.basher-hero-copy .basher-hero-commandbar .button{padding-inline:5px!important}
+
+/* Bullet view keeps text and actions in one strip at every screen size. */
+html body #main .list-card.bullet-row{
+  gap:6px;min-width:0;padding:0;border-width:0 0 1px;min-height:45px;
+}
+html body #main .bullet-row::before,
+html body #main .iq-dots .iq-item::before{
+  width:5px;height:5px;margin:0 4px;flex:none;
+}
+html body #main .bullet-row button.bullet-open,
+html body #main .iq-titles.iq-dots .iq-title button.iq-item{
+  flex:1 1 0;display:flex;justify-content:center;align-items:flex-start;flex-direction:column;
+  gap:2px;min-width:0;width:auto;min-height:44px!important;padding:4px 0!important;
+  line-height:1.18!important;text-align:left!important;font-size:var(--ty-title-size)!important;
+}
+#main .bullet-name,#main .iq-dots .iq-copy strong{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+  font-size:.94rem;line-height:1.2;font-weight:610;max-width:100%;overflow-wrap:anywhere;
+}
+html body #main .bullet-meta,html body #main .iq-dots .iq-credit{
+  display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-size:max(12px,.76rem);line-height:1.18;color:var(--muted);font-weight:500;
+}
+html body #main .bullet-row :is(.bullet-rate,.bullet-add),html body #main .iq-titles.iq-dots .iq-title .iq-watch,
+html body #main .bullet-row .tv-card{
+  flex:none;min-height:44px!important;min-width:44px;padding:2px!important;line-height:1.15!important;
+  color:var(--ty-ink);font-size:max(13px,.82rem)!important;text-align:center;white-space:normal;
+}
+html body #main .bullet-row .bullet-rate{
+  text-align:right;font-variant-numeric:tabular-nums;font-size:.9rem!important;white-space:nowrap;
+}
+html body #main .bullet-row .bullet-add,html body #main .iq-titles.iq-dots .iq-watch,
+html body #main .bullet-row .tv-card{max-width:28%;text-wrap:balance;overflow-wrap:anywhere}
+html body #main .iq-titles.iq-dots .iq-title .iq-saved{color:var(--ty-green)}
+html body #main .iq-titles.iq-dots .iq-title{display:flex;align-items:center;gap:6px}
+html body #main .iq-titles.iq-dots .iq-title .iq-watch{margin:0}
+html body #main .iq-titles.iq-dots .iq-title button.iq-item{flex-direction:row;align-items:center;justify-content:flex-start;gap:6px}
+html body #main .iq-dots .iq-copy{gap:2px;flex:1 1 0}
+html body #main .bullet-ranks{gap:0}
+html body #main .bullet-ranks>.ty-ranked-title{
+  display:flex;gap:6px;align-items:center;padding:0;border-bottom:1px solid var(--ty-rule)!important;
+}
+html body #main .bullet-ranks .ty-rank-number{font-size:.94rem;min-width:2.2em;text-align:center}
+html body #main .bullet-ranks .bullet-row{flex:1;min-width:0}
+html body #main .bullet-ranks .bullet-row::before{display:none}
+@media (max-width:600px){
+  /* Reordering stays available in Edit ranking on narrow displays. */
+  html body #main .bullet-ranks .rank-actions{display:none!important}
+  html body #main .bullet-row .bullet-add,html body #main .iq-titles.iq-dots .iq-title .iq-watch,
+  html body #main .bullet-row .tv-card{max-width:max(28%,5.4rem);overflow-wrap:normal}
+  html body #main .bullet-ranks .bullet-row:has(.tv-card) .dl-more{display:none!important}
+}
+@media (max-width:380px){
+  html body #main .bullet-ranks>.ty-ranked-title,html body #main .list-card.bullet-row,
+  html body #main .iq-titles.iq-dots .iq-title{gap:3px}
+  html body #main .bullet-row::before,html body #main .iq-dots .iq-item::before{margin:0 2px}
+  html body #main .bullet-ranks .ty-rank-number{min-width:1.6em}
+  html body #main .bullet-ranks .bullet-rate{font-size:.8rem!important}
+  html body #main .bullet-ranks .tv-btn.tv-card{font-size:max(13px,.7rem)!important}
+  html body #main .bullet-ranks .bullet-name{font-size:.86rem}
+}

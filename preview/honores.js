@@ -276,6 +276,57 @@
       return el('div',{class:cls,role:'group','aria-label':description},labels.map(k=>
         mk(k,()=>change(k),'ho-tab',{'aria-pressed':String(k===active),'data-focus-key':cls+'-'+k})));
     }
+    // Detail sheets temporarily replace the editor or picker in the same dialog.
+    // Reuse the original nodes so drafts, country searches and scroll all survive.
+    function returnToPanel(title,panel,focus){
+      const body=document.getElementById('modal-body'),top=body.scrollTop;
+      return ()=>{
+        showModal(title,panel);
+        focus()?.focus({preventScroll:true});
+        body.scrollTop=top;
+      };
+    }
+    function unlockedOn(id,n){
+      const date=book().dates[id]?.[n-1];
+      return date?small('Unlocked '+pretty(date)):null;
+    }
+    function titleMedal([id,,,,a]){
+      if(a)return a;
+      if(id==='imperator')return report.byId[33];
+      if(id==='atlas')return report.byId[60];
+      if(id==='exile')return report.byId[37];
+      return report.completions.find(c=>c.name.toLowerCase()===id);
+    }
+    function genreGoal(a,rank){
+      const films=a.genreId===37?'Westerns':a.genre.toLowerCase()+' films';
+      return a.targets[rank-1]+' '+films;
+    }
+    function medalRule(a){
+      if(a?.id===60)return 'You earned medals in '+a.target+' countries, including Gold on each inhabited continent.';
+      if(a?.id===59)return 'You earned Gold in all '+a.target+' genres.';
+      if(a?.id>=61&&a.id<=64)return 'You earned Gold on all '+a.target+' '+a.category+' medals.';
+      return a?.description;
+    }
+    function titleDetails(info,back){
+      const [id,,open,goal]=info;
+      if(!open)return;
+      const a=titleMedal(info),active=book().title===id;
+      const rank=a?.goldTier||1;
+      // Gold grants the genre title. Each later tier upgrades the glimmer only.
+      const glow=a?.genreId&&a.tier>rank;
+      const rule=a?.genreId?'You earned Gold by watching and rating '+genreGoal(a,rank)+'.':
+        id==='exile'?'You earned Gold on The Exile by rating '+a.goals[rank-1]+' with fewer than 1,000 TMDB votes each.':
+        a?medalRule(a):goal;
+      showModal('Distinguished title',el('div',{class:'ho-dialog ho-earned-detail'},
+        a?el('div',{class:'ho-focus'},medal(a.id,a.tier)):null,glint(info),
+        heading('How you earned it'),el('p',{},rule),
+        a?unlockedOn(a.id,rank):null,
+        glow?note(heading(tierNames[a.tier]+' glimmer'),small(genreGoal(a,a.tier)),
+          unlockedOn(a.id,a.tier)):null,
+        row(back?mk('Back to titles',back):mk('Change title',()=>titles(),'ho-accent'),
+          active?mk('Hide title',()=>{choose({title:''});closeModal();}):
+            mk('Wear title',()=>{choose({title:id});closeModal();},'ho-accent'))));
+    }
     function titles(scope='All'){
       if(typeof scope!=='string')scope='All';
       const options=titleInfo().sort((a,b)=>alphabetical(sortTitle(a[1]),sortTitle(b[1])));
@@ -292,20 +343,22 @@
         const active=open&&book().title===id;
         let icon,caption;
         if(premiumTitles.has(id)){
-          const award=report.byId[id==='imperator'?33:id==='atlas'?60:id==='genera-59'?59:
-            report.completions.find(c=>c.name.toLowerCase()===id).id];
+          const award=titleMedal(info);
           icon=medal(award.id,1,!open);
           caption=open?award.category:goal;
         }else if(a){
           icon=medal(a.id,open?a.tier:a.goldTier,!open);
           caption=a.genre+' · '+(open?tierNames[a.tier]:a.value+' of '+a.targets[a.goldTier-1]+' to Gold');
         }else{
-          caption=open?(active?'':'Select title'):goal;
+          caption=open?'':goal;
         }
         const indicator=el('span',{class:open?'ho-indicator':'ho-padlock','aria-hidden':'true'},open?(active?'✓':'›'):null);
         return mk([icon,el('span',{class:'ho-choice-label'},glint(info,!active),caption?small(caption):null,
           active?el('span',{class:'ho-current'},'On profile'):null),indicator],
-          open?()=>{choose({title:id});closeModal();}:null,'ho-choice '+(icon?'ho-'+id:'ho-classic'),
+          open?event=>{
+            const button=event.currentTarget;
+            titleDetails(info,returnToPanel('Distinguished titles',panel,()=>button));
+          }:null,'ho-choice '+(icon?'ho-'+id:'ho-classic'),
           {'aria-pressed':open?String(active):null,disabled:!open});
       }
       function section(open){
@@ -316,21 +369,30 @@
         return el('section',{class:'ho-title-group','aria-label':label+' titles'},
           el('h3',{class:'ho-heading'},label+' · '+count),items.map(choice));
       }
-      showModal('Distinguished titles',el('div',{class:'ho-dialog ho-titles'},
+      const panel=el('div',{class:'ho-dialog ho-titles'},
         tabs(['All','Premium','Genera','Imperial','Orbis'],scope,titles,'Title categories','ho-scopes'),
         section(true),section(false),
-        selected?mk('Hide title',()=>{choose({title:''});closeModal();}):null));
+        selected?mk('Hide title',()=>{choose({title:''});closeModal();}):null);
+      showModal('Distinguished titles',panel);
     }
-    function showcaseDetails(id){
-      const award=report.byId[id];
-      if(!level(id)||award?.private)return;
-      // Sibyl and Imperator normally link into the Arcana checklist. Keep
-      // those paths and earned secrets' full details inside Honores.
-      if(award?.category!=='Arcana'&&award?.category!=='Rarities'&&+id!==33)return details(id);
-      showModal(name(id),el('div',{class:'ho-dialog'},
-        el('div',{class:'ho-focus'},medal(id)),
-        singleMedal(id)?null:heading(tierNames[level(id)]),
-        small('Yours to discover.')));
+    // Only the current library's Persona and its private editor use this sheet.
+    // Keep secret criteria out of the featured IDs and public-facing labels.
+    function showcaseDetails(id,back,remove){
+      const a=report.byId[id],rank=level(id);
+      if(!rank||a?.private)return;
+      let rule=medalRule(a);
+      if(a?.genreId)rule='You watched and rated '+genreGoal(a,rank)+'.';
+      if(orbis.codes.includes(String(id))){
+        const count=orbis.singleFilm(id)?1:orbis.thresholds(id,rank)[rank-1];
+        rule='You watched and rated '+count+(count===1?' film':' films')+' from '+orbis.name(id)+'.';
+      }
+      const threshold=a?.genreId?null:a?.goals?.[rank-1];
+      showModal(name(id),el('div',{class:'ho-dialog ho-earned-detail'},
+        el('div',{class:'ho-focus'},medal(id,rank)),
+        singleMedal(id)?heading('How you earned it'):heading(tierNames[rank]+(threshold?' · '+threshold:'')),
+        el('p',{},rule),unlockedOn(id,rank),
+        back?row(mk('Back to showcase',back,'ho-accent'),mk('Remove',remove)):
+          row(mk('View medal',()=>details(id),'ho-accent'),mk('Edit showcase',()=>editor()))));
     }
     function showcase(){
       const list=book().featured.filter(level).slice(0,slots());
@@ -344,7 +406,7 @@
       const triple=['imperator','genera-59','atlas'].every(key=>options.some(([id,,open])=>id===key&&open));
       const info=options.find(([id,,open])=>open&&book().title===id);
       const n=info?.[4]?.tier;
-      return {triple,title:info?mk(glint(info),titles,'ho-title-button',{'aria-label':'Distinguished titles · '+info[1]+(n>3?' · '+tierNames[n]+' glimmer':'')}):null,case:showcase()};
+      return {triple,title:info?mk(glint(info),()=>titleDetails(info),'ho-title-button',{'aria-label':'How you earned '+info[1]+(n>3?' · '+tierNames[n]+' glimmer':'')}):null,case:showcase()};
     }
     function editor(){
       const selected=book().featured.filter(level).slice(0,slots());
@@ -381,12 +443,83 @@
         else selected.push(id);
         update();
       }
-      function update(){
+      // Reorder only the draft. The same Save action commits taps and swaps.
+      let drag=null,skipClick=false;
+      function swap(from,to,keyboard=false){
+        if(from===to||to<0||to>=selected.length)return;
+        [selected[from],selected[to]]=[selected[to],selected[from]];
+        update(keyboard?to:-1);
+        if(keyboard)count.textContent=name(selected[to])+' · Slot '+(to+1);
+      }
+      preview.addEventListener('keydown',event=>{
+        skipClick=false;
+        if(drag||event.altKey||event.metaKey||event.ctrlKey)return;
+        const step=event.key==='ArrowLeft'?-1:event.key==='ArrowRight'?1:0;
+        if(!step)return;
+        event.preventDefault();
+        const from=selectedIndex();
+        if(from>=0)swap(from,from+step,true);
+      });
+      preview.addEventListener('click',event=>{
+        // Some touch browsers dispatch a click after the pointer is released.
+        if(skipClick){
+          skipClick=false;event.preventDefault();event.stopPropagation();
+        }
+      },true);
+      preview.addEventListener('dragstart',event=>event.preventDefault());
+      preview.addEventListener('pointerdown',event=>{
+        if(event.button!==0||event.isPrimary===false||drag)return;
+        skipClick=false;
+        const badge=event.target.closest('.ho-badge');
+        if(!badge||selected.length<2)return;
+        const buttons=Array.from(preview.children),from=buttons.indexOf(badge);
+        const centers=buttons.map(b=>b.offsetLeft+b.offsetWidth/2);
+        drag={id:event.pointerId,x:event.clientX,y:event.clientY,badge,buttons,centers,from,to:from};
+        if(event.isTrusted)badge.setPointerCapture(event.pointerId);
+      });
+      function slide(event){
+        if(!drag||event.pointerId!==drag.id)return;
+        const {x,y,badge,buttons,centers,from}=drag;
+        const dx=event.clientX-x,dy=event.clientY-y;
+        if(!drag.moving){
+          if(Math.max(Math.abs(dx),Math.abs(dy))<7)return;
+          skipClick=true;
+          if(Math.abs(dy)>Math.abs(dx)){drag=null;return;}
+          drag.moving=true;badge.classList.add('ho-dragging');
+        }
+        const dest=Math.min(centers.at(-1),Math.max(centers[0],centers[from]+dx));
+        let to=from;
+        if(Math.abs(dy)<badge.offsetHeight+12){
+          centers.forEach((center,i)=>{if(Math.abs(center-dest)<Math.abs(centers[to]-dest))to=i;});
+        }
+        badge.style.setProperty('--ho-shift',(dest-centers[from])+'px');
+        if(to===drag.to)return;
+        if(drag.to!==from)buttons[drag.to].style.removeProperty('--ho-shift');
+        if(to!==from)buttons[to].style.setProperty('--ho-shift',(centers[from]-centers[to])+'px');
+        drag.to=to;
+      }
+      function finish(event){
+        if(!drag||event.pointerId!==drag.id)return;
+        if(event.type==='pointerup')slide(event);
+        if(!drag)return;
+        const {buttons,from,to,moving,badge}=drag;
+        drag=null;
+        if(!moving)return;
+        badge.classList.remove('ho-dragging');
+        for(const button of buttons)button.style.removeProperty('--ho-shift');
+        if(event.type==='pointerup'&&preview.contains(badge))swap(from,to);
+      }
+      preview.addEventListener('pointermove',slide);
+      for(const type of ['pointerup','pointercancel','lostpointercapture'])preview.addEventListener(type,finish);
+      function update(focusIndex=preview.contains(document.activeElement)?selectedIndex():-1){
+        drag=null;
         count.textContent=selected.length+' of '+slots()+' selected';
-        const active=preview.contains(document.activeElement)?selectedIndex():-1;
-        preview.replaceChildren(...selected.map((id,i)=>mk(medal(id),()=>toggle(id),'ho-badge',
-          {'aria-label':'Remove '+name(id)+' from slot '+(i+1)})));
-        if(active>=0)(preview.children[Math.min(active,selected.length-1)]||clear).focus({preventScroll:true});
+        preview.replaceChildren(...selected.map((id,i)=>mk(medal(id),()=>{
+          const back=returnToPanel('Medal showcase',panel,()=>preview.children[i]||preview.lastElementChild||clear);
+          showcaseDetails(id,back,()=>{toggle(id);back();});
+        },'ho-badge',{'aria-label':name(id)+' · Slot '+(i+1)+' · How earned','aria-keyshortcuts':'ArrowLeft ArrowRight',
+           'title':'Tap for details. Drag or use the arrow keys to swap places.'})));
+        if(focusIndex>=0)(preview.children[Math.min(focusIndex,selected.length-1)]||clear).focus({preventScroll:true});
         for(const {id,button,label} of tiles){
           const pos=selected.indexOf(id);
           label.textContent=(pos>=0?(pos+1)+' · ':'')+caption(id);
@@ -424,9 +557,10 @@
       const controls=el('div',{class:'ho-editor-controls'},
         el('div',{class:'ho-editor-actions'},clear,count,mk('Save',()=>{choose({featured:[...selected]});closeModal();},'ho-accent')),
         preview);
+      const panel=el('div',{class:'ho-dialog ho-editor'},controls,
+        small('Drag to swap. Tap a selected medal for details.'),filters,field,pager,grid);
       draw();
-      showModal('Medal showcase',el('div',{class:'ho-dialog ho-editor'},controls,
-        small('Tap medals in display order. Tap again to remove.'),filters,field,pager,grid));
+      showModal('Medal showcase',panel);
     }
     function feature(id,tier){
       const key=String(id);
