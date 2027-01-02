@@ -3,16 +3,16 @@
 const scope = new URL(self.registration.scope);
 const PREFIX = 'film-ledger-preview-static-';
 const SCOPE_PREFIX = PREFIX + encodeURIComponent(scope.pathname) + ':';
-const CACHE = SCOPE_PREFIX + 'ulysses-alpha-inquire';
+const CACHE = SCOPE_PREFIX + 'ulysses-alpha-rim';
 const CORE = [
   './index.html', './styles.css?v=forum-1', './tyche-wordmark.css?v=210-final',
   './cloud.js?v=210-final', './lines.css?v=forum-1',
   './honores.css?v=forum-1',
   './orbis.css?v=forum-1',
   './honores-engine.js?v=forum-2',
-  './honores-art.js?v=forum-2',
-  './orbis.js?v=forum-2',
-  './honores.js?v=forum-2',
+  './honores-art.js?v=ulysses-alpha-rim',
+  './orbis.js?v=ulysses-alpha-rim',
+  './honores.js?v=ulysses-alpha-rim',
   './honors/forum.png',
   './local-cache.js?v=forum-1',
   './sync-engine.js?v=forum-2',

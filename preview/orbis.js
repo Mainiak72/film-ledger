@@ -400,7 +400,8 @@
         rank===4?'M41 72v10m-1.5 0h3m-3-10h3M45 72l4.8 10 4.8-10M43.5 72h3M53.1 72h3':
         Array.from({length:rank || 1},(_,i)=>'M'+(48+(i-((rank||1)-1)/2)*6)+' 72v10m-1.5 0h3m-3-10h3').join('');
       coin.innerHTML = '<svg viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"><circle cx="48" cy="48" r="44.5" stroke-width="2"/>'+
-        (rank>3 ? '<use class="ho-rim" href="#ho-rim-shine"/><g color="#e0c181" stroke="currentColor">' : '')+
+        (rank>3 || (rank===3 && (singleFilm(code)||allTargets(code).length===3)) ? '<use class="ho-rim" href="#ho-rim-shine"/>' : '')+
+        (rank>3 ? '<g color="#e0c181" stroke="currentColor">' : '')+
         (badge ? '<path d="'+badge+'" fill="currentColor" stroke-width=".38"/>' : '<text x="48" y="49" fill="currentColor" stroke="none" text-anchor="middle" font-size="21"></text>')+
         (rank>5?'<text x="48" y="83" fill="currentColor" stroke="none" text-anchor="middle" font-size="14">'+(rank===6?'VI':'VII')+'</text>':'<path stroke-width="1.85" d="'+mark+'"/>')+(rank>3 ? '</g>' : '')+sprig+'<g transform="translate(96 0) scale(-1 1)">'+sprig+'</g></svg>';
       if (!badge) coin.querySelector('text').textContent = code;
@@ -621,6 +622,7 @@
       targets.forEach((goal,i)=>{
         const stage=singleFilm(code)?3:i+1;
         const step = el('div','orbis-t'+stage+(rank<stage?' pending':''),icon(code,stage),tier[stage],el('small','',films(goal)));
+        if(rank<stage)step.querySelector('.ho-rim')?.remove();
         step.append(el('span','sr-only',rank>=stage?' earned':' locked'));
         steps.append(step);
       });

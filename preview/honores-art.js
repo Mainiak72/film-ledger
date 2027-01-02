@@ -74,7 +74,7 @@
       <path stroke="none" fill="var(--ho-gold)" d="M48 19l3.6 6-3.6 7-3.6-7Z M48 39l2 4-2 6-2-6Z"/>`]
   };
 
-  function medalFrame(level,glyph,isGenre,stone) {
+  function medalFrame(level,glyph,isGenre,stone,maxRank) {
     const n = Math.min(3,level);
     const ink = isGenre ? ' class="ho-genre-glyph" stroke="currentColor"' : ' class="ho-medal-glyph"';
     const numeral = level>5?
@@ -93,7 +93,7 @@
         ${n === 3 ? 'M16 58Q22 54 21 48Q15 51 16 58M15 56Q15 50 9 46Q8 53 15 56M15 46Q21 43 22 36Q15 38 15 46M16 40Q18 35 14 29Q10 35 16 40' : 'M16 60Q17 54 12 49Q10 55 16 60'}"/>`;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
       <circle cx="48" cy="48" r="44.5" stroke-width="2"/>
-      ${level>3||isGenre?'<use class="ho-rim" href="#ho-rim-shine"/>':''}
+      ${level>3||(level===3&&maxRank===3)?'<use class="ho-rim" href="#ho-rim-shine"/>':''}
       <g${level===6?' color="#bfc7d1"':level>3?' color="#e0c181"':''}>
         ${'<g'+ink+'>'+(glyph||hourglass)+'</g>'}
         ${stone?'<path fill="'+stone+'" stroke="none" d="M48 71L52.5 77L48 83L43.5 77Z"/>':'<path d="'+numeral+'" stroke-width="1.85"/>'}
@@ -441,7 +441,10 @@
   globalThis.LedgerArt = (id,level=1) => {
     const medal = Number(id);
     const bonus=rarities[medal];
-    const rank = bonus?3:Math.min(globalThis.LedgerAwards.definitions.find(d=>d.id===medal)?.targets.length??5,7,Math.max(1, Math.trunc(level) || 1));
+    // Visible goals stop at Gold until a hidden tier is earned. Use the full ladder.
+    const definition = bonus ? null : globalThis.LedgerAwards.definitions[medal-1];
+    const maxRank = definition?.targets.length;
+    const rank = bonus?3:Math.min(maxRank??5,7,Math.max(1, Math.trunc(level) || 1));
     if (medal===59) {
       const image = document.createElement('img');
       image.alt = '';
@@ -451,10 +454,10 @@
     if (!Number.isInteger(medal) || medal<1 || (medal>32 && medal<41) || (medal>58&&!bonus)) throw new RangeError('Unknown tiered medal');
     const key = medal+':'+rank;
     if (!templates.has(key)) {
-      const {name,genreId,color} = bonus?{}:globalThis.LedgerAwards.definitions[medal-1];
+      const {name,genreId,color} = definition??{};
       const glyph = bonus?'<g color="'+bonus[0]+'" stroke="currentColor">'+bonus[1]+'</g>':glyphs[name];
       if (!glyph && name!=='Historian') throw new Error('Missing medal artwork');
-      const parsed = new DOMParser().parseFromString(medalFrame(rank,glyph,!!genreId,bonus?.[0]),'image/svg+xml');
+      const parsed = new DOMParser().parseFromString(medalFrame(rank,glyph,!!genreId,bonus?.[0],maxRank),'image/svg+xml');
       if (parsed.documentElement.localName!=='svg' || parsed.querySelector('parsererror')) throw new Error('Invalid medal artwork');
       const svg = document.importNode(parsed.documentElement,true);
       if (genreId) {

@@ -342,8 +342,14 @@
           shape.append(svg);
         }
       }else shape.append(globalThis.LedgerArt(+id,n||1));
+      if(locked)shape.querySelector('.ho-rim')?.remove();
       return shape;
     };
+    function upcomingMedal(id,rank){
+      const shape=medal(id,rank);
+      shape.querySelector('.ho-rim')?.remove();
+      return shape;
+    }
     // Unknown secrets never create a named locked tile or expose their rule.
     function hiddenTitle(a){
       const key=hiddenAwards.get(a?.id)?.key;
@@ -900,7 +906,7 @@
         const caption=capstone?(open?'Caesar title unlocked':a.description):
           !open?'Watch and rate '+left+' more '+next+' to wear this title':
           rank!==a.tier?tierNames[rank]+' preview · '+tierNames[a.tier]+' earned':
-          tierNames[rank]+' glimmer unlocked';
+          rank===3?info[1]+' title unlocked':tierNames[rank]+' glimmer unlocked';
         message.replaceChildren(...(capstone?[]:[small(tierNames[rank]+' · Watch and rate '+genreGoal(a,rank))]),small(caption),glint(info,false,rank));
       }
       preview(capstone?(a.tier?a.tier+2:3):a.tier||1);
@@ -1032,7 +1038,7 @@
       return el('div',{class:'ho-tiers'+(count>3?' ho-extra-tiers':'')+(count>5?' ho-many-tiers':''),
         role:'group','aria-label':'Preview a medal tier'},
         tierNames.slice(1,1+count).map((text,i)=>mk(text,e=>{
-          graphic.replaceChildren(medal(a.id,i+1));
+          graphic.replaceChildren(i+1>a.tier?upcomingMedal(a.id,i+1):medal(a.id,i+1));
           onPreview?.(i+1);
           for(const b of e.currentTarget.parentNode.children)b.setAttribute('aria-pressed',String(b===e.currentTarget));
         },'ho-tab',{'aria-pressed':String(i+1===(a.tier||1))})));
@@ -1566,12 +1572,12 @@
     }
     function emblem(t){
       const hits=opportunities(t);if(!hits.length)return null;
-      return el('span',{class:'ho-poster-emblems','aria-label':'Helps '+hits.map(a=>a.label).join(', ')},hits.slice(0,2).map(a=>medal(a.id,a.rank)),hits.length>2?el('small',{},'+'+(hits.length-2)):null);
+      return el('span',{class:'ho-poster-emblems','aria-label':'Helps '+hits.map(a=>a.label).join(', ')},hits.slice(0,2).map(a=>upcomingMedal(a.id,a.rank)),hits.length>2?el('small',{},'+'+(hits.length-2)):null);
     }
     function progressPanel(t){
       const hits=opportunities(t);if(!hits.length)return null;
       return el('section',{class:'ho-film-progress'},heading('Honores progress'),
-        el('div',{class:'ho-film-opportunities'},hits.map(a=>mk([medal(a.id,a.rank),el('span',{},a.label,small((a.left===1?'1 more film':a.left+' more films')+(a.id===5?' in this decade':' to '+tierNames[a.rank])))],()=>details(a.id),'ho-film-medal'))));
+        el('div',{class:'ho-film-opportunities'},hits.map(a=>mk([upcomingMedal(a.id,a.rank),el('span',{},a.label,small((a.left===1?'1 more film':a.left+' more films')+(a.id===5?' in this decade':' to '+tierNames[a.rank])))],()=>details(a.id),'ho-film-medal'))));
     }
     const checkingMovie=t=>job?.gen===state.generation&&eligible(t)&&due(t)<=Date.now()&&needsEntry(t,getMeta(t));
     return {book,profile,render,schedule,forumAwards,collection,titles,identity,emblem,progressPanel,notificationSetting,checkingMovie,clearCache(){if(job)job.cleared=true;pausedAt=state.generation;clearTimeout(wake);wake=null;factsRevision++;index.clear();try{db?.transaction('facts','readwrite').objectStore('facts').clear();}catch{}}};
